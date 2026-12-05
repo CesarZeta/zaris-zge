@@ -131,6 +131,7 @@ async def main() -> None:
     async def tilde(uid: int, valor: bool):
         await sql("UPDATE usuarios SET es_jerarquico = :v WHERE id_usuario = :u", v=valor, u=uid)
 
+    originales: list[dict] = []
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=180) as c:
         try:
             await tilde(U, False)
@@ -138,7 +139,8 @@ async def main() -> None:
             print("1. Supervisor sin el tilde: Datos de su gestión, sin Encuestas")
             me = (await c.get("/api/v1/auth/me", headers=h(U))).json()
             check("ve Datos", "bi" in me["modulos_permitidos"], me["modulos_permitidos"])
-            check("no ve Encuestas", "encuestas" not in me["modulos_permitidos"], me["modulos_permitidos"])
+            check("ve Encuestas (solo los pedidos de contacto, mig 148)", "encuestas" in me["modulos_permitidos"],
+                  me["modulos_permitidos"])
             mi = (await c.get("/api/v1/bi/mi-area", headers=h(U))).json()
             check("mi-area: recortado a su gestión", mi.get("todo_municipio") is False and mi.get("id_subarea") == SUB, mi)
             res = {r: (await c.get(r, headers=h(U), params=periodo)).status_code for r in rutas}
@@ -244,6 +246,97 @@ async def main() -> None:
                   me3["modulos_permitidos"])
             await tilde(cuentas[3], False)
 
+            print("7b. Pedidos de contacto: el supervisor, solo los de reclamos de su gestión")
+            await tilde(U, False)
+            hp = "/api/v1/admin/encuestas"
+            muestras = {}
+            for clave, cond in (("propio", "ee.id_reclamo IS NOT NULL AND tr.id_subarea = :s"),
+                                ("otra", "ee.id_reclamo IS NOT NULL AND tr.id_subarea <> :s"),
+                                ("turno", "ee.id_turno IS NOT NULL")):
+                f = (await sql(f"""
+                    SELECT rsp.id_encuesta_respuesta AS id, rsp.solicita_contacto, rsp.atendida,
+                           rsp.atendida_por, rsp.fecha_atendida
+                      FROM encuesta_respuesta rsp JOIN encuesta_envio ee ON ee.id_encuesta_envio = rsp.id_envio
+                      LEFT JOIN reclamos r ON r.id_reclamo = ee.id_reclamo
+                      LEFT JOIN tipo_reclamo tr ON tr.id_tipo_reclamo = r.id_tipo_reclamo
+                     WHERE rsp.activo AND rsp.id_municipio = :m AND {cond}
+                     ORDER BY rsp.id_encuesta_respuesta LIMIT 1""", m=M, s=SUB))
+                if f:
+                    muestras[clave] = f[0]
+            check("(hay respuestas de prueba de los tres casos)", len(muestras) == 3, list(muestras))
+            originales.extend(muestras.values())
+            for f in muestras.values():
+                await sql("UPDATE encuesta_respuesta SET solicita_contacto = TRUE, atendida = FALSE, "
+                          "atendida_por = NULL, fecha_atendida = NULL WHERE id_encuesta_respuesta = :i", i=f["id"])
+
+            alc = await c.get(f"{hp}/mi-alcance", headers=h(U))
+            check("mi-alcance: su gestión", alc.status_code == 200 and alc.json().get("todo_municipio") is False
+                  and alc.json().get("id_subarea") == SUB, alc.text[:200])
+            r = await c.get(f"{hp}/respuestas/pendientes-contacto", headers=h(U), params={"limit": 200})
+            ids = {x["id_encuesta_respuesta"] for x in r.json()} if r.status_code == 200 else set()
+            check("ve el pedido de un reclamo de su gestión", muestras["propio"]["id"] in ids, (r.status_code, r.text[:200]))
+            check("no ve el de otra gestión ni el de un turno",
+                  muestras["otra"]["id"] not in ids and muestras["turno"]["id"] not in ids, ids)
+            esperado_c = (await sql("""
+                SELECT COUNT(*) AS n FROM encuesta_respuesta rsp
+                  JOIN encuesta_envio ee ON ee.id_encuesta_envio = rsp.id_envio
+                  JOIN reclamos r ON r.id_reclamo = ee.id_reclamo
+                  JOIN tipo_reclamo tr ON tr.id_tipo_reclamo = r.id_tipo_reclamo
+                 WHERE rsp.solicita_contacto AND NOT rsp.atendida AND rsp.activo AND rsp.id_municipio = :m
+                   AND tr.id_subarea = :s""", m=M, s=SUB))[0]["n"]
+            check("el total coincide con la base", r.headers.get("X-Total-Count") == str(esperado_c),
+                  (r.headers.get("X-Total-Count"), esperado_c))
+            for ruta in ("/envios", "/plantillas", "/dashboard/por-area"):
+                rr = await c.get(hp + ruta, headers=h(U))
+                check(f"el resto sigue cerrado: {ruta} → 403", rr.status_code == 403, rr.status_code)
+            rr = await c.patch(f"{hp}/respuestas/{muestras['otra']['id']}/atender", headers=h(U))
+            check("atender uno de otra gestión: 404", rr.status_code == 404, rr.status_code)
+            rr = await c.patch(f"{hp}/respuestas/{muestras['turno']['id']}/atender", headers=h(U))
+            check("atender uno de un turno: 404", rr.status_code == 404, rr.status_code)
+            rr = await c.patch(f"{hp}/respuestas/{muestras['propio']['id']}/atender", headers=h(U))
+            check("atender uno de su gestión: 200", rr.status_code == 200, (rr.status_code, rr.text[:200]))
+            r3 = await c.get(f"{hp}/respuestas/pendientes-contacto", headers=h(cuentas[3]))
+            check("nivel 3: 403", r3.status_code == 403, r3.status_code)
+
+            await tilde(U, True)
+            r = await c.get(f"{hp}/respuestas/pendientes-contacto", headers=h(U), params={"limit": 200})
+            ids = {x["id_encuesta_respuesta"] for x in r.json()} if r.status_code == 200 else set()
+            check("jerárquico: ve los de otra gestión y los de turnos",
+                  muestras["otra"]["id"] in ids and muestras["turno"]["id"] in ids, (r.status_code, ids))
+            await tilde(U, False)
+
+            print("7c. Correo del pedido de contacto")
+            from app.services import encuestas_service as svc_enc
+            enviados: list[str] = []
+
+            async def capturar_mail(to, *a, **k):
+                enviados.append(to)
+                return True
+            mail_original = svc_enc.enviar_mail
+            svc_enc.enviar_mail = capturar_mail
+            try:
+                email_u = (await sql("SELECT email FROM usuarios WHERE id_usuario = :u", u=U))[0]["email"]
+                admins = {f["email"] for f in await sql(
+                    "SELECT email FROM usuarios WHERE id_municipio = :m AND activo AND nivel_acceso = 1 "
+                    "AND email IS NOT NULL AND email <> ''", m=M)}
+                async with SesionSistema() as db:
+                    await svc_enc._notificar_solicitud_contacto(db, id_municipio=M, referencia="Reclamo #prueba",
+                                                                id_subarea_reclamo=SUB)
+                check("reclamo: le llega al supervisor de la gestión", email_u in enviados, enviados)
+                check("reclamo: no les llega a los administradores", not (admins & set(enviados)), enviados)
+                enviados.clear()
+                async with SesionSistema() as db:
+                    await svc_enc._notificar_solicitud_contacto(db, id_municipio=M, referencia="Turno #prueba")
+                check("turno sin jerárquicos: a los administradores", set(enviados) == admins and admins, enviados)
+                enviados.clear()
+                await tilde(U, True)
+                async with SesionSistema() as db:
+                    await svc_enc._notificar_solicitud_contacto(db, id_municipio=M, referencia="Turno #prueba")
+                check("turno con un jerárquico: solo a él", enviados == [email_u], enviados)
+                await tilde(U, False)
+            finally:
+                svc_enc.enviar_mail = mail_original
+
             print("7. El tilde en Usuarios")
             ha = h(cuentas[1])
             r = await c.put(f"/api/v1/buc/usuarios/{cuentas[3]}", headers=ha, json={"es_jerarquico": True})
@@ -268,6 +361,10 @@ async def main() -> None:
             await sql("DELETE FROM usuario_modulos WHERE id_usuario = :u AND modulo_codigo = 'encuestas'", u=U)
             await gestion_agente(sup["id_agente"], SUB)
             await gestion_agente(sup_at["id_agente"], sup_at["original"])
+            for f in originales:
+                await sql("UPDATE encuesta_respuesta SET solicita_contacto = :sc, atendida = :a, atendida_por = :ap, "
+                          "fecha_atendida = :fa WHERE id_encuesta_respuesta = :i",
+                          sc=f["solicita_contacto"], a=f["atendida"], ap=f["atendida_por"], fa=f["fecha_atendida"], i=f["id"])
 
 
 asyncio.run(main())

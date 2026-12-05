@@ -127,12 +127,13 @@ Los tres routers de Datos usan `require_modulo("bi")`: 403 sin el módulo. El in
 |---|---|---|
 | Administrador (nivel 1) y super | Todo el municipio | Todo el municipio |
 | **Jerárquico**: supervisor (nivel 2) con el tilde «Jerárquico», que marca un administrador en Usuarios | Todo el municipio | Todo el municipio |
-| Supervisor (nivel 2) sin el tilde | **Solo su gestión** (la de su ficha de agente, la misma regla que Reclamos y OT) | No |
+| Supervisor (nivel 2) sin el tilde | **Solo su gestión** (la de su ficha de agente, la misma regla que Reclamos y OT) | Solo los **pedidos de contacto de los reclamos de su gestión** **[César, 2026-12-05, mig 148]** |
 | Atención, Gestión y Consultor (3, 4, 5) | No | No |
 
 - El tilde no reemplaza al nivel: solo vale para un nivel 2. El cargo no sirve para marcarlo (hay «Director» en los niveles 1, 2 y 5).
 - Hoy Datos y Encuestas no recortan por gestión: el recorte del supervisor se construye **antes** de abrirle el módulo, y lo impone el servidor.
 - **[Propuesta]** Supervisor sin gestión en su ficha: no ve Datos (como en Reclamos, donde sin gestión no ve nada).
+- Los pedidos de contacto: jerárquicos y administradores, los de todos los circuitos y gestiones; el correo del pedido va a los jerárquicos y, si es un reclamo, a los supervisores de su gestión (sin ninguno, a los administradores).
 
 ### 8.2 Tablero «Vecino 360»
 Cuarta tarjeta de la landing, ruta `/bi/vecino360`, endpoints `/api/v1/bi/vecino360/*`.

@@ -5,7 +5,9 @@ import { ResumenView } from './views/ResumenView'
 import { ContactoView } from './views/ContactoView'
 import { EnviosView } from './views/EnviosView'
 import { PlantillasView } from './views/PlantillasView'
+import { Navigate } from 'react-router-dom'
 import { useAuthStore } from '../../stores/auth'
+import { useMiAlcance } from './hooks/useEncuestas'
 
 // Módulo Encuestas (CSAT): resultados de las encuestas de satisfacción que se
 // envían al cerrar reclamos (CLAUDE.md §42). Consume los dashboards del backend
@@ -14,19 +16,29 @@ import { useAuthStore } from '../../stores/auth'
 // de los supervisores JERÁRQUICOS; el servidor lo exige. La UI mira los módulos de la sesión
 // para no mostrar una pantalla vacía con errores 403.
 
-const Wrap = (Component: React.FC) => () => {
+// `soloTodo`: la vista es del administrador y del jerárquico. El supervisor sin el tilde ve el
+// módulo con una sola pestaña, «Pedidos de contacto» (los de los reclamos de su gestión, mig 148).
+const Wrap = (Component: React.FC, soloTodo = true) => () => {
   const ok = useAuthStore((s) => {
     const mods = s.user?.modulos_permitidos
     return mods ? mods.includes('encuestas') : (s.user?.nivel_acceso ?? 99) <= 1
   })
+  const alcance = useMiAlcance()
+  if (!ok) return <EncuestasLayout><SinAcceso /></EncuestasLayout>
+  if (alcance.isLoading) return null
+  if (alcance.isError) {
+    return <EncuestasLayout soloContacto><SinAcceso texto={(alcance.error as Error).message} /></EncuestasLayout>
+  }
+  const todo = alcance.data?.todo_municipio ?? false
+  if (soloTodo && !todo) return <Navigate to="/encuestas/contacto" replace />
   return (
-    <EncuestasLayout>
-      {ok ? <Component /> : <SinAcceso />}
+    <EncuestasLayout soloContacto={!todo}>
+      <Component />
     </EncuestasLayout>
   )
 }
 
-function SinAcceso() {
+function SinAcceso({ texto }: { texto?: string }) {
   return (
     <div style={{
       background: 'var(--surface-100)', border: '1px solid var(--border-primary)',
@@ -37,7 +49,7 @@ function SinAcceso() {
         Acceso restringido
       </div>
       <p style={{ fontSize: '0.88rem', lineHeight: 1.5, margin: 0 }}>
-        Los resultados de encuestas son para los <strong>administradores</strong> y los <strong>supervisores jerárquicos</strong>.
+        {texto ?? <>Los resultados de encuestas son para los <strong>administradores</strong> y los <strong>supervisores jerárquicos</strong>.</>}
       </p>
     </div>
   )
@@ -50,7 +62,7 @@ export const encuestasModule: ModuleManifest = {
   moduloCodigo: 'encuestas',
   routes: [
     { index: true,        element: Wrap(ResumenView),     handle: { breadcrumb: 'Encuestas' } },
-    { path: 'contacto',   element: Wrap(ContactoView),    handle: { breadcrumb: 'Encuestas · Contacto' } },
+    { path: 'contacto',   element: Wrap(ContactoView, false), handle: { breadcrumb: 'Encuestas · Contacto' } },
     { path: 'envios',     element: Wrap(EnviosView),      handle: { breadcrumb: 'Encuestas · Envíos' } },
     { path: 'plantillas', element: Wrap(PlantillasView),  handle: { breadcrumb: 'Encuestas · Plantillas' } },
   ],

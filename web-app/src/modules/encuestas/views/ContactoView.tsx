@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PhoneCall, Mail, FileText, CalendarClock, Check, RefreshCw } from 'lucide-react'
-import { usePendientesContacto, useAtenderContacto } from '../hooks/useEncuestas'
+import { usePendientesContacto, useAtenderContacto, useMiAlcance } from '../hooks/useEncuestas'
 import { ConfirmModal } from '../../agenda/components/ConfirmModal'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { colorCsat } from '../components/charts'
@@ -10,6 +10,7 @@ export function ContactoView() {
   const push = useNotificationsStore((s) => s.push)
   const { data, isLoading, isError, error, refetch, isFetching } = usePendientesContacto()
   const atender = useAtenderContacto()
+  const alcance = useMiAlcance()
   const [confirmar, setConfirmar] = useState<RespuestaPendienteContacto | null>(null)
 
   const items = data ?? []
@@ -33,6 +34,9 @@ export function ContactoView() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <p style={{ margin: 0, color: 'var(--fg-2)', fontSize: '0.88rem' }}>
           Vecinos <strong>insatisfechos</strong> que pidieron ser contactados. Al marcar uno como atendido, sale de la lista.
+          {alcance.data && !alcance.data.todo_municipio && (
+            <> Ves los de los <strong>reclamos de tu gestión: {alcance.data.subarea}</strong>.</>
+          )}
         </p>
         <button onClick={() => refetch()} style={btnGhost} title="Refrescar">
           <RefreshCw size={14} strokeWidth={1.5} style={{ animation: isFetching ? 'spin 1s linear infinite' : undefined }} />

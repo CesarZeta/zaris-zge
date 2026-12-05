@@ -41,7 +41,17 @@ export interface ResumenParams {
   tipo?: Circuito
 }
 
+/** Qué ve la cuenta en Encuestas (spec Vecino 360 §8.1b): todo, o solo los pedidos de contacto
+ *  de los reclamos de su gestión (supervisor sin el tilde «Jerárquico»). */
+export interface AlcanceEncuestas {
+  todo_municipio: boolean
+  id_subarea: number | null
+  subarea: string | null
+}
+
 export const encuestasApi = {
+  miAlcance: () => api.get<AlcanceEncuestas>(`${BASE}/mi-alcance`),
+
   resumen: (p: ResumenParams = {}) =>
     api.get<DashboardResumen>(`${BASE}/dashboard/resumen`, { params: { ...p } }),
 

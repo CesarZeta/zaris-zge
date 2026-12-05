@@ -230,6 +230,10 @@ Spec en [`docs/superpowers/specs/2026-11-21-tramites-vecino-design.md`](docs/sup
 - **139b (datos):** marca `ofrecer_al_vecino` en los seis tipos por código (`aviso-obra`, `poda-arbol`, `inscripcion-profesional`, `exencion-tasas`, `permiso-espacio-publico`, `recurso-administrativo`), en todos los municipios que los tengan; no prende `exige_identidad_validada` en ninguno.
 - Reglas vivas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12.
 
+### Migración 148 — Encuestas desde el nivel 2 (`backend/migrations/148_encuestas_nivel_supervisor.sql`)
+
+Decisión de César del 2026-12-05: el supervisor sin el tilde «Jerárquico» ve en Encuestas solo los pedidos de contacto de los reclamos de su gestión; jerárquicos y administradores, los de todos los circuitos y gestiones. **Solo datos**: el módulo `encuestas` pasa a nivel mínimo 2 en el catálogo y en cada municipio que tenía el 1. Local y prod el 2026-12-05, por MCP, **después** del código que recorta los pedidos. Prueba: `backend/smoke_alcance_datos.py` (7b y 7c).
+
 ### Migraciones 147 + 147b — quién ve Datos y Encuestas (`backend/migrations/147_usuarios_es_jerarquico.sql`, `147b_datos_nivel_supervisor.sql`)
 
 Decisión de César del 2026-12-05 (spec Vecino 360 §8.1b, fase 4a). **147:** `usuarios.es_jerarquico BOOLEAN NOT NULL DEFAULT FALSE` (tilde «Jerárquico» de un supervisor; lo marca un administrador en Usuarios). Local y prod el 2026-12-05, por MCP, **antes** del código. **147b (solo datos):** el módulo `bi` pasa a nivel mínimo 2 en el catálogo y en cada municipio que tenía el 1; va **después** del código que recorta por gestión (sin ese código, un supervisor vería todo el municipio). Reglas en `services/alcance_datos.py` y en las skills `modulo-bi`, `modulo-encuestas`, `modulo-permisos` y `modulo-usuarios`. Prueba: `backend/smoke_alcance_datos.py`.

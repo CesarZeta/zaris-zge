@@ -220,8 +220,9 @@ async def test_formulario_y_contacto(c: httpx.AsyncClient, id_municipio: int, or
     avisos: list[dict[str, Any]] = []
     original = svc._notificar_solicitud_contacto
 
-    async def capturar(db, *, id_subarea, referencia):  # noqa: ANN001
-        avisos.append({"id_subarea": id_subarea, "referencia": referencia})
+    async def capturar(db, *, id_municipio, referencia, id_subarea_reclamo=None):  # noqa: ANN001
+        avisos.append({"id_municipio": id_municipio, "id_subarea_reclamo": id_subarea_reclamo,
+                       "referencia": referencia})
 
     svc._notificar_solicitud_contacto = capturar
     respuestas_creadas: list[dict[str, Any]] = []
@@ -264,7 +265,14 @@ async def test_formulario_y_contacto(c: httpx.AsyncClient, id_municipio: int, or
     for tipo, a in zip(CIRCUITOS, avisos):
         check(f"{tipo}: referencia del aviso «{a['referencia']}»",
               a["referencia"].startswith(por_prefijo[tipo]) and "None" not in a["referencia"])
-        check(f"{tipo}: el aviso va a la gestión del envío", a["id_subarea"] == id_subarea, str(a))
+        # Desde 2026-12-05 (spec Vecino 360 §8.1b): a los jerárquicos del municipio y, si es un
+        # reclamo, a los supervisores de la gestión de su tipo.
+        tipo_sub = (await una("""SELECT tr.id_subarea AS s FROM reclamos r JOIN tipo_reclamo tr
+                                 ON tr.id_tipo_reclamo = r.id_tipo_reclamo WHERE r.id_reclamo = :r""",
+                              r=origenes["reclamos"]) or {}).get("s")
+        esperado = tipo_sub if tipo == "reclamos" else None
+        check(f"{tipo}: el aviso va al municipio y, en reclamos, a la gestión del tipo",
+              a["id_municipio"] == id_municipio and a["id_subarea_reclamo"] == esperado, str(a))
     return respuestas_creadas
 
 

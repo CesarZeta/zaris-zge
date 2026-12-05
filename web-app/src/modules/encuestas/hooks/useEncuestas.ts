@@ -2,6 +2,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { encuestasApi, type ParamsEnvios, type ResumenParams } from '../lib/api'
 import type { Circuito } from '../lib/types'
 
+export function useMiAlcance() {
+  return useQuery({ queryKey: ['encuestas', 'mi-alcance'], queryFn: () => encuestasApi.miAlcance(), staleTime: 5 * 60_000 })
+}
+
 // Las queries de dashboard exigen nivel <= 2 en el backend. El gating de la UI
 // vive en index.tsx (WrapNivel); estos hooks se montan solo dentro de las vistas
 // ya gateadas, asi que no re-chequean nivel.

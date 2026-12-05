@@ -1050,7 +1050,8 @@ async def registrar_respuesta(
                    ee.id_ciudadano, ee.id_municipio, ee.id_subarea,
                    r.nro_reclamo, ev.nombre AS evento_nombre,
                    trm.numero_expediente AS tramite_numero,
-                   COALESCE(ee.id_subarea, tr.id_subarea, r.id_subarea) AS subarea_origen
+                   COALESCE(ee.id_subarea, tr.id_subarea, r.id_subarea) AS subarea_origen,
+                   tr.id_subarea AS subarea_tipo_reclamo
               FROM encuesta_envio ee
               LEFT JOIN reclamos r ON r.id_reclamo = ee.id_reclamo
               LEFT JOIN tipo_reclamo tr ON tr.id_tipo_reclamo = r.id_tipo_reclamo
@@ -1160,7 +1161,9 @@ async def registrar_respuesta(
                     else f"Reserva de evento #{env['id_evento_reserva']}"
                 )
             await _notificar_solicitud_contacto(
-                db, id_subarea=env["subarea_origen"], referencia=referencia,
+                db, id_municipio=env["id_municipio"], referencia=referencia,
+                # Solo un reclamo llega a los supervisores de su gestión (la de su tipo).
+                id_subarea_reclamo=env["subarea_tipo_reclamo"] if env["id_reclamo"] is not None else None,
             )
 
         return {"ok": True, "mensaje": "¡Gracias por tu respuesta!"}
@@ -1170,22 +1173,32 @@ async def registrar_respuesta(
         return {"ok": False, "error": "No se pudo registrar la respuesta"}
 
 
-async def _notificar_solicitud_contacto(db, *, id_subarea, referencia: str):
-    """Manda un email a los usuarios del area responsable cuando un vecino pide
-    contacto. `referencia` es legible (ej. 'Reclamo #123' o 'Turno #45')."""
+async def _notificar_solicitud_contacto(db, *, id_municipio: int, referencia: str,
+                                       id_subarea_reclamo=None):
+    """Manda un email cuando un vecino pide contacto, a quienes ven ese pedido en Encuestas
+    (César 2026-12-05, spec Vecino 360 §8.1b): los supervisores JERÁRQUICOS del municipio, y si
+    es un reclamo, también los supervisores de la gestión de su tipo. Si no hay ninguno, los
+    administradores, para que el pedido no quede sin aviso. `referencia` es legible
+    (ej. 'Reclamo #123' o 'Turno #45')."""
     try:
-        if id_subarea is None:
-            logger.info("solicita_contacto: %s sin subarea, no se notifica", referencia)
-            return
         usuarios = (await db.execute(text("""
             SELECT DISTINCT u.email
-              FROM agentes a
-              JOIN usuarios u ON u.id_usuario = a.id_usuario AND u.activo = TRUE
-             WHERE a.id_subarea = :sub AND a.activo = TRUE
+              FROM usuarios u
+             WHERE u.id_municipio = :mun AND u.activo = TRUE AND u.nivel_acceso = 2
                AND u.email IS NOT NULL AND u.email <> ''
-        """), {"sub": id_subarea})).fetchall()
+               AND (u.es_jerarquico
+                    OR (CAST(:sub AS int) IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM agentes a WHERE a.id_usuario = u.id_usuario AND a.activo = TRUE
+                           AND a.id_subarea = CAST(:sub AS int))))
+        """), {"mun": id_municipio, "sub": id_subarea_reclamo})).fetchall()
         if not usuarios:
-            logger.info("solicita_contacto: subarea=%s sin usuarios con email", id_subarea)
+            usuarios = (await db.execute(text("""
+                SELECT DISTINCT u.email FROM usuarios u
+                 WHERE u.id_municipio = :mun AND u.activo = TRUE AND u.nivel_acceso = 1
+                   AND u.email IS NOT NULL AND u.email <> ''
+            """), {"mun": id_municipio})).fetchall()
+        if not usuarios:
+            logger.info("solicita_contacto: %s sin destinatarios con email", referencia)
             return
         ref_esc = _esc(referencia)
         asunto = f"[ZARIS] Vecino solicita contacto - {referencia}"

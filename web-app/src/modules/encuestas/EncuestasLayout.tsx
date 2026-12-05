@@ -13,7 +13,8 @@ const TABS: { to: string; label: string }[] = [
   { to: '/encuestas/plantillas', label: 'Encuestas' },
 ]
 
-export function EncuestasLayout({ children }: { children: ReactNode }) {
+/** `soloContacto`: supervisor sin el tilde «Jerárquico»: solo ve la pestaña de pedidos de contacto. */
+export function EncuestasLayout({ children, soloContacto = false }: { children: ReactNode; soloContacto?: boolean }) {
   const location = useLocation()
 
   return (
@@ -47,7 +48,7 @@ export function EncuestasLayout({ children }: { children: ReactNode }) {
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--border-primary)' }}>
-        {TABS.map((t) => {
+        {TABS.filter((t) => !soloContacto || t.to === '/encuestas/contacto').map((t) => {
           // 'end' para que /encuestas (Resumen) no quede activo en sub-rutas.
           const active = t.to === '/encuestas'
             ? location.pathname === '/encuestas' || location.pathname === '/encuestas/'

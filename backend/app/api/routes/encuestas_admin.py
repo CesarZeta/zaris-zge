@@ -5,10 +5,12 @@ ZARIS API - Router admin del modulo Encuestas (CSAT). Fase 2C.
 Listados, dashboard y acciones para el backoffice. NO incluye el form publico
 del ciudadano (fase 2D) ni el dispatcher (fase 2E).
 
-Auth: todo el router exige el módulo `encuestas` y ser administrador o supervisor JERÁRQUICO
-(César 2026-12-05, spec Vecino 360 §8.1b; services/alcance_datos.py): un supervisor sin el tilde
-no ve Encuestas. Los envíos traen el correo y el enlace personal del vecino (token_unico): con él
-se responde en su nombre.
+Auth (César 2026-12-05, spec Vecino 360 §8.1b; services/alcance_datos.py): todo el router exige el
+módulo `encuestas` (desde el nivel 2, mig 148) y es del administrador y del supervisor JERÁRQUICO.
+Única excepción, `_RUTAS_SUPERVISOR`: el supervisor sin el tilde ve y atiende los pedidos de
+contacto de los RECLAMOS de su gestión (los demás circuitos y gestiones, no). Ruta nueva: queda
+solo para jerárquicos salvo que se la sume a esa lista. Los envíos traen el correo y el enlace
+personal del vecino (token_unico): con él se responde en su nombre.
 
 Multi-municipio (IT-01): todo se filtra por el municipio de la request
 (municipio_actual, claim `mun` del JWT); no hay query param id_municipio.
@@ -23,6 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.routing import APIRoute
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,13 +62,43 @@ def _require_supervisor(current_user: dict) -> None:
         raise HTTPException(403, "Acceso restringido a administrador o supervisor")
 
 
+# Rutas que también usa el supervisor SIN el tilde, recortadas a los reclamos de su gestión.
+_PREFIJO = "/api/v1/admin/encuestas"
+_RUTAS_SUPERVISOR = {
+    f"{_PREFIJO}/mi-alcance",
+    f"{_PREFIJO}/respuestas/pendientes-contacto",
+    f"{_PREFIJO}/respuestas/{{id_respuesta}}/atender",
+}
+
+
 async def exigir_supervisor(
+    request: Request,
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     _require_supervisor(current_user)
+    ruta = request.scope.get("route")
+    if isinstance(ruta, APIRoute) and ruta.path in _RUTAS_SUPERVISOR:
+        return  # el recorte por gestión lo hace cada handler (`_alcance_contacto`)
     from app.services.alcance_datos import exigir_encuestas
     await exigir_encuestas(db, current_user)  # administrador o supervisor jerárquico
+
+
+async def _alcance_contacto(db: AsyncSession, user: dict, id_municipio: int) -> Optional[int]:
+    """None = todos los pedidos (administrador o jerárquico); si no, la gestión de quien mira:
+    solo los pedidos de RECLAMOS cuyo tipo es de esa gestión (César 2026-12-05). Sin gestión, 403."""
+    from app.services.alcance_datos import alcance_datos
+    alcance = await alcance_datos(db, user, id_municipio)
+    return None if alcance.todo_municipio else int(alcance.id_subarea)
+
+
+# Pedido de contacto dentro de la gestión `:sub_alc` (reclamos, por la gestión de su tipo).
+_COND_CONTACTO_GESTION = """
+    rsp.id_envio IN (SELECT ee2.id_encuesta_envio FROM encuesta_envio ee2
+                       JOIN reclamos r2 ON r2.id_reclamo = ee2.id_reclamo
+                       JOIN tipo_reclamo tr2 ON tr2.id_tipo_reclamo = r2.id_tipo_reclamo
+                      WHERE tr2.id_subarea = :sub_alc)
+"""
 
 
 router = APIRouter(
@@ -328,6 +361,18 @@ async def detalle_envio(
     return EncuestaEnvioConRespuestaOut.model_validate(out)
 
 
+@router.get("/mi-alcance")
+async def mi_alcance(
+    id_municipio: int = Depends(municipio_actual),
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Qué ve la cuenta en Encuestas: todo (administrador o jerárquico) o solo los pedidos de
+    contacto de los reclamos de su gestión. La pantalla oculta las demás pestañas con esto."""
+    from app.services.alcance_datos import alcance_datos
+    return (await alcance_datos(db, user, id_municipio)).dict()
+
+
 @router.get("/respuestas/pendientes-contacto",
             response_model=list[RespuestaPendienteContactoOut])
 async def pendientes_contacto(
@@ -344,6 +389,10 @@ async def pendientes_contacto(
         AND rsp.id_municipio = :mun
     """
     params: dict = {"mun": id_municipio, "limit": limit, "offset": offset}
+    sub = await _alcance_contacto(db, user, id_municipio)
+    if sub is not None:
+        where += " AND " + _COND_CONTACTO_GESTION
+        params["sub_alc"] = sub
 
     total = (await db.execute(text(
         f"SELECT COUNT(*) FROM encuesta_respuesta rsp WHERE {where}"), params)).scalar() or 0
@@ -833,12 +882,15 @@ async def atender_respuesta(
     if user.get("nivel_acceso", 99) > 2:
         raise HTTPException(403, "Solo Admin o Supervisor pueden marcar una respuesta como atendida")
 
-    resp = (await db.execute(text("""
+    # Fuera de su alcance (otra gestión u otro circuito) responde como inexistente.
+    sub = await _alcance_contacto(db, user, id_municipio)
+    filtro = "" if sub is None else " AND " + _COND_CONTACTO_GESTION
+    resp = (await db.execute(text(f"""
         SELECT id_encuesta_respuesta, atendida, solicita_contacto
-          FROM encuesta_respuesta
-         WHERE id_encuesta_respuesta = :id AND activo = TRUE AND id_municipio = :m
+          FROM encuesta_respuesta rsp
+         WHERE id_encuesta_respuesta = :id AND activo = TRUE AND id_municipio = :m{filtro}
          LIMIT 1
-    """), {"id": id_respuesta, "m": id_municipio})).fetchone()
+    """), {"id": id_respuesta, "m": id_municipio, **({} if sub is None else {"sub_alc": sub})})).fetchone()
     if resp is None:
         raise HTTPException(404, "Respuesta no encontrada")
     if resp._mapping["atendida"]:
