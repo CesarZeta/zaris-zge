@@ -299,11 +299,84 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
                       r=doble[0]["rep"], t=doble[0]["id_tramite"])
 
 
+async def seccion_endpoints(c: dict, cl: httpx.AsyncClient) -> None:
+    print("3. Endpoints")
+    adm = c["admin"]["id_usuario"]
+    rel = (await sql("""
+        SELECT ce.id_ciudadano, ce.id_empresa FROM ciudadano_empresa ce
+          JOIN ciudadanos ci ON ci.id_ciudadano = ce.id_ciudadano AND ci.activo
+          JOIN empresas em ON em.id_empresa = ce.id_empresa AND em.activo
+         WHERE ce.activo AND ce.id_municipio = :m ORDER BY ce.id LIMIT 1""", m=MUN))[0]
+    cid, eid = rel["id_ciudadano"], rel["id_empresa"]
+    url_c, url_e = f"/api/v1/interacciones/ciudadano/{cid}", f"/api/v1/interacciones/empresa/{eid}"
+
+    check("sin sesión: 401", (await cl.get(url_c)).status_code == 401)
+    hv = {"Authorization": "Bearer " + crear_token_ciudadano(cid, MUN)}
+    check("con sesión de vecino: 401", (await cl.get(url_c, headers=hv)).status_code == 401)
+
+    r = await cl.get("/api/v1/interacciones/ciudadano/3", headers=h(adm))
+    check("admin: 200 con 20 ítems por defecto", r.status_code == 200 and len(r.json()["items"]) == 20,
+          (r.status_code, len(r.json().get("items", [])) if r.status_code == 200 else r.text[:200]))
+    if r.status_code == 200:
+        check("respuesta: resumen, tipos_visibles, total, items y vínculos",
+              {"resumen", "tipos_visibles", "total", "items", "vinculos"} <= set(r.json()))
+
+    r = await cl.get(url_c, headers=h(adm))
+    check("vínculos: la ficha del vecino lista su empresa",
+          r.status_code == 200 and eid in [v["id_empresa"] for v in r.json()["vinculos"]], r.text[:200])
+    r = await cl.get(url_e, headers=h(adm))
+    check("vínculos: la ficha de la empresa lista a su representante",
+          r.status_code == 200 and cid in [v["id_ciudadano"] for v in r.json()["vinculos"]], r.text[:200])
+
+    otro_c = (await sql("SELECT id_ciudadano AS i FROM ciudadanos WHERE id_municipio <> :m AND activo LIMIT 1", m=MUN))[0]["i"]
+    otro_e = (await sql("SELECT id_empresa AS i FROM empresas WHERE id_municipio <> :m AND activo LIMIT 1", m=MUN))[0]["i"]
+    check("ciudadano de otro municipio: 404",
+          (await cl.get(f"/api/v1/interacciones/ciudadano/{otro_c}", headers=h(adm))).status_code == 404)
+    check("empresa de otro municipio: 404",
+          (await cl.get(f"/api/v1/interacciones/empresa/{otro_e}", headers=h(adm))).status_code == 404)
+    check("ciudadano inexistente: 404",
+          (await cl.get("/api/v1/interacciones/ciudadano/2147483000", headers=h(adm))).status_code == 404)
+    await sql("UPDATE ciudadanos SET activo = FALSE WHERE id_ciudadano = :c", c=cid)
+    try:
+        check("ciudadano dado de baja: 404", (await cl.get(url_c, headers=h(adm))).status_code == 404)
+    finally:
+        await sql("UPDATE ciudadanos SET activo = TRUE WHERE id_ciudadano = :c", c=cid)
+
+    check("tipos inválido: 422", (await cl.get(url_c, params={"tipos": "otro"}, headers=h(adm))).status_code == 422)
+    check("limit 101: 422", (await cl.get(url_c, params={"limit": 101}, headers=h(adm))).status_code == 422)
+    check("id fuera de int4: 422",
+          (await cl.get("/api/v1/interacciones/ciudadano/3000000000", headers=h(adm))).status_code == 422)
+    r = await cl.get("/api/v1/interacciones/ciudadano/3", params=[("tipos", "reclamo"), ("tipos", "tramite")],
+                     headers=h(adm))
+    check("tipos repetido filtra", r.status_code == 200 and {i["tipo"] for i in r.json()["items"]} <= {"reclamo", "tramite"})
+
+    r = await cl.get("/api/v1/interacciones/tipos", headers=h(adm))
+    check("/tipos del admin: los cinco", r.status_code == 200 and r.json() == {"tipos": list(TIPOS)}, r.text[:200])
+
+    con = c["consultor"]["id_usuario"]
+    for mod in ("reclamos", "turnos", "entradas", "tramites", "emergencias"):
+        await sql("INSERT INTO usuario_modulos (id_usuario, modulo_codigo, permitido, activo, id_municipio) "
+                  "VALUES (:u, :mo, FALSE, TRUE, :m)", u=con, mo=mod, m=MUN)
+    try:
+        st = (await cl.get(url_c, headers=h(con))).status_code
+        tipos = (await cl.get("/api/v1/interacciones/tipos", headers=h(con))).json().get("tipos")
+        check("sin tipos: 403 y /tipos vacío", st == 403 and tipos == [], (st, tipos))
+    finally:
+        await sql("DELETE FROM usuario_modulos WHERE id_usuario = :u AND id_municipio = :m "
+                  "AND modulo_codigo IN ('reclamos','turnos','entradas','tramites','emergencias')", u=con, m=MUN)
+
+    r = await cl.get("/api/v1/interacciones/ciudadano/3", params={"tipos": "turno", "limit": 100},
+                     headers=h_super(c["super"]["id_usuario"]))
+    check("super con X-Municipio: 200 y Salud enmascarada",
+          r.status_code == 200 and any(i["enmascarado"] for i in r.json()["items"]), r.status_code)
+
+
 async def main() -> None:
     c = await cuentas()
     await seccion_alcance(c)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=120) as cl:
         await seccion_lista(c, cl)
+        await seccion_endpoints(c, cl)
 
 
 asyncio.run(main())

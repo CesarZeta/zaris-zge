@@ -14,6 +14,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.segundo_factor import router as segundo_factor_router
 from app.api.routes.invitacion import router as invitacion_router
 from app.api.routes.buc import router as buc_router
+from app.api.routes.interacciones import router as interacciones_router
 from app.api.routes.agenda_v2 import router as agenda_v2_router
 from app.api.routes.agenda_publico import router as agenda_publico_router
 from app.api.routes.agenda_espacios import router as agenda_espacios_router
@@ -169,6 +170,8 @@ app.include_router(invitacion_router)
 # usuario_push: /auth/push/* — Web Push de usuarios internos (App de agentes, mig 108)
 app.include_router(usuario_push_router)
 app.include_router(buc_router)
+# Vecino 360: interacciones de una persona o empresa (ficha del padrón).
+app.include_router(interacciones_router)
 # usuarios_mantenimiento: /usuarios/mantenimiento/integridad-cuentas (cron, sin JWT)
 app.include_router(usuarios_mantenimiento_router)
 # demo_datos: /demo/poblar (cron semanal de datos demo BI; X-Dispatcher-Token o admin JWT)
