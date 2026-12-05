@@ -513,6 +513,111 @@ async def seccion_vista_vecino(c: dict) -> None:
           {i["estado"] for i in entradas})
 
 
+CAMPOS_MIOS = {"tipo", "id", "numero", "titulo", "estado", "color", "abierto", "fecha", "fecha_cierre", "detalle"}
+CAMPOS_EMPRESA = {"tipo", "numero", "titulo", "estado", "fecha"}
+URL_PORTAL = "/api/v1/publico/interacciones"
+
+
+def hv(id_ciudadano: int) -> dict:
+    return {"Authorization": "Bearer " + crear_token_ciudadano(id_ciudadano, MUN)}
+
+
+async def seccion_portal(c: dict, cl: httpx.AsyncClient) -> None:
+    print("5. Portal (HTTP)")
+    cid = 3
+    check("sin sesión: 401", (await cl.get(URL_PORTAL)).status_code == 401)
+    check("token de funcionario: 401", (await cl.get(URL_PORTAL, headers=h(c["admin"]["id_usuario"]))).status_code == 401)
+
+    r = await cl.get(URL_PORTAL, headers=hv(cid))
+    d = r.json() if r.status_code == 200 else {}
+    check("vecino: 200 con 20 ítems", r.status_code == 200 and len(d.get("items", [])) == 20, (r.status_code, r.text[:150]))
+    check("portal: solo los campos permitidos", d.get("items") and all(set(i) <= CAMPOS_MIOS for i in d["items"]),
+          [sorted(set(i) - CAMPOS_MIOS) for i in d.get("items", [])][:1])
+    check("portal: respuesta sin resumen ni vínculos", set(d) == {"tipos_visibles", "total", "items"}, sorted(d))
+    servicio = await listar_vecino(("ciudadano", cid), limit=1)
+    check("portal: total = el de la vista del vecino en el servicio", d.get("total") == servicio["total"],
+          (d.get("total"), servicio["total"]))
+
+    claves, offset = [], 0
+    while offset < d.get("total", 0):
+        p = (await cl.get(URL_PORTAL, params={"offset": offset}, headers=hv(cid))).json()
+        claves += [(i["tipo"], i["id"]) for i in p["items"]]
+        offset += 20
+    esperado = [(i["tipo"], i["id"]) for i in await todos_vecino(("ciudadano", cid))]
+    check("portal: paginado de a 20 sin repetidos ni faltantes",
+          claves == esperado and len(set(claves)) == len(claves), (len(claves), len(set(claves)), len(esperado)))
+    check("limit 51: 422", (await cl.get(URL_PORTAL, params={"limit": 51}, headers=hv(cid))).status_code == 422)
+    check("tipos inválido: 422", (await cl.get(URL_PORTAL, params={"tipos": "otro"}, headers=hv(cid))).status_code == 422)
+    r = await cl.get(URL_PORTAL, params={"tipos": "tramite"}, headers=hv(cid))
+    check("filtro por tipo", r.status_code == 200 and {i["tipo"] for i in r.json()["items"]} == {"tramite"})
+
+    # Empresas: dos representaciones temporales de cid (se borran en finally).
+    e1, e2 = 1, 3
+    ajena = (await sql("SELECT id_empresa AS e FROM empresas WHERE activo AND id_municipio = :m "
+                       "AND id_empresa NOT IN (:a, :b) ORDER BY id_empresa LIMIT 1", m=MUN, a=e1, b=e2))[0]["e"]
+    otra_mun = (await sql("SELECT id_empresa AS e FROM empresas WHERE activo AND id_municipio <> :m LIMIT 1", m=MUN))[0]["e"]
+    tipo_rep = (await sql("SELECT id FROM tipo_representacion ORDER BY id LIMIT 1"))[0]["id"]
+    nuevas = []
+    for e in (e1, e2):
+        nuevas.append((await sql("INSERT INTO ciudadano_empresa (id_ciudadano, id_empresa, id_tipo_representacion, activo, "
+                                 "id_municipio) VALUES (:c, :e, :t, TRUE, :m) RETURNING id",
+                                 c=cid, e=e, t=tipo_rep, m=MUN))[0]["id"])
+    try:
+        r1 = await cl.get(URL_PORTAL, params={"empresa": e1, "limit": 50}, headers=hv(cid))
+        d1 = r1.json() if r1.status_code == 200 else {}
+        check("empresa: 200, solo reclamos y trámites, sin id",
+              r1.status_code == 200 and d1["items"] and all(set(i) <= CAMPOS_EMPRESA for i in d1["items"])
+              and {i["tipo"] for i in d1["items"]} <= {"reclamo", "tramite"}
+              and set(d1["tipos_visibles"]) <= {"reclamo", "tramite"}, (r1.status_code, r1.text[:150]))
+        nums_e1 = set()
+        off = 0
+        while off < d1.get("total", 0):
+            nums_e1 |= {i["numero"] for i in (await cl.get(URL_PORTAL, params={"empresa": e1, "offset": off, "limit": 50},
+                                                           headers=hv(cid))).json()["items"]}
+            off += 50
+        d2 = (await cl.get(URL_PORTAL, params={"empresa": e2, "limit": 50}, headers=hv(cid))).json()
+        nums_e2 = {i["numero"] for i in d2["items"]}
+        esperado_e1 = {f["n"] for f in await sql(
+            "SELECT numero_expediente AS n FROM tramite WHERE activo AND id_municipio = :m AND id_empresa_iniciadora = :e "
+            "UNION SELECT nro_reclamo FROM reclamos WHERE activo AND id_municipio = :m AND id_empresa = :e", m=MUN, e=e1)}
+        check("portal: dos empresas, cada CUIT lo suyo",
+              nums_e1 == esperado_e1 and nums_e2 and nums_e1.isdisjoint(nums_e2), (len(nums_e1), len(esperado_e1), len(nums_e2)))
+        mios = {i["numero"] for i in await todos_vecino(("ciudadano", cid), tipos=["tramite"])}
+        solo_empresa = {f["n"] for f in await sql(
+            "SELECT numero_expediente AS n FROM tramite WHERE activo AND id_municipio = :m "
+            "AND id_empresa_iniciadora = :e AND id_ciudadano_iniciador IS DISTINCT FROM :c", m=MUN, e=e1, c=cid)}
+        check("portal: «Míos» no mezcla lo de la empresa", mios.isdisjoint(solo_empresa))
+        check("empresa ajena: 404", (await cl.get(URL_PORTAL, params={"empresa": ajena}, headers=hv(cid))).status_code == 404)
+        check("empresa de otro municipio: 404",
+              (await cl.get(URL_PORTAL, params={"empresa": otra_mun}, headers=hv(cid))).status_code == 404)
+        check("empresa inexistente: 404",
+              (await cl.get(URL_PORTAL, params={"empresa": 2147483000}, headers=hv(cid))).status_code == 404)
+        await sql("UPDATE ciudadano_empresa SET activo = FALSE WHERE id = :i", i=nuevas[0])
+        check("portal: representación dada de baja da 404",
+              (await cl.get(URL_PORTAL, params={"empresa": e1}, headers=hv(cid))).status_code == 404)
+    finally:
+        await sql("DELETE FROM ciudadano_empresa WHERE id = ANY(:ids)", ids=nuevas)
+
+    await sql("UPDATE municipio_modulo SET habilitado = FALSE WHERE id_municipio = :m AND modulo_codigo = 'entradas'", m=MUN)
+    invalidar_modulos(MUN)
+    try:
+        r = await cl.get(URL_PORTAL, params={"limit": 50}, headers=hv(cid))
+        d = r.json()
+        todos_tipos = set()
+        off = 0
+        while off < d["total"]:
+            todos_tipos |= {i["tipo"] for i in (await cl.get(URL_PORTAL, params={"limit": 50, "offset": off},
+                                                             headers=hv(cid))).json()["items"]}
+            off += 50
+        check("portal: módulo deshabilitado no aparece", "entrada" not in d["tipos_visibles"] and "entrada" not in todos_tipos,
+              (d["tipos_visibles"], todos_tipos))
+    finally:
+        await sql("UPDATE municipio_modulo SET habilitado = TRUE WHERE id_municipio = :m AND modulo_codigo = 'entradas'", m=MUN)
+        invalidar_modulos(MUN)
+
+    check("la consulta vieja sigue viva", (await cl.get("/api/v1/publico/reclamos", headers=hv(cid))).status_code == 200)
+
+
 async def main() -> None:
     c = await cuentas()
     await seccion_alcance(c)
@@ -520,6 +625,8 @@ async def main() -> None:
         await seccion_lista(c, cl)
         await seccion_endpoints(c, cl)
     await seccion_vista_vecino(c)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=120) as cl:
+        await seccion_portal(c, cl)
 
 
 asyncio.run(main())
