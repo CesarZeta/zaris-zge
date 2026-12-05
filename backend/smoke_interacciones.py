@@ -39,7 +39,9 @@ from app.core.auth import create_access_token, crear_token_ciudadano, crear_toke
 from app.core.database import sesion_municipio  # noqa: E402
 from app.core.sistema import SesionSistema  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services.interacciones import TIPOS, listar_interacciones, resolver_alcance  # noqa: E402
+from app.services.interacciones import (  # noqa: E402
+    CODIGO_MODULO, TIPOS, alcance_vecino, listar_interacciones, resolver_alcance)
+from app.services.municipios.modulos import invalidar_modulos  # noqa: E402
 from app.utils.fechas import hoy_local  # noqa: E402
 
 MUN = 1
@@ -412,12 +414,112 @@ async def seccion_endpoints(c: dict, cl: httpx.AsyncClient) -> None:
           r.status_code == 200 and any(i["enmascarado"] for i in r.json()["items"]), r.status_code)
 
 
+async def listar_vecino(sujeto, **kw) -> dict:
+    async with sesion_municipio(MUN) as db:
+        alc = await alcance_vecino(db, MUN)
+        return await listar_interacciones(db, alc, sujeto, id_municipio=MUN, **kw)
+
+
+async def todos_vecino(sujeto, **kw) -> list:
+    """Todos los ítems de la vista del vecino, recorriendo de a 100."""
+    items, offset = [], 0
+    while True:
+        r = await listar_vecino(sujeto, limit=100, offset=offset, **kw)
+        items += r["items"]
+        offset += 100
+        if offset >= r["total"]:
+            return items
+
+
+async def seccion_vista_vecino(c: dict) -> None:
+    print("4. Vista del vecino (servicio)")
+    cid = 3
+    invalidar_modulos(MUN)
+    async with sesion_municipio(MUN) as db:
+        a = await alcance_vecino(db, MUN)
+    habilitados = {f["modulo_codigo"] for f in await sql(
+        "SELECT mm.modulo_codigo FROM municipio_modulo mm JOIN modulos m ON m.modulo_codigo = mm.modulo_codigo "
+        "AND m.activo WHERE mm.id_municipio = :m AND mm.habilitado AND mm.activo", m=MUN)}
+    esperado = tuple(t for t in TIPOS if CODIGO_MODULO[t] in habilitados)
+    check("vecino: tipos = módulos habilitados", a.tipos == esperado and a.vista == "vecino", (a.tipos, esperado))
+
+    rec_aud = (await sql("SELECT id_reclamo FROM reclamos WHERE id_ciudadano = :c AND id_municipio = :m AND activo "
+                         "AND estado IN ('En auditoría', 'Auditado') ORDER BY id_reclamo LIMIT 1", c=cid, m=MUN))[0]["id_reclamo"]
+    color_resuelto = (await sql("SELECT color FROM estado_reclamo WHERE nombre = 'Resuelto' AND activo"))[0]["color"]
+    reclamos = {i["id"]: i for i in await todos_vecino(("ciudadano", cid), tipos=["reclamo"])}
+    it = reclamos.get(rec_aud, {})
+    check("portal: reclamo en auditoría se ve Resuelto", it.get("estado") == "Resuelto" and it.get("abierto") is False, it)
+    check("portal: el color es el de Resuelto", it.get("color") == color_resuelto, it.get("color"))
+    check("portal: ningún reclamo dice auditoría", not any("uditor" in (i["estado"] or "") for i in reclamos.values()))
+
+    # Estado oculto: se oculta el estado actual de un trámite de cid que ya pasó por otro estado visible.
+    tr = (await sql("""
+        SELECT t.id_tramite, t.id_tipo_tramite_estado_actual AS est, e.etiqueta, e.color
+          FROM tramite t JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = t.id_tipo_tramite_estado_actual
+         WHERE t.id_ciudadano_iniciador = :c AND t.id_municipio = :m AND t.activo AND NOT e.es_inicial
+           AND EXISTS (SELECT 1 FROM tramite_movimiento mv JOIN tipo_tramite_estado e2
+                          ON e2.id_tipo_tramite_estado = mv.id_estado_destino
+                        WHERE mv.id_tramite = t.id_tramite AND mv.activo
+                          AND mv.tipo IN ('creacion', 'transicion', 'cambio_estado')
+                          AND e2.id_tipo_tramite_estado <> t.id_tipo_tramite_estado_actual
+                          AND e2.etiqueta <> e.etiqueta)
+         ORDER BY t.id_tramite LIMIT 1""", c=cid, m=MUN))[0]
+    # Un trámite de otro iniciador con cid como representante: no es «Míos».
+    rep = (await sql("SELECT id_tramite, id_ciudadano_representante AS r FROM tramite WHERE id_municipio = :m AND activo "
+                     "AND id_ciudadano_iniciador IS DISTINCT FROM :c ORDER BY id_tramite LIMIT 1", c=cid, m=MUN))[0]
+    await sql("UPDATE tipo_tramite_estado SET oculto_para_iniciador = TRUE WHERE id_tipo_tramite_estado = :e", e=tr["est"])
+    await sql("UPDATE tramite SET id_ciudadano_representante = :c WHERE id_tramite = :t", c=cid, t=rep["id_tramite"])
+    try:
+        tramites = {i["id"]: i for i in await todos_vecino(("ciudadano", cid), tipos=["tramite"])}
+        it = tramites.get(tr["id_tramite"], {})
+        check("portal: estado oculto del trámite no viaja",
+              it and not (it.get("estado") or "").startswith(tr["etiqueta"]) and it.get("color") != tr["color"],
+              (tr["etiqueta"], it.get("estado"), it.get("color")))
+        check("portal: trámite como representante no es «Míos»", rep["id_tramite"] not in tramites)
+        it_adm = next((i for i in (await listar(c["admin"]["id_usuario"], ("ciudadano", cid), tipos=["tramite"],
+                                                limit=100))["items"] if i["id"] == tr["id_tramite"]), None)
+        if it_adm:
+            check("backoffice sin cambios: el admin ve el estado real", it_adm["estado"].startswith(tr["etiqueta"]))
+    finally:
+        await sql("UPDATE tipo_tramite_estado SET oculto_para_iniciador = FALSE WHERE id_tipo_tramite_estado = :e", e=tr["est"])
+        await sql("UPDATE tramite SET id_ciudadano_representante = :r WHERE id_tramite = :t", r=rep["r"], t=rep["id_tramite"])
+
+    # Turnos: etiquetas de la app, sin «Sin registrar», y Salud completo.
+    base = (await sql("SELECT id_tipo_prestacion, id_agente, id_espacio FROM turnos WHERE id_ciudadano = :c "
+                      "AND activo AND id_municipio = :m ORDER BY id_turno LIMIT 1", c=cid, m=MUN))[0]
+    vencido = (await sql("""
+        INSERT INTO turnos (id_ciudadano, id_tipo_prestacion, id_agente, id_espacio, fecha, hora_inicio, hora_fin,
+                            estado, origen, id_municipio)
+        VALUES (:c, :tp, :ag, :es, :f, :h, :h2, 'reservado', 'backoffice', :m) RETURNING id_turno""",
+        c=cid, tp=base["id_tipo_prestacion"], ag=base["id_agente"], es=base["id_espacio"],
+        f=hoy_local() - dt.timedelta(days=2), h=dt.time(23, 21), h2=dt.time(23, 26), m=MUN))[0]["id_turno"]
+    try:
+        turnos = {i["id"]: i for i in await todos_vecino(("ciudadano", cid), tipos=["turno"])}
+        it = turnos.get(vencido, {})
+        check("portal: turno reservado vencido dice Reservado y no es abierto",
+              it.get("estado") == "Reservado" and it.get("abierto") is False and it.get("sin_registrar") is False, it)
+        cumplidos = [i for i in turnos.values() if i["estado"] == "Atendido"]
+        check("portal: turno cumplido dice Atendido", cumplidos and not any(i["estado"] == "Cumplido" for i in turnos.values()))
+        check("portal: turnos de Salud completos", not any(i["enmascarado"] for i in turnos.values()))
+        it_adm = next(i for i in (await listar(c["admin"]["id_usuario"], ("ciudadano", cid), tipos=["turno"],
+                                               limit=100))["items"] if i["id"] == vencido)
+        check("backoffice sin cambios: el admin ve «Sin registrar»", it_adm["estado"] == "Sin registrar")
+    finally:
+        await sql("DELETE FROM turnos WHERE id_turno = :t", t=vencido)
+
+    entradas = await todos_vecino(("ciudadano", cid), tipos=["entrada"])
+    check("portal: entradas con las etiquetas de la app",
+          entradas and {i["estado"] for i in entradas} <= {"Reservada", "Utilizada", "Cancelada"},
+          {i["estado"] for i in entradas})
+
+
 async def main() -> None:
     c = await cuentas()
     await seccion_alcance(c)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=120) as cl:
         await seccion_lista(c, cl)
         await seccion_endpoints(c, cl)
+    await seccion_vista_vecino(c)
 
 
 asyncio.run(main())

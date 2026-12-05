@@ -7,13 +7,17 @@ alcance, la línea de tiempo lo sigue sola.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Orden de desempate en la línea de tiempo y de los filtros en pantalla.
 TIPOS: tuple[str, ...] = ("reclamo", "turno", "entrada", "tramite", "emergencia")
+
+# Módulo que habilita cada tipo (municipio_modulo.modulo_codigo).
+CODIGO_MODULO: dict[str, str] = {"reclamo": "reclamos", "turno": "turnos", "entrada": "entradas",
+                                 "tramite": "tramites", "emergencia": "emergencias"}
 
 
 @dataclass(frozen=True)
@@ -24,6 +28,8 @@ class Alcance:
     subarea_emergencias: Optional[int]     # None = todas
     ve_salud: bool                         # pasa permiso_historia_clinica
     id_area_salud: Optional[int]           # área Salud del municipio, o None si no está configurada
+    # "vecino": estados como los ve el vecino en la app (fase 3, spec §7.1); "backoffice": los reales.
+    vista: Literal["backoffice", "vecino"] = "backoffice"
 
 
 async def resolver_alcance(db: AsyncSession, user: dict, id_municipio: int) -> Alcance:
@@ -73,4 +79,21 @@ async def resolver_alcance(db: AsyncSession, user: dict, id_municipio: int) -> A
         subarea_emergencias=subarea_emergencias,
         ve_salud=ve_salud,
         id_area_salud=int(salud["id_area"]) if salud else None,
+    )
+
+
+async def alcance_vecino(db: AsyncSession, id_municipio: int) -> Alcance:
+    """Alcance del vecino sobre lo suyo (portal, spec §7): todos los tipos de los módulos que el
+    municipio tiene habilitados, sin recortes, con sus turnos de Salud completos."""
+    from app.services.municipios.modulos import modulos_habilitados
+
+    habilitados = await modulos_habilitados(db, id_municipio)
+    return Alcance(
+        tipos=tuple(t for t in TIPOS if CODIGO_MODULO[t] in habilitados),
+        subarea_reclamos=None,
+        scope_turnos=None,
+        subarea_emergencias=None,
+        ve_salud=True,
+        id_area_salud=None,
+        vista="vecino",
     )

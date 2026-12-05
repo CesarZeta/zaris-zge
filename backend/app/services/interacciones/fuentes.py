@@ -19,6 +19,10 @@ COLUMNAS = ("tipo", "id", "numero", "titulo", "estado", "color", "abierto", "sin
 
 TZ = "'America/Argentina/Buenos_Aires'"
 
+# Estado del reclamo que ve el vecino (mig 112): la auditoría posterior al cierre es interna.
+# Mismo criterio que _ESTADO_VECINO de publico_reclamos.py.
+_ESTADO_RECLAMO_VECINO = "CASE WHEN r.estado IN ('En auditoría', 'Auditado') THEN 'Resuelto' ELSE r.estado END"
+
 
 def _calificacion(columna: str, valor: str) -> str:
     """Calificación (1 a 5) de la encuesta respondida de ese asunto, o NULL."""
@@ -36,9 +40,11 @@ def fuente_reclamo(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
     if alcance.subarea_reclamos is not None:
         recorte = "AND tr.id_subarea = :rec_sub"
         params["rec_sub"] = alcance.subarea_reclamos
+    # El vecino no ve la auditoría posterior al cierre: para él es «Resuelto» (publico_reclamos.py).
+    estado = (_ESTADO_RECLAMO_VECINO if alcance.vista == "vecino" else "r.estado")
     sql = f"""
         SELECT 'reclamo' AS tipo, r.id_reclamo AS id, r.nro_reclamo AS numero, tr.nombre AS titulo,
-               r.estado AS estado, er.color AS color,
+               {estado} AS estado, er.color AS color,
                r.estado IN ('Sin asignar', 'En gestión', 'En espera') AS abierto,
                FALSE AS sin_registrar, FALSE AS enmascarado,
                r.fecha_alta AS fecha, r.fecha_alta AS fecha_alta, r.fecha_cierre AS fecha_cierre,
@@ -49,7 +55,7 @@ def fuente_reclamo(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
           FROM reclamos r
           JOIN tipo_reclamo tr ON tr.id_tipo_reclamo = r.id_tipo_reclamo
           LEFT JOIN subarea s ON s.id_subarea = tr.id_subarea
-          LEFT JOIN estado_reclamo er ON er.nombre = r.estado AND er.activo
+          LEFT JOIN estado_reclamo er ON er.nombre = {estado} AND er.activo
           LEFT JOIN empresas emp ON emp.id_empresa = r.id_empresa
          WHERE r.activo AND r.id_municipio = :mun AND {filtro}
            AND NOT COALESCE(r.es_relevamiento, FALSE) {recorte}
@@ -77,13 +83,21 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
                    " OR COALESCE(st.id_area = :tur_salud, FALSE))")
         params["tur_salud"] = alcance.id_area_salud
     vencido = "t.estado IN ('reservado', 'llamado') AND t.fecha < :hoy"
+    if alcance.vista == "vecino":
+        # Como lo muestra hoy la app (zaris-vecinos src/lib/turnos.ts): sin «Sin registrar».
+        estado = ("CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado' "
+                  "WHEN 'cumplido' THEN 'Atendido' WHEN 'ausente' THEN 'Ausente' "
+                  "WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END")
+        vencido = "FALSE"
+    else:
+        estado = (f"CASE WHEN {vencido} THEN 'Sin registrar' "
+                  "ELSE CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado' "
+                  "WHEN 'cumplido' THEN 'Cumplido' WHEN 'ausente' THEN 'Ausente' "
+                  "WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END END")
     sql = f"""
         SELECT 'turno' AS tipo, t.id_turno AS id, t.numero_diario AS numero,
                CASE WHEN m.enmascarado THEN 'Turno de Salud' ELSE tp.nombre END AS titulo,
-               CASE WHEN {vencido} THEN 'Sin registrar'
-                    ELSE CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado'
-                                       WHEN 'cumplido' THEN 'Cumplido' WHEN 'ausente' THEN 'Ausente'
-                                       WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END END AS estado,
+               {estado} AS estado,
                CAST(NULL AS text) AS color,
                t.estado IN ('reservado', 'llamado') AND t.fecha >= :hoy AS abierto,
                {vencido} AS sin_registrar, m.enmascarado AS enmascarado,
@@ -115,11 +129,18 @@ def fuente_entrada(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
     if sujeto[0] != "ciudadano":
         return None
     vencida = "es.codigo = 'reservada' AND ev.fecha < :hoy"
+    if alcance.vista == "vecino":
+        # Como lo muestra hoy la app (zaris-vecinos src/lib/entradas.ts): sin «Sin registrar».
+        estado = ("CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Utilizada' "
+                  "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END")
+        vencida = "FALSE"
+    else:
+        estado = (f"CASE WHEN {vencida} THEN 'Sin registrar' "
+                  "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Asistió' "
+                  "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
     sql = f"""
         SELECT 'entrada' AS tipo, er.id_evento_reserva AS id, CAST(NULL AS text) AS numero, ev.nombre AS titulo,
-               CASE WHEN {vencida} THEN 'Sin registrar'
-                    ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Asistió'
-                                        WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END AS estado,
+               {estado} AS estado,
                CAST(NULL AS text) AS color,
                es.codigo = 'reservada' AND ev.fecha >= :hoy AS abierto,
                {vencida} AS sin_registrar, FALSE AS enmascarado,
@@ -141,15 +162,36 @@ def fuente_entrada(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
 
 def fuente_tramite(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]:
     clase, _ = sujeto
-    filtro = ("(tr.id_ciudadano_iniciador = :suj OR tr.id_ciudadano_representante = :suj)" if clase == "ciudadano"
-              else "tr.id_empresa_iniciadora = :suj")
+    vecino = alcance.vista == "vecino"
+    if clase == "empresa":
+        filtro = "tr.id_empresa_iniciadora = :suj"
+    elif vecino:
+        # «Míos» del portal: solo lo que inició (el detalle /publico/tramites/{id} es del iniciador).
+        filtro = "tr.id_ciudadano_iniciador = :suj"
+    else:
+        filtro = "(tr.id_ciudadano_iniciador = :suj OR tr.id_ciudadano_representante = :suj)"
+    if vecino:
+        # Un estado oculto para el iniciador no viaja: el último visible del ledger, o «En trámite»
+        # sin color (como _mostrar_estado_visible de publico_tramites.py).
+        etiqueta = "CASE WHEN est.oculto_para_iniciador THEN COALESCE(vis.etiqueta, 'En trámite') ELSE est.etiqueta END"
+        color = "CASE WHEN est.oculto_para_iniciador THEN vis.color ELSE est.color END"
+        visible = """
+          LEFT JOIN LATERAL (
+                SELECT e2.etiqueta, e2.color FROM tramite_movimiento mv2
+                  JOIN tipo_tramite_estado e2 ON e2.id_tipo_tramite_estado = mv2.id_estado_destino
+                 WHERE mv2.id_tramite = tr.id_tramite AND mv2.activo
+                   AND mv2.tipo IN ('creacion', 'transicion', 'cambio_estado')
+                   AND NOT e2.oculto_para_iniciador
+                 ORDER BY mv2.orden_secuencial DESC LIMIT 1) vis ON est.oculto_para_iniciador"""
+    else:
+        etiqueta, color, visible = "est.etiqueta", "est.color", ""
     sql = f"""
         SELECT 'tramite' AS tipo, tr.id_tramite AS id, tr.numero_expediente AS numero,
                tt.nombre || COALESCE(' — ' || NULLIF(btrim(tr.asunto), ''), '') AS titulo,
                -- El resultado va al lado del estado, como la chapa del expediente («Iniciado · Desistido»).
-               est.etiqueta || CASE tr.resultado WHEN 'aprobado' THEN ' · Aprobado' WHEN 'rechazado' THEN ' · Rechazado'
-                                                 WHEN 'desistido' THEN ' · Desistido' ELSE '' END AS estado,
-               est.color AS color,
+               {etiqueta} || CASE tr.resultado WHEN 'aprobado' THEN ' · Aprobado' WHEN 'rechazado' THEN ' · Rechazado'
+                                                WHEN 'desistido' THEN ' · Desistido' ELSE '' END AS estado,
+               {color} AS color,
                tr.fecha_archivado IS NULL AND NOT COALESCE(est.es_final, FALSE) AS abierto,
                FALSE AS sin_registrar, FALSE AS enmascarado,
                tr.fecha_alta AS fecha, tr.fecha_alta AS fecha_alta,
@@ -168,7 +210,7 @@ def fuente_tramite(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
           JOIN tipo_tramite tt ON tt.id_tipo_tramite = v.id_tipo_tramite
           LEFT JOIN tipo_tramite_estado est ON est.id_tipo_tramite_estado = tr.id_tipo_tramite_estado_actual
           LEFT JOIN subarea s ON s.id_subarea = tr.id_subarea_actual
-          LEFT JOIN empresas emp ON emp.id_empresa = tr.id_empresa_iniciadora
+          LEFT JOIN empresas emp ON emp.id_empresa = tr.id_empresa_iniciadora{visible}
          WHERE tr.activo AND tr.id_municipio = :mun AND {filtro}
     """
     return sql, {}
