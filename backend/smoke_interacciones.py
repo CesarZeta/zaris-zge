@@ -277,6 +277,35 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
                           if i["id"] == salud[0]["id_turno"])
             check("salud: el administrador lo ve completo", it_adm["titulo"] == salud[0]["nombre"] and not it_adm["enmascarado"])
 
+        # Revisión final: prestación SIN gestión ni ubicación, turno cargado en una gestión de Salud.
+        # La historia clínica lo considera de Salud por la ubicación/turno; acá tiene que enmascararse igual.
+        sub_salud = (await sql("""
+            SELECT s.id_subarea FROM subarea s WHERE s.activo AND s.id_municipio = :m
+               AND s.id_area = (SELECT CAST(valor AS integer) FROM configuracion_general
+                                 WHERE clave = 'id_area_salud' AND id_municipio = :m)
+             ORDER BY s.id_subarea LIMIT 1""", m=MUN))[0]["id_subarea"]
+        nombre_hueco = "Prestacion prueba V360 hueco Salud"
+        tp_hueco = (await sql("""
+            INSERT INTO tipo_prestacion (nombre, duracion_min, clase, tipo_recurso, id_agente, id_municipio)
+            VALUES (:n, 15, 'atencion', 'agente', :ag, :m) RETURNING id_tipo_prestacion""",
+            n=nombre_hueco, ag=base["id_agente"] or c["gestion"]["id_agente"], m=MUN))[0]["id_tipo_prestacion"]
+        turno_hueco = None
+        try:
+            turno_hueco = (await sql("""
+                INSERT INTO turnos (id_ciudadano, id_tipo_prestacion, id_agente, fecha, hora_inicio, hora_fin,
+                                    estado, origen, id_subarea, id_municipio)
+                VALUES (:c, :tp, :ag, :f, :h, :h2, 'cumplido', 'backoffice', :s, :m) RETURNING id_turno""",
+                c=cid, tp=tp_hueco, ag=base["id_agente"] or c["gestion"]["id_agente"], f=hoy_local() - dt.timedelta(days=3),
+                h=dt.time(23, 11), h2=dt.time(23, 16), s=sub_salud, m=MUN))[0]["id_turno"]
+            r = await listar(c["supervisor_no_salud"]["id_usuario"], ("ciudadano", cid), tipos=["turno"], limit=100)
+            it = next((i for i in r["items"] if i["id"] == turno_hueco), {})
+            check("salud: turno con la gestión de Salud solo en el turno también se enmascara",
+                  it.get("enmascarado") is True and nombre_hueco not in json.dumps(r, ensure_ascii=False), it)
+        finally:
+            if turno_hueco:
+                await sql("DELETE FROM turnos WHERE id_turno = :t", t=turno_hueco)
+            await sql("DELETE FROM tipo_prestacion WHERE id_tipo_prestacion = :t", t=tp_hueco)
+
         g = c["gestion"]
         r = await listar(g["id_usuario"], ("ciudadano", cid), limit=100)
         ids_rec = [i["id"] for i in r["items"] if i["tipo"] == "reclamo"]

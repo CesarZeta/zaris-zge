@@ -71,8 +71,10 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
     if alcance.ve_salud or alcance.id_area_salud is None:
         mascara = "FALSE"
     else:
-        # Gestión de la prestación; si no la declara, la de su ubicación (como historia_clinica).
-        mascara = "COALESCE(sg.id_area = :tur_salud, FALSE)"
+        # Es de Salud si CUALQUIER vía llega al área: la gestión de la prestación, la de su
+        # ubicación (la de historia_clinica, que incluye t.id_espacio) o la cargada en el turno.
+        mascara = ("(COALESCE(sp.id_area = :tur_salud, FALSE) OR COALESCE(sub.id_area = :tur_salud, FALSE)"
+                   " OR COALESCE(st.id_area = :tur_salud, FALSE))")
         params["tur_salud"] = alcance.id_area_salud
     vencido = "t.estado IN ('reservado', 'llamado') AND t.fecha < :hoy"
     sql = f"""
@@ -87,20 +89,22 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
                {vencido} AS sin_registrar, m.enmascarado AS enmascarado,
                (t.fecha + t.hora_inicio) AT TIME ZONE {TZ} AS fecha, t.fecha_alta AS fecha_alta,
                CAST(NULL AS timestamptz) AS fecha_cierre,
-               CASE WHEN m.enmascarado THEN NULL ELSE sgest.nombre END AS gestion, t.origen AS canal,
+               CASE WHEN m.enmascarado THEN NULL ELSE COALESCE(sp.nombre, sub.nombre, st.nombre) END AS gestion,
+               t.origen AS canal,
                CASE WHEN m.enmascarado THEN NULL ELSE {_calificacion("id_turno", "t.id_turno")} END AS calificacion,
                CAST(NULL AS integer) AS id_empresa, CAST(NULL AS text) AS empresa_nombre,
-               CASE WHEN m.enmascarado THEN NULL ELSE COALESCE(eu.nombre, esp.nombre) END AS lugar,
+               CASE WHEN m.enmascarado THEN NULL ELSE ub.nombre END AS lugar,
                CASE WHEN m.enmascarado THEN NULL
                     WHEN t.id_agente IS NOT NULL THEN ag.apellido || ', ' || ag.nombre
                     ELSE esp.nombre END AS atiende
           FROM turnos t
           JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
-          LEFT JOIN espacios_agenda eu ON eu.id_espacio = COALESCE(t.id_espacio_ubicacion, tp.id_espacio_ubicacion)
+          LEFT JOIN espacios_agenda ub ON ub.id_espacio = COALESCE(t.id_espacio_ubicacion, tp.id_espacio_ubicacion, t.id_espacio)
           LEFT JOIN espacios_agenda esp ON esp.id_espacio = t.id_espacio
           LEFT JOIN agentes ag ON ag.id_agente = t.id_agente
-          LEFT JOIN subarea sg ON sg.id_subarea = COALESCE(tp.id_subarea, eu.id_subarea)
-          LEFT JOIN subarea sgest ON sgest.id_subarea = COALESCE(tp.id_subarea, t.id_subarea)
+          LEFT JOIN subarea sp ON sp.id_subarea = tp.id_subarea
+          LEFT JOIN subarea sub ON sub.id_subarea = ub.id_subarea
+          LEFT JOIN subarea st ON st.id_subarea = t.id_subarea
           CROSS JOIN LATERAL (SELECT {mascara} AS enmascarado) m
          WHERE t.activo AND t.id_municipio = :mun AND t.id_ciudadano = :suj {recorte}
     """

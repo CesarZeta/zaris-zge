@@ -110,7 +110,7 @@ export function InteraccionesPanel({ sujeto }: { sujeto: SujetoInteracciones }) 
           description={conFiltros ? 'Probá con otro tipo o sacá «Solo abiertos».' : undefined}
         />
       ) : (
-        <div className={s.lista}>
+        <div className={s.lista} style={q.isPlaceholderData ? { opacity: 0.6 } : undefined} aria-busy={q.isPlaceholderData}>
           {items.map((it) => (
             <InteraccionRenglon key={`${it.tipo}-${it.id}`} item={it} mostrarEmpresa={sujeto.clase === 'ciudadano'} />
           ))}

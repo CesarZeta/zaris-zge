@@ -1,6 +1,6 @@
 // Vecino 360, fase 2: interacciones de una persona o empresa (GET /api/v1/interacciones/*).
 // Spec: docs/superpowers/specs/2026-11-24-vecino-360-design.md §6.
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from '../../../lib/api'
 
 export type TipoInteraccion = 'reclamo' | 'turno' | 'entrada' | 'tramite' | 'emergencia'
@@ -69,6 +69,8 @@ export function useInteracciones(sujeto: SujetoInteracciones, filtros: FiltrosIn
   return useInfiniteQuery({
     queryKey: ['interacciones', sujeto.clase, sujeto.id, filtros.tipo, filtros.soloAbiertos],
     initialPageParam: 0,
+    // Al cambiar un filtro la lista vieja queda a la vista hasta que llega la nueva (CLAUDE.md §23).
+    placeholderData: keepPreviousData,
     queryFn: ({ pageParam }) =>
       api.get<PaginaInteracciones>(`/api/v1/interacciones/${sujeto.clase}/${sujeto.id}`, {
         params: {
