@@ -5,6 +5,7 @@ import { DatosLanding } from './pages/DatosLanding'
 import { OperativoPage } from './pages/OperativoPage'
 import { EjecutivoPage } from './pages/EjecutivoPage'
 import { AtencionPage } from './pages/AtencionPage'
+import { Vecino360Page } from './pages/Vecino360Page'
 import { useAuthStore } from '../../stores/auth'
 
 // Módulo DATOS: landing con dos tableros analíticos sobre reclamos.
@@ -55,6 +56,19 @@ function WrapAtencion() {
   )
 }
 
+// Vecino 360 (spec §8.2, fase 4b, 2026-12-05).
+function WrapVecino360() {
+  const ok = useNivelOk()
+  return (
+    <BiLayout
+      titulo="Vecino 360"
+      subtitulo="Quiénes interactúan con el municipio: actividad, asuntos abiertos, recurrencia y satisfacción de vecinos y empresas."
+    >
+      {ok ? <Vecino360Page /> : <SinAcceso />}
+    </BiLayout>
+  )
+}
+
 // Landing: sin el BiLayout.
 function WrapLanding() {
   const ok = useNivelOk()
@@ -88,6 +102,7 @@ export const biModule: ModuleManifest = {
     { path: 'operativo', element: WrapOperativo(), handle: { breadcrumb: 'Datos · Operativo' } },
     { path: 'ejecutivo', element: WrapEjecutivo, handle: { breadcrumb: 'Datos · Ejecutivo' } },
     { path: 'atencion', element: WrapAtencion, handle: { breadcrumb: 'Datos · Atención' } },
+    { path: 'vecino360', element: WrapVecino360, handle: { breadcrumb: 'Datos · Vecino 360' } },
     // Compat con las rutas de los tabs viejos: misma página, desplazada a la sección.
     { path: 'operativo/resueltos', element: WrapOperativo('respuesta'), handle: { breadcrumb: 'Datos · Operativo · Respuesta' } },
     { path: 'operativo/pendientes', element: WrapOperativo('pendientes'), handle: { breadcrumb: 'Datos · Operativo · Pendientes' } },

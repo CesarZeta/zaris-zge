@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Activity, CalendarCheck, Crown, Database } from 'lucide-react'
+import { Activity, CalendarCheck, Crown, Database, UsersRound } from 'lucide-react'
 import { shellGoInicio } from '../../../lib/shellNav'
 import s from './DatosLanding.module.css'
 
@@ -22,7 +22,7 @@ export function DatosLanding() {
         <Database size={32} strokeWidth={1.5} color="var(--zaris-orange)" />
         <div>
           <h1 className={s.title}>Datos</h1>
-          <p className={s.subtitle}>Análisis y tableros de gestión sobre los reclamos y la atención al vecino del municipio.</p>
+          <p className={s.subtitle}>Análisis y tableros de gestión sobre los reclamos, la atención y los vecinos del municipio.</p>
         </div>
       </div>
 
@@ -51,6 +51,15 @@ export function DatosLanding() {
           <span className={s.cardDesc}>
             Atención al vecino por gestión y ubicación: turnos otorgados, cumplidos y ausentes, espera
             real y llamados del colero, atención por agente, Guardia y reservas de eventos.
+          </span>
+        </button>
+
+        <button type="button" className={s.card} onClick={() => navigate('/bi/vecino360')}>
+          <UsersRound className={s.icon} aria-hidden="true" />
+          <span className={s.cardTitle}>Vecino 360</span>
+          <span className={s.cardDesc}>
+            Quiénes interactúan con el municipio: vecinos y empresas con actividad, asuntos abiertos,
+            recurrentes y satisfacción, con las listas para abrir cada ficha.
           </span>
         </button>
       </div>

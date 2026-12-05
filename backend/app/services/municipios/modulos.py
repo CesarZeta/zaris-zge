@@ -58,6 +58,7 @@ MODULOS_POR_ROUTER: dict[str, tuple[str, ...]] = {
     "bi_router": ("bi",),
     "bi_ejecutivo_router": ("bi",),
     "bi_atencion_router": ("bi",),
+    "bi_vecino360_router": ("bi",),
 }
 
 _TTL_SEGUNDOS = 60

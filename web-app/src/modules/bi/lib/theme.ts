@@ -56,6 +56,10 @@ export const LABEL_CANAL: Record<string, string> = {
   app_agentes: 'App de agentes',
   otro: 'Otro',
   sin_dato: 'Sin dato',
+  // Vecino 360 (fase 4b): canal de turnos, entradas y trámites.
+  autoservicio: 'Autoservicio',
+  atencion_municipal: 'Atención municipal',
+  portal: 'Portal del vecino',
 }
 
 export function labelCanal(canal: string): string {

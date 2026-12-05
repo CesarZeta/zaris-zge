@@ -28,6 +28,7 @@ const DEFECTOS: Record<string, [string, 'boolean' | 'integer' | 'string']> = {
   geo_bbox_delta_grados: ['', 'string'],
   id_espacio_guardia: ['', 'integer'],
   id_area_salud: ['', 'integer'],
+  recurrencia_reclamos_12m: ['10', 'integer'],
 }
 
 interface ParamMeta {
@@ -135,6 +136,22 @@ const SECCIONES: Seccion[] = [
         label: 'Área que actúa como gestión Salud',
         ayuda: 'área.id_area. Sus agentes activos de niveles 2-4 pueden ver la historia clínica.',
         control: 'number',
+      },
+    ],
+  },
+  {
+    id: 'datos',
+    titulo: 'Datos',
+    descripcion: 'Parámetros de los tableros de Datos.',
+    icon: Settings2,
+    claves: [
+      {
+        // Spec Vecino 360 §8.2: lo lee GET /bi/vecino360/resumen (default 10).
+        clave: 'recurrencia_reclamos_12m',
+        label: 'Vecino recurrente: reclamos en los últimos 12 meses',
+        ayuda: 'Desde cuántos reclamos en los últimos 12 meses un vecino (o una empresa) cuenta como recurrente en el tablero Vecino 360. Entre 1 y 1000.',
+        control: 'number',
+        sufijo: 'reclamos',
       },
     ],
   },

@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `PLAN_*.md`).
 
-**Última actualización:** 2026-12-05 (Cesar). Vecino 360: fases 2, 3 y 4a en producción (la 4a: quién ve Datos y Encuestas, con el tilde «Jerárquico»). Sigue la fase 4b (tablero en Datos). Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
+**Última actualización:** 2026-12-05 (Cesar). Vecino 360 completo en producción: fases 2, 3, 4a (quién ve Datos y Encuestas, tilde «Jerárquico», pedidos de contacto por gestión) y 4b (tablero «Vecino 360» en Datos). Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
 
 ---
 
@@ -18,16 +18,16 @@
 
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
-1. **Sigue: Vecino 360, fase 4b** (tablero «Vecino 360» en Datos). Plan de la fase 3: [`docs/superpowers/plans/2026-12-05-vecino-360-fase-3.md`](docs/superpowers/plans/2026-12-05-vecino-360-fase-3.md).
-   - **Fase 3, sin verificar en prod:** el selector de empresas (el vecino demo no representa ninguna; se recorrió en local). Menores sin hacer: un 404 de empresa (representación dada de baja con la pantalla abierta) dice «Revisá tu conexión»; los turnos muestran el número del llamador como número. Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md); plan de la fase 2: [`docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md`](docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md).
-   - **Fase 2, sin recorrer en prod:** con un administrador (pide su segundo factor) y con un agente de Atención (nivel 3: no hay cuenta de prueba de ese nivel en la planilla). Menores anotados en la revisión final, sin hacer: el aviso de cambios sin guardar no cubre el panel de empresa vinculada; el menú marca la última coincidencia (depende del orden del sidebar).
-   - **Sin verificar en prod:** un aviso real de turno (César: sacar un turno con su cuenta y mirar «Alertas» y el correo); un reporte real con el catálogo nuevo; las pantallas nuevas del catálogo (se recorrieron en local); Datos con un administrador (pide su segundo factor). El cron `recordatorios.yml` corre bien todos los días desde el 2026-11-25 (verificado 2026-12-05).
+1. **Vecino 360: todas las fases en producción (2026-12-05).** Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md) (§8.1b quién ve Datos y Encuestas; §8.2 el tablero).
+   - **Sin recorrer en prod con cuentas reales:** Datos → «Vecino 360» y los otros tableros como administrador y como supervisor («solo tu gestión»); el tilde «Jerárquico» en Usuarios (Encuestas aparece al volver a ingresar); los pedidos de contacto como supervisor; la pestaña «Interacciones» con un nivel 3; el selector de empresas del portal (el vecino demo no representa ninguna).
+   - **Propuestas de Claude para confirmar:** en la lista de abiertos del tablero, las cantidades por tipo son de lo abierto hoy; un trámite cuenta para la gestión responsable de su tipo; «recurrente» = 10 reclamos en 12 meses (Configuración → Sistema → Datos).
+   - **Menores sin hacer:** portal, un 404 de empresa dice «Revisá tu conexión» y los turnos muestran el número del llamador como número; ficha, el aviso de cambios sin guardar no cubre el panel de empresa vinculada.
+   - **Sin verificar en prod (de antes):** un aviso real de turno (César: sacar un turno con su cuenta y mirar «Alertas» y el correo); un reporte real con el catálogo nuevo de emergencias.
    - **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino) → Texto de ayuda) · borrar la rama remota `tramites-vecino-fase1`.
-   - **Fase 4a en prod el 2026-12-05** (`a8d8ec1`, migs 147 y 147b): administrador y «jerárquico» (supervisor con el tilde que marca un administrador en Usuarios) ven Datos y Encuestas de todo el municipio; supervisor sin tilde, Datos solo de su gestión y sin Encuestas; niveles 3 a 5, nada. Spec §8.1b. **Sin recorrer en prod con cuentas reales** (César: entrar como supervisor a Datos y ver «solo tu gestión»; como administrador, marcar el tilde a uno y ver que le aparece Encuestas tras volver a ingresar). **Pedidos de contacto (decisión de César, mig 148):** el supervisor sin tilde ve en Encuestas solo esa pestaña, con los reclamos de su gestión; jerárquicos y administradores, todos. El correo va a los jerárquicos y a los supervisores de la gestión del reclamo (sin ninguno, a los administradores).
 2. **Bloque del vecino — después de F4 (orden de César, 2026-10-27):**
    1. La web del ciudadano con todo lo que tiene la app (supuesto de Claude, sin confirmar: es el modo escritorio del portal, ver En curso).
    2. Todas las prestaciones del vecino: trámites, turnos y entradas ya se hacen desde la app (trámites desde el 2026-11-22). Quedan los trámites de empresa (segunda etapa del spec).
-   3. **Vecino 360** (vecino y municipio): en curso, pregunta 1.
+   3. **Vecino 360** (vecino y municipio): hecho, pregunta 1.
    4. **Base de conocimiento de ayudas**, con dos capítulos: canales del vecino y gestión interna. Ya hay un relevamiento inicial de los canales del vecino (2026-10-27). Mientras tanto no se tocan manuales.
 3. **App de agentes: circuito aprobado por César el 2026-11-23, cerrado** ([`PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md`](PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md)); no pedir más pruebas, lo cubre `smoke_agentes_app.py`. REL-SAN-2026-000001 queda sin asignar («Calles y veredas» asigna a mano y no tiene agentes de nivel Gestión). Para otra sesión (César, 2026-10-23): PWA modo escritorio (falta plan) · ¿app del vecino con email además de DNI? · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (visto en local con el navegador angosto, 2026-12-05).
 4. **Arreglos que dejó la prueba de cierre:** quedan menores del 10 y 11 (el 9, hecho el 2026-11-24), en `PLAN_MULTI_MUNICIPIO_F4_F5.md` → «Prueba de cierre — hallazgos» → «2026-11-19».
@@ -87,11 +87,10 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-05:** **Vecino 360, fase 4b en prod**: tablero «Vecino 360» en Datos (`bi_vecino360.py`, `Vecino360Page.tsx`); tarjetas, cinco gráficos con CSV, dos listas que abren la ficha; recortado por gestión. `smoke_bi_vecino360.py` 29/29 con y sin barrera; en prod, el universo de San Andrés corre en 23 ms.
 - **2026-12-05:** **Vecino 360, fase 4a en prod** (`a8d8ec1`): `services/alcance_datos.py`; Datos recortado por gestión en los tres tableros (dependencia `alcance_bi`), Encuestas solo administrador y jerárquico, tilde en Usuarios. `smoke_alcance_datos.py` 32/32 con y sin barrera; regresiones de Datos, Encuestas, Usuarios, super y alta en verde.
 - **2026-12-05:** **Vecino 360, fase 3 en prod** (servidor `616c978`, app `zaris-vecinos` `6553129`): `GET /api/v1/publico/interacciones` (contrato §13) con la vista del vecino del mismo servicio (estados y colores como en cada pantalla, nada interno: ni auditoría, ni estados ocultos, ni asunto, gestión o canal) y «Historial» nuevo en la app (trámites, filtros, «Ver más», selector «Míos | CUIT · razón social»; lo de la empresa se lista sin abrirse; 404 si no la representa). Las consultas viejas siguen vivas. `smoke_interacciones.py` 86/86 con y sin barrera; prod verificado con el vecino demo (API y recorrida a 390 px).
 - **2026-12-05:** **Vecino 360, fase 2 en prod** (`f6d4709`): `services/interacciones` (línea de tiempo por persona o empresa con el alcance de cada módulo; turnos de Salud enmascarados), `/api/v1/interacciones/*` y pestaña «Datos | Interacciones» en las dos fichas. `shellNavigate` marca el ítem del menú del destino.
-- **2026-11-24 (4.ª, cierre):** Vecino 360: construcción, fases y diseño aprobados; **fase 1 en prod** (`2a7522e`: los tres tableros de Datos exigen el módulo, `smoke_bi_acceso.py` 15/15; verificado en prod con niveles 2, 3 y 5). «Objeto sospechoso» en P2 (mig 146). `smoke_emergencias.ps1` 65/65.
-- **2026-11-24 (4.ª):** catálogo de emergencias del vecino (migs 145 y 145b): 10 grupos y 34 opciones en la app, editables en Maestros; los SOS se resuelven en el servidor («Asistencia» → Emergencia de salud P1; «Seguridad» → Alerta de pánico P1); tipo nuevo «Violencia familiar o de género» P1; el COM ve lo que eligió el vecino. `smoke_catalogo_emergencias.py` 50/50 con y sin barrera; leído en prod con el vecino demo.
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 

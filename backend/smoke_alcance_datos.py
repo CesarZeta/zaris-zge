@@ -40,7 +40,8 @@ from app.services.municipios.modulos import invalidar_modulos  # noqa: E402
 M = 1
 RES: list[bool] = []
 # Claves numéricas que no son conteos (período, ids, parámetros): no cuentan como «datos».
-NO_CONTEO = {"anio", "mes", "dia", "tolerancia_min", "orden", "n", "meses", "limit", "offset"}
+NO_CONTEO = {"anio", "mes", "dia", "tolerancia_min", "orden", "n", "meses", "limit", "offset",
+             "umbral_recurrencia"}
 
 
 def check(nombre: str, ok, detalle="") -> None:
