@@ -52,9 +52,11 @@ def fuente_reclamo(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
         params["rec_sub"] = alcance.subarea_reclamos
     # El vecino no ve la auditoría posterior al cierre: para él es «Resuelto» (publico_reclamos.py).
     estado = (_ESTADO_RECLAMO_VECINO if alcance.vista == "vecino" else "r.estado")
+    # Al vecino el color lo pone la app con la paleta de sus otras pantallas (formato.ts).
+    color = ("CAST(NULL AS text)" if alcance.vista == "vecino" else "er.color")
     sql = f"""
         SELECT 'reclamo' AS tipo, r.id_reclamo AS id, r.nro_reclamo AS numero, tr.nombre AS titulo,
-               {estado} AS estado, er.color AS color,
+               {estado} AS estado, {color} AS color,
                r.estado IN ('Sin asignar', 'En gestión', 'En espera') AS abierto,
                FALSE AS sin_registrar, FALSE AS enmascarado,
                r.fecha_alta AS fecha, r.fecha_alta AS fecha_alta, r.fecha_cierre AS fecha_cierre,
@@ -199,9 +201,13 @@ def fuente_tramite(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
                  ORDER BY mv2.orden_secuencial DESC LIMIT 1) vis ON est.oculto_para_iniciador"""
     else:
         etiqueta, color, visible = "est.etiqueta", "est.color", ""
+    # El asunto es texto libre interno (lo escribe el agente u otro representante): el vecino ve el tipo,
+    # como en /publico/tramites.
+    titulo = ("tt.nombre" if vecino
+              else "tt.nombre || COALESCE(' — ' || NULLIF(btrim(tr.asunto), ''), '')")
     sql = f"""
         SELECT 'tramite' AS tipo, tr.id_tramite AS id, tr.numero_expediente AS numero,
-               tt.nombre || COALESCE(' — ' || NULLIF(btrim(tr.asunto), ''), '') AS titulo,
+               {titulo} AS titulo,
                -- El resultado va al lado del estado, como la chapa del expediente («Iniciado · Desistido»).
                {etiqueta} || CASE tr.resultado WHEN 'aprobado' THEN ' · Aprobado' WHEN 'rechazado' THEN ' · Rechazado'
                                                 WHEN 'desistido' THEN ' · Desistido' ELSE '' END AS estado,

@@ -449,7 +449,10 @@ async def seccion_vista_vecino(c: dict) -> None:
     reclamos = {i["id"]: i for i in await todos_vecino(("ciudadano", cid), tipos=["reclamo"])}
     it = reclamos.get(rec_aud, {})
     check("portal: reclamo en auditoría se ve Resuelto", it.get("estado") == "Resuelto" and it.get("abierto") is False, it)
-    check("portal: el color es el de Resuelto", it.get("color") == color_resuelto, it.get("color"))
+    # Revisión final: el color del reclamo lo pone la app con su paleta de siempre (formato.ts); el de
+    # estado_reclamo es otra paleta y el mismo reclamo saldría de otro color que en «Mis reclamos».
+    check("portal: el reclamo viaja sin color (lo pinta la app)", all(i.get("color") is None for i in reclamos.values()),
+          [i.get("color") for i in reclamos.values() if i.get("color")][:3])
     check("portal: ningún reclamo dice auditoría", not any("uditor" in (i["estado"] or "") for i in reclamos.values()))
 
     # Estado oculto: se oculta el estado actual de un trámite de cid que ya pasó por otro estado visible.
@@ -476,6 +479,13 @@ async def seccion_vista_vecino(c: dict) -> None:
               it and not (it.get("estado") or "").startswith(tr["etiqueta"]) and it.get("color") != tr["color"],
               (tr["etiqueta"], it.get("estado"), it.get("color")))
         check("portal: trámite como representante no es «Míos»", rep["id_tramite"] not in tramites)
+        nombres = {f["id"]: f["n"] for f in await sql(
+            "SELECT t.id_tramite AS id, tt.nombre AS n FROM tramite t JOIN tipo_tramite_version v "
+            "ON v.id_tipo_tramite_version = t.id_tipo_tramite_version JOIN tipo_tramite tt "
+            "ON tt.id_tipo_tramite = v.id_tipo_tramite WHERE t.id_ciudadano_iniciador = :c", c=cid)}
+        check("portal: el título del trámite es el tipo, sin el asunto",
+              tramites and all(i["titulo"] == nombres[i["id"]] for i in tramites.values()),
+              [(i["titulo"], nombres[i["id"]]) for i in tramites.values() if i["titulo"] != nombres[i["id"]]][:2])
         it_adm = next((i for i in (await listar(c["admin"]["id_usuario"], ("ciudadano", cid), tipos=["tramite"],
                                                 limit=100))["items"] if i["id"] == tr["id_tramite"]), None)
         if it_adm:
@@ -530,7 +540,7 @@ async def seccion_vista_vecino(c: dict) -> None:
           [(codigos[i["id"]], i["color"]) for i in emergencias][:3])
 
 
-CAMPOS_MIOS = {"tipo", "id", "numero", "titulo", "estado", "color", "abierto", "fecha", "fecha_cierre", "detalle"}
+CAMPOS_MIOS = {"tipo", "id", "numero", "titulo", "estado", "color", "fecha"}
 CAMPOS_EMPRESA = {"tipo", "numero", "titulo", "estado", "fecha"}
 URL_PORTAL = "/api/v1/publico/interacciones"
 

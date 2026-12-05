@@ -21,8 +21,10 @@ from app.services.interacciones import alcance_vecino, listar_interacciones
 router = APIRouter(prefix="/api/v1/publico/interacciones", tags=["publico-interacciones"])
 
 TipoParam = Literal["reclamo", "turno", "entrada", "tramite", "emergencia"]
-# Lo único que viaja al vecino. Gestión, canal, calificación y marcas internas quedan afuera.
-CAMPOS_MIOS = ("tipo", "id", "numero", "titulo", "estado", "color", "abierto", "fecha", "fecha_cierre", "detalle")
+# Lo único que viaja al vecino: lo que pinta la app. Gestión, canal, calificación, marcas internas y
+# lo que se calcula sobre el estado real (abierto, fecha de cierre) quedan afuera: delatarían un
+# estado oculto para el iniciador.
+CAMPOS_MIOS = ("tipo", "id", "numero", "titulo", "estado", "color", "fecha")
 CAMPOS_EMPRESA = ("tipo", "numero", "titulo", "estado", "fecha")
 EMPRESA_NO_ENCONTRADA = "Empresa no encontrada"
 
