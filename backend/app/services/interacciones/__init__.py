@@ -4,5 +4,7 @@ Lo usan la ficha del vecino y de la empresa (backoffice), y en las fases siguien
 vecino y el tablero de Datos. Spec: docs/superpowers/specs/2026-11-24-vecino-360-design.md
 """
 from app.services.interacciones.alcance import TIPOS, Alcance, resolver_alcance
+from app.services.interacciones.fuentes import Sujeto
+from app.services.interacciones.servicio import listar_interacciones
 
-__all__ = ["TIPOS", "Alcance", "resolver_alcance"]
+__all__ = ["TIPOS", "Alcance", "Sujeto", "listar_interacciones", "resolver_alcance"]

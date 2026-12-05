@@ -9,8 +9,11 @@ SOLO LOCAL. Correr con DB_BARRERA=true y con false. Lo que crea o cambia para pr
 Plan: docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md · Spec: docs/superpowers/specs/2026-11-24-vecino-360-design.md
 """
 import asyncio
+import datetime as dt
+import json
 import os
 import sys
+import time
 
 import httpx
 
@@ -36,7 +39,8 @@ from app.core.auth import create_access_token, crear_token_ciudadano, crear_toke
 from app.core.database import sesion_municipio  # noqa: E402
 from app.core.sistema import SesionSistema  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services.interacciones import TIPOS, resolver_alcance  # noqa: E402
+from app.services.interacciones import TIPOS, listar_interacciones, resolver_alcance  # noqa: E402
+from app.utils.fechas import hoy_local  # noqa: E402
 
 MUN = 1
 RES: list[bool] = []
@@ -92,6 +96,10 @@ async def cuentas() -> dict:
                                m=MUN, n=4, s=c["gestion"]["id_subarea"]))[0]
     c["atencion"] = (await sql(base + " ORDER BY u.id_usuario LIMIT 1", m=MUN, n=3))[0]
     c["consultor"] = (await sql(base + " ORDER BY u.id_usuario LIMIT 1", m=MUN, n=5))[0]
+    c["supervisor_no_salud"] = (await sql(base + """ AND a.id_subarea IS NOT NULL
+           AND (SELECT s.id_area FROM subarea s WHERE s.id_subarea = a.id_subarea) IS DISTINCT FROM
+               (SELECT CAST(valor AS integer) FROM configuracion_general WHERE clave = 'id_area_salud' AND id_municipio = :m)
+         ORDER BY u.id_usuario LIMIT 1""", m=MUN, n=2))[0]
     c["super"] = (await sql("SELECT id_usuario FROM usuarios WHERE nivel_acceso = 0 AND id_municipio IS NULL "
                             "AND activo ORDER BY id_usuario LIMIT 1"))[0]
     return c
@@ -140,9 +148,162 @@ async def seccion_alcance(c: dict) -> None:
     check("super: como nivel 1 pero sin Salud", a.tipos == TIPOS and a.ve_salud is False, (a.tipos, a.ve_salud))
 
 
+async def listar(uid: int, sujeto, **kw) -> dict:
+    async with sesion_municipio(MUN) as db:
+        alc = await resolver_alcance(db, await usuario_de(uid), MUN)
+        return await listar_interacciones(db, alc, sujeto, id_municipio=MUN, **kw)
+
+
+async def recorrer(uid: int, sujeto, paso: int, **kw) -> list:
+    """Todas las claves (tipo, id) recorriendo de a `paso`."""
+    claves, offset = [], 0
+    while True:
+        r = await listar(uid, sujeto, limit=paso, offset=offset, **kw)
+        claves += [(i["tipo"], i["id"]) for i in r["items"]]
+        offset += paso
+        if offset >= r["total"]:
+            return claves
+
+
+async def conteo_sql(cid: int) -> dict:
+    """Cuadre del spec §10: lo que hay del ciudadano, contado a mano, para el administrador."""
+    q = {
+        "reclamo": "SELECT count(*) AS n FROM reclamos WHERE activo AND id_municipio = :m AND id_ciudadano = :c "
+                   "AND NOT COALESCE(es_relevamiento, FALSE)",
+        "turno": "SELECT count(*) AS n FROM turnos WHERE activo AND id_municipio = :m AND id_ciudadano = :c",
+        "entrada": "SELECT count(*) AS n FROM evento_reservas er JOIN eventos ev ON ev.id_evento = er.id_evento "
+                   "AND ev.activo WHERE er.activo AND er.id_municipio = :m AND er.id_ciudadano = :c",
+        "tramite": "SELECT count(*) AS n FROM tramite WHERE activo AND id_municipio = :m "
+                   "AND (id_ciudadano_iniciador = :c OR id_ciudadano_representante = :c)",
+        "emergencia": "SELECT count(*) AS n FROM emergencia_evento WHERE activo AND id_municipio = :m "
+                      "AND id_ciudadano_buc = :c",
+    }
+    return {t: (await sql(s, m=MUN, c=cid))[0]["n"] for t, s in q.items()}
+
+
+async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
+    print("2. Lista")
+    adm = c["admin"]["id_usuario"]
+    cid = (await sql("""
+        SELECT id_ciudadano, count(*) AS n FROM (
+          SELECT id_ciudadano FROM reclamos WHERE activo AND id_municipio = :m
+          UNION ALL SELECT id_ciudadano FROM turnos WHERE activo AND id_municipio = :m
+          UNION ALL SELECT id_ciudadano FROM evento_reservas WHERE activo AND id_municipio = :m) x
+        WHERE id_ciudadano IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 1""", m=MUN))[0]["id_ciudadano"]
+    eid = (await sql("SELECT id_empresa_iniciadora AS e FROM tramite WHERE activo AND id_municipio = :m "
+                     "AND id_empresa_iniciadora IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC LIMIT 1", m=MUN))[0]["e"]
+    print(f"  (ciudadano {cid}, empresa {eid})")
+
+    # Datos de prueba: un turno reservado de ayer y uno de hoy (copias de un turno suyo), y un trámite
+    # donde es iniciador y representante a la vez. Se borran o reponen en finally.
+    base = (await sql("SELECT id_tipo_prestacion, id_agente, id_espacio FROM turnos WHERE id_ciudadano = :c "
+                      "AND activo AND id_municipio = :m ORDER BY id_turno LIMIT 1", c=cid, m=MUN))[0]
+    nuevos = []
+    for dias, hora in ((-1, dt.time(23, 31)), (0, dt.time(23, 47))):
+        nuevos.append((await sql("""
+            INSERT INTO turnos (id_ciudadano, id_tipo_prestacion, id_agente, id_espacio, fecha, hora_inicio, hora_fin,
+                                estado, origen, id_municipio)
+            VALUES (:c, :tp, :ag, :es, :f, :h, :h2,
+                    'reservado', 'backoffice', :m)
+            RETURNING id_turno""", c=cid, tp=base["id_tipo_prestacion"], ag=base["id_agente"], es=base["id_espacio"],
+            f=hoy_local() + dt.timedelta(days=dias), h=hora, h2=dt.time(hora.hour, hora.minute + 5), m=MUN))[0]["id_turno"])
+    turno_ayer, turno_hoy = nuevos
+    doble = (await sql("SELECT id_tramite, id_ciudadano_representante AS rep FROM tramite WHERE id_ciudadano_iniciador = :c "
+                       "AND activo AND id_municipio = :m ORDER BY id_tramite LIMIT 1", c=cid, m=MUN))
+    if doble:
+        await sql("UPDATE tramite SET id_ciudadano_representante = :c WHERE id_tramite = :t", c=cid, t=doble[0]["id_tramite"])
+    try:
+        todo_r = await listar(adm, ("ciudadano", cid), limit=100)
+        esperado = await conteo_sql(cid)
+        check("cuadre: total = suma por tipo contada por SQL", todo_r["total"] == sum(esperado.values()),
+              (todo_r["total"], esperado))
+        check("resumen: total = total sin filtros", todo_r["resumen"]["total"] == todo_r["total"])
+        fechas = [i["fecha"] for i in todo_r["items"]]
+        check("orden: fecha descendente", fechas == sorted(fechas, reverse=True))
+        check("limit: 100 ítems", len(todo_r["items"]) == 100, len(todo_r["items"]))
+
+        todo = await recorrer(adm, ("ciudadano", cid), 100)
+        de_a_7 = await recorrer(adm, ("ciudadano", cid), 7)
+        check("paginado: recorrer de a 7 da el mismo conjunto que de una vez",
+              de_a_7 == todo and len(set(todo)) == len(todo) == todo_r["total"], (len(de_a_7), len(set(todo)), len(todo)))
+
+        turnos = {i["id"]: i for i in (await listar(adm, ("ciudadano", cid), tipos=["turno"], limit=100))["items"]}
+        ay, hy = turnos.get(turno_ayer, {}), turnos.get(turno_hoy, {})
+        check("abiertos: turno reservado de ayer es sin_registrar",
+              ay.get("sin_registrar") is True and ay.get("abierto") is False and ay.get("estado") == "Sin registrar", ay)
+        check("abiertos: turno reservado de hoy es abierto", hy.get("abierto") is True and hy.get("sin_registrar") is False, hy)
+
+        if doble:
+            ids = [i for t, i in await recorrer(adm, ("ciudadano", cid), 100, tipos=["tramite"])]
+            check("tramite: iniciador y representante a la vez sale una vez", ids.count(doble[0]["id_tramite"]) == 1)
+
+        abiertos = (await listar(adm, ("ciudadano", cid), solo_abiertos=True, limit=100))
+        check("filtro solo_abiertos", abiertos["items"] and all(i["abierto"] for i in abiertos["items"]))
+        check("solo_abiertos: total = suma de abiertos del resumen",
+              abiertos["total"] == sum(abiertos["resumen"]["abiertos"].values()))
+        check("tipo pedido y no visible se ignora", (await listar(c["consultor"]["id_usuario"], ("ciudadano", cid),
+                                                                  tipos=["emergencia"]))["total"] == 0)
+
+        # Turno de Salud: supervisor de otra gestión lo ve, pero enmascarado.
+        sup = c["supervisor_no_salud"]["id_usuario"]
+        salud = await sql("""
+            SELECT t.id_turno, tp.nombre FROM turnos t
+              JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
+              LEFT JOIN espacios_agenda eu ON eu.id_espacio = COALESCE(t.id_espacio_ubicacion, tp.id_espacio_ubicacion)
+              JOIN subarea sg ON sg.id_subarea = COALESCE(tp.id_subarea, eu.id_subarea)
+             WHERE t.id_ciudadano = :c AND t.activo AND t.id_municipio = :m
+               AND sg.id_area = (SELECT CAST(valor AS integer) FROM configuracion_general
+                                  WHERE clave = 'id_area_salud' AND id_municipio = :m)
+             ORDER BY t.id_turno LIMIT 1""", c=cid, m=MUN)
+        check("hay un turno de Salud para probar", bool(salud))
+        if salud:
+            r = await listar(sup, ("ciudadano", cid), tipos=["turno"], limit=100)
+            crudo = json.dumps(r, ensure_ascii=False, default=str)
+            it = next((i for i in r["items"] if i["id"] == salud[0]["id_turno"]), {})
+            check("salud: el JSON crudo no contiene el nombre de la prestación", salud[0]["nombre"] not in crudo)
+            check("salud: enmascarado sin calificación ni gestión",
+                  it.get("titulo") == "Turno de Salud" and it.get("enmascarado") is True and it.get("calificacion") is None
+                  and it.get("gestion") is None and it.get("detalle") is None, it)
+            it_adm = next(i for i in (await listar(adm, ("ciudadano", cid), tipos=["turno"], limit=100))["items"]
+                          if i["id"] == salud[0]["id_turno"])
+            check("salud: el administrador lo ve completo", it_adm["titulo"] == salud[0]["nombre"] and not it_adm["enmascarado"])
+
+        g = c["gestion"]
+        r = await listar(g["id_usuario"], ("ciudadano", cid), limit=100)
+        ids_rec = [i["id"] for i in r["items"] if i["tipo"] == "reclamo"]
+        fuera = (await sql("SELECT count(*) AS n FROM reclamos r JOIN tipo_reclamo tr ON tr.id_tipo_reclamo = r.id_tipo_reclamo "
+                           "WHERE r.id_reclamo = ANY(:ids) AND tr.id_subarea <> :s", ids=ids_rec or [0], s=g["id_subarea"]))[0]["n"]
+        check("nivel 4: los reclamos son todos de su subárea", fuera == 0, fuera)
+        check("nivel 4: el resumen no nombra emergencias", "emergencia" not in r["resumen"]["abiertos"], r["resumen"])
+        check("nivel 4: tipos_visibles sin emergencias", "emergencia" not in r["tipos_visibles"])
+
+        rt = await listar(g["id_usuario"], ("ciudadano", cid), tipos=["turno"], limit=1)
+        resp = await cl.get("/api/v1/turnos", params={"id_ciudadano": cid, "limit": 1}, headers=h(g["id_usuario"]))
+        check("cuadre: turnos del nivel 4 = X-Total-Count de Turnos",
+              resp.status_code == 200 and int(resp.headers.get("X-Total-Count", -1)) == rt["total"],
+              (resp.status_code, resp.headers.get("X-Total-Count"), rt["total"]))
+
+        r = await listar(adm, ("empresa", eid), limit=100)
+        check("empresa: solo reclamos y trámites", r["items"] and {i["tipo"] for i in r["items"]} <= {"reclamo", "tramite"},
+              {i["tipo"] for i in r["items"]})
+
+        await listar(adm, ("ciudadano", cid))
+        t0 = time.perf_counter()
+        await listar(adm, ("ciudadano", cid))
+        ms = (time.perf_counter() - t0) * 1000
+        check("tiempo: ciudadano más cargado < 300 ms", ms < 300, f"{ms:.0f} ms")
+    finally:
+        await sql("DELETE FROM turnos WHERE id_turno = ANY(:ids)", ids=nuevos)
+        if doble:
+            await sql("UPDATE tramite SET id_ciudadano_representante = :r WHERE id_tramite = :t",
+                      r=doble[0]["rep"], t=doble[0]["id_tramite"])
+
+
 async def main() -> None:
     c = await cuentas()
     await seccion_alcance(c)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=120) as cl:
+        await seccion_lista(c, cl)
 
 
 asyncio.run(main())
