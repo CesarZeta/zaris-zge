@@ -511,6 +511,23 @@ async def seccion_vista_vecino(c: dict) -> None:
     check("portal: entradas con las etiquetas de la app",
           entradas and {i["estado"] for i in entradas} <= {"Reservada", "Utilizada", "Cancelada"},
           {i["estado"] for i in entradas})
+    # Colores como la app de hoy (src/lib/turnos.ts, entradas.ts, emergencias.ts): sin ellos la chapa
+    # cae en un gris casi invisible en el tema oscuro.
+    paleta = {"Reservado": "#1565c0", "Atendido": "#1f8a65", "Cancelado": "#616161",
+              "Reservada": "#1565c0", "Utilizada": "#1f8a65", "Cancelada": "#616161"}
+    con_color = [i for i in turnos.values() if i["estado"] in paleta] + [i for i in entradas if i["estado"] in paleta]
+    check("portal: turnos y entradas con el color de la app",
+          con_color and all(i["color"] == paleta[i["estado"]] for i in con_color),
+          [(i["estado"], i["color"]) for i in con_color if i["color"] != paleta[i["estado"]]][:3])
+    emergencias = await todos_vecino(("ciudadano", cid), tipos=["emergencia"])
+    codigos = {f["id"]: f["codigo"] for f in await sql(
+        "SELECT e.id_emergencia_evento AS id, est.codigo FROM emergencia_evento e JOIN emergencia_estado est "
+        "ON est.id_emergencia_estado = e.id_estado WHERE e.id_ciudadano_buc = :c", c=cid)}
+    color_em = {"PENDIENTE": "#c62828", "EN_PREPARACION": "#f57f17", "EN_CAMINO": "#1565c0", "EN_SITIO": "#1f8a65",
+                "DERIVADO": "#6a1b9a", "RESUELTO": "#1f8a65", "DESESTIMADO": "#616161"}
+    check("portal: emergencias con el color de su estado",
+          emergencias and all(i["color"] == color_em.get(codigos[i["id"]]) for i in emergencias),
+          [(codigos[i["id"]], i["color"]) for i in emergencias][:3])
 
 
 CAMPOS_MIOS = {"tipo", "id", "numero", "titulo", "estado", "color", "abierto", "fecha", "fecha_cierre", "detalle"}

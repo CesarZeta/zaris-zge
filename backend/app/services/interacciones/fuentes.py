@@ -23,6 +23,16 @@ TZ = "'America/Argentina/Buenos_Aires'"
 # Mismo criterio que _ESTADO_VECINO de publico_reclamos.py.
 _ESTADO_RECLAMO_VECINO = "CASE WHEN r.estado IN ('En auditoría', 'Auditado') THEN 'Resuelto' ELSE r.estado END"
 
+# Colores por estado que ya usa la app del vecino (zaris-vecinos src/lib/turnos.ts y entradas.ts) y,
+# en emergencias, el módulo del COM (ESTADO_COLOR). Sin color la chapa cae en un gris ilegible.
+_COLOR_TURNO_VECINO = ("CASE t.estado WHEN 'reservado' THEN '#1565c0' WHEN 'cumplido' THEN '#1f8a65' "
+                       "WHEN 'cancelado' THEN '#616161' END")
+_COLOR_ENTRADA_VECINO = ("CASE es.codigo WHEN 'reservada' THEN '#1565c0' WHEN 'asistio' THEN '#1f8a65' "
+                         "WHEN 'cancelada' THEN '#616161' END")
+_COLOR_EMERGENCIA = ("CASE est.codigo WHEN 'PENDIENTE' THEN '#c62828' WHEN 'EN_PREPARACION' THEN '#f57f17' "
+                     "WHEN 'EN_CAMINO' THEN '#1565c0' WHEN 'EN_SITIO' THEN '#1f8a65' WHEN 'DERIVADO' THEN '#6a1b9a' "
+                     "WHEN 'RESUELTO' THEN '#1f8a65' WHEN 'DESESTIMADO' THEN '#616161' END")
+
 
 def _calificacion(columna: str, valor: str) -> str:
     """Calificación (1 a 5) de la encuesta respondida de ese asunto, o NULL."""
@@ -89,7 +99,9 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
                   "WHEN 'cumplido' THEN 'Atendido' WHEN 'ausente' THEN 'Ausente' "
                   "WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END")
         vencido = "FALSE"
+        color_turno = _COLOR_TURNO_VECINO
     else:
+        color_turno = "CAST(NULL AS text)"
         estado = (f"CASE WHEN {vencido} THEN 'Sin registrar' "
                   "ELSE CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado' "
                   "WHEN 'cumplido' THEN 'Cumplido' WHEN 'ausente' THEN 'Ausente' "
@@ -98,7 +110,7 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
         SELECT 'turno' AS tipo, t.id_turno AS id, t.numero_diario AS numero,
                CASE WHEN m.enmascarado THEN 'Turno de Salud' ELSE tp.nombre END AS titulo,
                {estado} AS estado,
-               CAST(NULL AS text) AS color,
+               {color_turno} AS color,
                t.estado IN ('reservado', 'llamado') AND t.fecha >= :hoy AS abierto,
                {vencido} AS sin_registrar, m.enmascarado AS enmascarado,
                (t.fecha + t.hora_inicio) AT TIME ZONE {TZ} AS fecha, t.fecha_alta AS fecha_alta,
@@ -134,14 +146,16 @@ def fuente_entrada(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
         estado = ("CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Utilizada' "
                   "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END")
         vencida = "FALSE"
+        color_entrada = _COLOR_ENTRADA_VECINO
     else:
+        color_entrada = "CAST(NULL AS text)"
         estado = (f"CASE WHEN {vencida} THEN 'Sin registrar' "
                   "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Asistió' "
                   "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
     sql = f"""
         SELECT 'entrada' AS tipo, er.id_evento_reserva AS id, CAST(NULL AS text) AS numero, ev.nombre AS titulo,
                {estado} AS estado,
-               CAST(NULL AS text) AS color,
+               {color_entrada} AS color,
                es.codigo = 'reservada' AND ev.fecha >= :hoy AS abierto,
                {vencida} AS sin_registrar, FALSE AS enmascarado,
                (ev.fecha + ev.hora_inicio) AT TIME ZONE {TZ} AS fecha, er.fecha_alta AS fecha_alta,
@@ -227,7 +241,7 @@ def fuente_emergencia(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, d
     sql = f"""
         SELECT 'emergencia' AS tipo, e.id_emergencia_evento AS id, e.numero_operativo AS numero,
                COALESCE(e.clasificacion_vecino, et.nombre) AS titulo,
-               est.nombre AS estado, CAST(NULL AS text) AS color,
+               est.nombre AS estado, {_COLOR_EMERGENCIA} AS color,
                NOT est.es_terminal AS abierto, FALSE AS sin_registrar, FALSE AS enmascarado,
                e.fecha_hora_recepcion AS fecha, e.fecha_alta AS fecha_alta, e.fecha_hora_cierre AS fecha_cierre,
                s.nombre AS gestion, can.codigo AS canal,
