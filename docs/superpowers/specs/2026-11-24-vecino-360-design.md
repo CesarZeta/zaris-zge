@@ -1,6 +1,6 @@
 # Vecino 360 — diseño
 
-Fecha: 2026-11-24. Estado: **aprobado por César el 2026-11-24.** Fase 1 hecha ese día; fase 2 hecha el 2026-12-05 (`f6d4709`); siguen la 3 y la 4.
+Fecha: 2026-11-24. Estado: **aprobado por César el 2026-11-24.** Fase 1 hecha ese día; fase 2 hecha el 2026-12-05 (`f6d4709`); fase 3 hecha el 2026-12-05 (`616c978` + app `6553129`); sigue la 4.
 Marcas: **[César]** decidido por César · **[Propuesta]** llamada de Claude, corregible.
 
 ## 1. Intención
@@ -140,7 +140,7 @@ Cuarta tarjeta de la landing, ruta `/bi/vecino360`, endpoints `/api/v1/bi/vecino
 |---|---|---|
 | 1 | Control de acceso en Datos (**hecha el 2026-11-24**, `smoke_bi_acceso.py`) | sola |
 | 2 | Servicio, endpoints y pestañas en las dos fichas (**hecha el 2026-12-05**, `smoke_interacciones.py`) | sola |
-| 3 | «Historial» del portal, con selector de CUIT | servidor primero, después la app |
+| 3 | «Historial» del portal, con selector de CUIT (**hecha el 2026-12-05**) | servidor primero, después la app |
 | 4 | Tablero de Datos | sola |
 
 ## 10. Verificación

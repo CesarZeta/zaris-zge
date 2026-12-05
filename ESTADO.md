@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `PLAN_*.md`).
 
-**Última actualización:** 2026-12-05 (Cesar). Vecino 360, fase 2 en producción: pestaña «Interacciones» en las fichas de ciudadanos y empresas. Sigue la fase 3. Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
+**Última actualización:** 2026-12-05 (Cesar). Vecino 360, fases 2 y 3 en producción: pestaña «Interacciones» en las fichas y «Historial» nuevo en la app del vecino. Sigue la fase 4 (tablero en Datos). Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
 
 ---
 
@@ -18,7 +18,8 @@
 
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
-1. **Sigue: Vecino 360, fase 3** («Historial» del portal; lo de una empresa lo ve quien la representa, eligiendo el CUIT): reutiliza `listar_interacciones` con un alcance del vecino; servidor primero, después la app. Después, fase 4 (tablero en Datos). Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md); plan de la fase 2: [`docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md`](docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md).
+1. **Sigue: Vecino 360, fase 4** (tablero «Vecino 360» en Datos). Antes hay que decidir quién es «la conducción» (ver «Para decidir» abajo). Plan de la fase 3: [`docs/superpowers/plans/2026-12-05-vecino-360-fase-3.md`](docs/superpowers/plans/2026-12-05-vecino-360-fase-3.md).
+   - **Fase 3, sin verificar en prod:** el selector de empresas (el vecino demo no representa ninguna; se recorrió en local). Menores sin hacer: un 404 de empresa (representación dada de baja con la pantalla abierta) dice «Revisá tu conexión»; los turnos muestran el número del llamador como número. Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md); plan de la fase 2: [`docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md`](docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md).
    - **Fase 2, sin recorrer en prod:** con un administrador (pide su segundo factor) y con un agente de Atención (nivel 3: no hay cuenta de prueba de ese nivel en la planilla). Menores anotados en la revisión final, sin hacer: el aviso de cambios sin guardar no cubre el panel de empresa vinculada; el menú marca la última coincidencia (depende del orden del sidebar).
    - **Sin verificar en prod:** un aviso real de turno (César: sacar un turno con su cuenta y mirar «Alertas» y el correo); un reporte real con el catálogo nuevo; las pantallas nuevas del catálogo (se recorrieron en local); Datos con un administrador (pide su segundo factor); el primer envío programado de `recordatorios.yml` (2026-11-25, 9:00).
    - **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino) → Texto de ayuda) · borrar la rama remota `tramites-vecino-fase1`.
@@ -86,10 +87,10 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
-- **2026-12-05:** **Vecino 360, fase 2 en prod** (`f6d4709`): `services/interacciones` arma la línea de tiempo de una persona o empresa (reclamos, turnos, entradas, trámites, emergencias) con el alcance de cada módulo, sin nombrar ni contar lo que el módulo no muestra; turnos de Salud enmascarados para quien no pasa el permiso de historia clínica (por la gestión de la prestación, de la ubicación o del turno). Endpoints `/api/v1/interacciones/{tipos,ciudadano/{id},empresa/{id}}`; pestaña «Datos | Interacciones» en las dos fichas y botón «Interacciones» en Buscar. `smoke_interacciones.py` 53/53 con y sin barrera; en prod: supervisor, dos de nivel 4 y consultor (403 sin tipos), 19 turnos de Salud enmascarados sin ningún nombre filtrado, ~250 ms de punta a punta. Un salto entre módulos (`shellNavigate`) ahora marca el ítem del menú del destino.
+- **2026-12-05:** **Vecino 360, fase 3 en prod** (servidor `616c978`, app `zaris-vecinos` `6553129`): `GET /api/v1/publico/interacciones` (contrato §13) con la vista del vecino del mismo servicio (estados y colores como en cada pantalla, nada interno: ni auditoría, ni estados ocultos, ni asunto, gestión o canal) y «Historial» nuevo en la app (trámites, filtros, «Ver más», selector «Míos | CUIT · razón social»; lo de la empresa se lista sin abrirse; 404 si no la representa). Las consultas viejas siguen vivas. `smoke_interacciones.py` 86/86 con y sin barrera; prod verificado con el vecino demo (API y recorrida a 390 px).
+- **2026-12-05:** **Vecino 360, fase 2 en prod** (`f6d4709`): `services/interacciones` (línea de tiempo por persona o empresa con el alcance de cada módulo; turnos de Salud enmascarados), `/api/v1/interacciones/*` y pestaña «Datos | Interacciones» en las dos fichas. `shellNavigate` marca el ítem del menú del destino.
 - **2026-11-24 (4.ª, cierre):** Vecino 360: construcción, fases y diseño aprobados; **fase 1 en prod** (`2a7522e`: los tres tableros de Datos exigen el módulo, `smoke_bi_acceso.py` 15/15; verificado en prod con niveles 2, 3 y 5). «Objeto sospechoso» en P2 (mig 146). `smoke_emergencias.ps1` 65/65.
 - **2026-11-24 (4.ª):** catálogo de emergencias del vecino (migs 145 y 145b): 10 grupos y 34 opciones en la app, editables en Maestros; los SOS se resuelven en el servidor («Asistencia» → Emergencia de salud P1; «Seguridad» → Alerta de pánico P1); tipo nuevo «Violencia familiar o de género» P1; el COM ve lo que eligió el vecino. `smoke_catalogo_emergencias.py` 50/50 con y sin barrera; leído en prod con el vecino demo.
-- **2026-11-24 (3.ª):** avisos de turnos y entradas (mig 144, `420a49f`, en prod): confirmación, cambio, cancelación y recordatorio (`recordatorios.yml`), `smoke_avisos_turnos.py` 35/35; «Permiso de Demostración E2E» desactivado en San Andrés (sus 28 expedientes siguen); título de la pestaña «Gestión Estado».
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
