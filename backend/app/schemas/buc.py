@@ -102,6 +102,8 @@ class UsuarioUpdate(BaseModel):
     email:        Optional[str] = Field(None, max_length=150)
     id_subarea:   Optional[int] = None
     es_externo:   Optional[bool] = None
+    # Mig 147: supervisor jerárquico (solo nivel 2; lo marca un administrador).
+    es_jerarquico: Optional[bool] = None
 
     @model_validator(mode="after")
     def _coherencia_subarea_externo(self):
@@ -133,6 +135,7 @@ class UsuarioOut(BaseModel):
     id_subarea:   Optional[int]
     subarea_nombre: Optional[str] = None
     es_externo:   bool
+    es_jerarquico: bool = False
     debe_cambiar_password: bool = False
     # Mig 110: persona de la BUC vinculada (funcionario dado de alta desde su ficha).
     id_ciudadano: Optional[int] = None

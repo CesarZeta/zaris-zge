@@ -67,11 +67,12 @@ async def main() -> int:
         async def uno(nivel: int) -> str:
             idu = await db.scalar(text(
                 "SELECT id_usuario FROM usuarios WHERE id_municipio = 1 AND nivel_acceso = :n AND activo "
-                "AND NOT COALESCE(debe_cambiar_password, FALSE) ORDER BY id_usuario LIMIT 1"), {"n": nivel})
+                "AND NOT COALESCE(debe_cambiar_password, FALSE) AND NOT es_jerarquico "
+                "ORDER BY id_usuario LIMIT 1"), {"n": nivel})
             if not idu:
                 sys.exit(f"Falta una cuenta de nivel {nivel} en zaris_dev.")
             return create_access_token({"sub": str(idu), "mun": 1, "sf": True})
-        tok = {n: await uno(n) for n in (2, 3, 4, 5)}
+        tok = {n: await uno(n) for n in (1, 2, 3, 4, 5)}
         vecino = (await db.execute(text(
             "SELECT id_ciudadano, activo FROM ciudadanos WHERE id_municipio = 1 AND email LIKE '%@registro-previo.test' "
             "ORDER BY id_ciudadano LIMIT 1"))).first()
@@ -108,13 +109,15 @@ async def main() -> int:
             r = await pedir(5, "GET", "/api/v1/buc" + ruta, None)
             check(f"Consultor GET {ruta} → 200", r.status_code == 200, f"{r.status_code}")
 
-        print("4. Encuestas: disparo y envíos, solo niveles 1 y 2")
+        # Desde la fase 4a de Vecino 360 (spec §8.1b): Encuestas es del administrador y del supervisor
+        # jerárquico; el supervisor sin el tilde, tampoco (el jerárquico: smoke_alcance_datos.py).
+        print("4. Encuestas: disparo y envíos, solo administrador (y jerárquico)")
         for metodo, ruta, cuerpo in ENCUESTAS:
-            for nivel in (3, 4, 5):
+            for nivel in (2, 3, 4, 5):
                 r = await pedir(nivel, metodo, "/api/v1/admin/encuestas" + ruta, cuerpo)
                 check(f"Nivel {nivel} {metodo} {ruta} → 403", r.status_code == 403, f"{r.status_code}")
-            r = await pedir(2, metodo, "/api/v1/admin/encuestas" + ruta, cuerpo)
-            check(f"Nivel 2 {metodo} {ruta} pasa el control", r.status_code in (200, 404, 422), f"{r.status_code}")
+            r = await pedir(1, metodo, "/api/v1/admin/encuestas" + ruta, cuerpo)
+            check(f"Nivel 1 {metodo} {ruta} pasa el control", r.status_code in (200, 404, 422), f"{r.status_code}")
 
     print(f"\n{sum(RES)} OK · {len(RES) - sum(RES)} FAIL")
     return 0 if all(RES) else 1

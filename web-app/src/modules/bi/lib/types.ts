@@ -189,6 +189,11 @@ export interface MiArea {
   id_area: number | null
   nombre: string | null
   origen: 'agente' | 'sugerida' | null
+  // Alcance (spec Vecino 360 §8.1b): todo el municipio (administrador o jerárquico) o solo la
+  // gestión de quien mira. Opcional: un servidor anterior a la fase 4a no lo manda.
+  todo_municipio?: boolean
+  id_subarea?: number | null
+  subarea?: string | null
 }
 
 // Detalle del universo filtrado (export de la sección Resumen).

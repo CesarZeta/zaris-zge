@@ -80,6 +80,10 @@ Un funcionario existe PRIMERO como persona en la BUC (`ciudadanos.es_funcionario
   - Un administrador no puede restablecer a otro. El nivel 0 se restablece con `backend/habilitar_segundo_factor.py`.
 - **El secreto no está en `usuarios`:** vive cifrado en `usuario_segundo_factor`. Un `SELECT` nuevo de usuarios no lo trae.
 
+## Tilde «Jerárquico» (mig 147, 2026-12-05)
+
+En la edición de una cuenta de nivel 2 (no en el alta) aparece «Jerárquico: ve Datos y Encuestas de todo el municipio». Viaja como `es_jerarquico` en `PUT /buc/usuarios/{id}` (solo administrador); marcarlo en otro nivel da 422 «Solo una cuenta de supervisor puede ser jerárquica.», y cambiar el nivel de un jerárquico lo apaga. `UsuarioOut.es_jerarquico`; los listados dicen «Supervisor jerárquico». La sesión abierta toma los módulos nuevos al volver a ingresar (o cuando el shell refresca `/auth/me`). Reglas en CLAUDE.md §3.
+
 ## Tope de cuentas e invitación (IT-01 F4, 2026-10-27)
 
 - **Tope:** `municipios.max_usuarios_activos` (NULL = sin tope). `exigir_cupo` (`services/municipios/tope.py`) va dentro de `crear_usuario_interno` y de la reactivación (`PUT /buc/usuarios/{id}/estado`): toma la fila del municipio con `FOR UPDATE` (dos altas a la vez se serializan) y da 409 «El municipio llegó al tope de {M} cuentas activas…». Cuentan los usuarios activos de nivel 1 a 5; no cuentan el super ni los vecinos. Bajar el tope no desactiva a nadie. `GET /buc/usuarios/cupo` → `{activas, maximo, aviso}`; Usuarios muestra «N de M cuentas activas.» (color de aviso desde el 90 %). **Toda vía nueva que cree o reactive una cuenta interna llama a `exigir_cupo`.**

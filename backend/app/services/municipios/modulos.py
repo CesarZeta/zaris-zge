@@ -113,8 +113,14 @@ async def _catalogo(db: AsyncSession, id_municipio: Optional[int]) -> dict[str, 
     return {r.modulo_codigo: r.min_nivel_acceso for r in rows}
 
 
-def _resolver(catalogo: dict[str, int], nivel: int, overrides: dict[str, bool]) -> list[str]:
+def _resolver(catalogo: dict[str, int], nivel: int, overrides: dict[str, bool],
+              *, jerarquico: bool = False) -> list[str]:
     permitidos = {cod for cod, minimo in catalogo.items() if minimo >= nivel}
+    # Tilde «Jerárquico» (mig 147, spec Vecino 360 §8.1b): a un supervisor le suma Datos y
+    # Encuestas si el municipio los tiene. Un override en contra lo sigue quitando.
+    from app.services.alcance_datos import MODULOS_JERARQUICO, es_jerarquico_efectivo
+    if es_jerarquico_efectivo(nivel, jerarquico):
+        permitidos |= {cod for cod in MODULOS_JERARQUICO if cod in catalogo}
     for cod, ok in overrides.items():
         if cod not in catalogo:
             continue  # un override no habilita un módulo apagado
@@ -129,8 +135,10 @@ async def modulos_permitidos(db: AsyncSession, id_usuario: int, nivel: int,
                              id_municipio: Optional[int]) -> list[str]:
     """Modelo híbrido (§30) a escala del municipio: nivel mínimo + overrides por usuario, solo
     sobre los módulos habilitados."""
+    from app.services.alcance_datos import jerarquicos
     return _resolver(await _catalogo(db, id_municipio), nivel,
-                     (await _overrides(db, [id_usuario])).get(id_usuario, {}))
+                     (await _overrides(db, [id_usuario])).get(id_usuario, {}),
+                     jerarquico=id_usuario in await jerarquicos(db, [id_usuario]))
 
 
 async def modulos_permitidos_lote(db: AsyncSession, usuarios: list[tuple[int, int]],
@@ -138,9 +146,12 @@ async def modulos_permitidos_lote(db: AsyncSession, usuarios: list[tuple[int, in
     """Lo mismo para un lote de (id_usuario, nivel), con dos consultas en total."""
     if not usuarios:
         return {}
+    from app.services.alcance_datos import jerarquicos
     catalogo = await _catalogo(db, id_municipio)
     overrides = await _overrides(db, [u for u, _ in usuarios])
-    return {u: _resolver(catalogo, nivel, overrides.get(u, {})) for u, nivel in usuarios}
+    marcados = await jerarquicos(db, [u for u, _ in usuarios])
+    return {u: _resolver(catalogo, nivel, overrides.get(u, {}), jerarquico=u in marcados)
+            for u, nivel in usuarios}
 
 
 async def validar_dependencias(habilitados: set[str]) -> None:

@@ -53,6 +53,10 @@ Tablas `modulos` (catálogo: `modulo_codigo` PK, `nombre`, `descripcion`, `min_n
 - **`modulos_permitidos` se llama con `nivel_real`**, no con el nivel efectivo: el super administrador tiene nivel efectivo 1 pero real 0, y solo así recibe los módulos de nivel 0. Lo hacen `require_modulo`, `/auth/me` y el login.
 - **El sidebar oculta lo no permitido** con `[hidden]` sobre `.nav-flat__item`. Hasta el 2026-10-25 el `display: flex` del ítem pisaba el hidden y se veía todo (un nivel 4 veía ocho módulos ajenos): ahora hay una regla `.nav-flat__item[hidden] { display: none }` en `frontend/css/menu.css`.
 
+## Supervisor jerárquico (mig 147, 2026-12-05)
+
+`usuarios.es_jerarquico` (tilde que marca un administrador en Usuarios, solo vale para el nivel 2): `_resolver` de `services/municipios/modulos.py` le suma `MODULOS_JERARQUICO` (`bi`, `encuestas`) si el municipio los tiene; un override `permitido = FALSE` los sigue quitando. El alcance (todo el municipio o su gestión) no es un módulo: lo decide `services/alcance_datos.py` (ver skill `modulo-bi`).
+
 ## Módulos por municipio (IT-01 F4, 2026-10-27)
 
 - `municipio_modulo (id_municipio, modulo_codigo, habilitado, min_nivel_acceso)`: cada municipio tiene sus módulos y su nivel mínimo. `modulos` queda como catálogo global (nombre, nivel por defecto).

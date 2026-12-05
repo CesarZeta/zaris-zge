@@ -230,6 +230,10 @@ Spec en [`docs/superpowers/specs/2026-11-21-tramites-vecino-design.md`](docs/sup
 - **139b (datos):** marca `ofrecer_al_vecino` en los seis tipos por código (`aviso-obra`, `poda-arbol`, `inscripcion-profesional`, `exencion-tasas`, `permiso-espacio-publico`, `recurso-administrativo`), en todos los municipios que los tengan; no prende `exige_identidad_validada` en ninguno.
 - Reglas vivas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12.
 
+### Migraciones 147 + 147b — quién ve Datos y Encuestas (`backend/migrations/147_usuarios_es_jerarquico.sql`, `147b_datos_nivel_supervisor.sql`)
+
+Decisión de César del 2026-12-05 (spec Vecino 360 §8.1b, fase 4a). **147:** `usuarios.es_jerarquico BOOLEAN NOT NULL DEFAULT FALSE` (tilde «Jerárquico» de un supervisor; lo marca un administrador en Usuarios). Local y prod el 2026-12-05, por MCP, **antes** del código. **147b (solo datos):** el módulo `bi` pasa a nivel mínimo 2 en el catálogo y en cada municipio que tenía el 1; va **después** del código que recorta por gestión (sin ese código, un supervisor vería todo el municipio). Reglas en `services/alcance_datos.py` y en las skills `modulo-bi`, `modulo-encuestas`, `modulo-permisos` y `modulo-usuarios`. Prueba: `backend/smoke_alcance_datos.py`.
+
 ### Migración 146 — «Objeto dudoso / peligroso» en P2 (`backend/migrations/146_objeto_sospechoso_p2.sql`)
 
 **Solo datos; local y prod el 2026-11-24, por MCP (decisión de César).** Prioridad P2 propia del subtipo; el tipo Hallazgo sigue en P3. San Andrés y el modelo. No cambia los eventos existentes.

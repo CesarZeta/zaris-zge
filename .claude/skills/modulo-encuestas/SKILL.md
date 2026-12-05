@@ -62,6 +62,7 @@ Auth a nivel router (`dependencies=[Depends(exigir_supervisor)]`: todo el router
 | PATCH | `/respuestas/{id}/atender` | nivel ≤ 2; 422 si ya atendida |
 
 ### Niveles de acceso al módulo
+- **Desde 2026-12-05 (mig 147, spec Vecino 360 §8.1b): todo el router es del administrador y del supervisor JERÁRQUICO** (`usuarios.es_jerarquico`; `exigir_supervisor` llama a `alcance_datos.exigir_encuestas`, después `require_modulo("encuestas")`). El supervisor sin el tilde da 403 «Encuestas es solo para administradores y supervisores jerárquicos». Lo de abajo («nivel ≤ 2») es historia.
 - Listados (envíos, plantillas, disparar): nivel ≤ 2, como el resto del router (2026-11-24).
 - Dashboards (resumen, por-area, evolucion, comentarios, pendientes-contacto): admin/supervisor (`nivel_acceso <= 2`), vía helper `_require_supervisor(user)` en `encuestas_admin.py`.
 - Atender respuestas (`PATCH /respuestas/{id}/atender`): admin/supervisor.

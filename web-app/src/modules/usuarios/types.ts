@@ -15,6 +15,9 @@ export interface Usuario {
   id_subarea: number | null
   subarea_nombre: string | null
   es_externo: boolean
+  // Mig 147: supervisor jerárquico (ve Datos y Encuestas de todo el municipio). Opcional: un
+  // servidor anterior a la fase 4a no lo manda.
+  es_jerarquico?: boolean
   debe_cambiar_password: boolean
   fecha_alta: string
   fecha_modif: string
@@ -40,6 +43,7 @@ export interface UsuarioUpdatePayload {
   es_externo?: boolean
   id_subarea?: number | null
   password?: string
+  es_jerarquico?: boolean
 }
 
 /** Cuentas internas activas del municipio y su tope (`maximo` null = sin tope). */

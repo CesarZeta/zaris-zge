@@ -36,14 +36,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import require_modulo
 from app.core.database import get_db
 from app.core.municipio import municipio_actual
-from app.api.routes.bi import _CON_SLA, _DENTRO_SLA, _DIAS_CIERRE, _JOIN_AREA, _parse_meses, cond_clase, clase_bi
+from app.api.routes.bi import (
+    _CON_SLA, _DENTRO_SLA, _DIAS_CIERRE, _JOIN_AREA, _parse_meses, alcance_bi, clase_bi, cond_alcance_reclamo,
+    cond_clase,
+)
 
 router = APIRouter(
     prefix="/api/v1/bi/ejecutivo",
     tags=["BI Ejecutivo"],
     # clase_bi: reclamos del vecino o relevamientos (mig 141), ver bi.py.
     # El módulo, también en el servidor: el menú oculto no protege el endpoint (§30).
-    dependencies=[Depends(require_modulo("bi")), Depends(clase_bi)],
+    # alcance_bi: todo el municipio o solo la gestión de quien mira (spec Vecino 360 §8.1b).
+    dependencies=[Depends(require_modulo("bi")), Depends(clase_bi), Depends(alcance_bi)],
 )
 
 # Join de encuestas de reclamos: un envío por fila (contar envíos = correcto para
@@ -76,6 +80,8 @@ def _where_ej(
         "r.id_municipio = :id_municipio",
         cond_clase("r"),  # reclamos del vecino o relevamientos (mig 141)
     ]
+    if (c := cond_alcance_reclamo("r")):
+        cond.append(c)
     params: dict = {"id_municipio": id_municipio}
     if desde:
         cond.append(f"r.{campo_fecha} >= :desde")
@@ -754,6 +760,8 @@ async def ej_catalogo_subareas(
     """Subáreas presentes en reclamos (vía tipo), para el filtro del tablero.
     Con id_area se acota a las del área elegida."""
     cond = ["r.activo = TRUE", "r.id_municipio = :m"]
+    if (c := cond_alcance_reclamo("r")):
+        cond.append(c)
     params: dict = {"m": id_municipio}
     if id_area:
         cond.append("s.id_area = :id_area")
@@ -776,11 +784,12 @@ async def ej_catalogo_localidades(
 ):
     """Localidades que aparecen en reclamos (para poblar el filtro sin traer el
     catálogo nacional entero)."""
-    r = await db.execute(text("""
+    alcance = cond_alcance_reclamo("r")
+    r = await db.execute(text(f"""
         SELECT loc.id_localidad, loc.nombre, COUNT(*) AS total
         FROM reclamos r
         JOIN localidades loc ON loc.id_localidad = r.id_localidad
-        WHERE r.activo = TRUE AND r.id_municipio = :m
+        WHERE r.activo = TRUE AND r.id_municipio = :m{' AND ' + alcance if alcance else ''}
         GROUP BY 1, 2 ORDER BY loc.nombre
     """), {"m": id_municipio})
     return [dict(row._mapping) for row in r.fetchall()]

@@ -46,7 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import require_modulo
 from app.core.database import get_db
 from app.core.municipio import municipio_actual
-from app.api.routes.bi import _parse_meses
+from app.api.routes.bi import _parse_meses, alcance_bi, alcance_subarea, cond_alcance_subarea
 from app.api.routes.bi_ejecutivo import _pct, _rango_anterior, _var_pct
 from app.utils.fechas import hoy_local
 
@@ -54,7 +54,9 @@ router = APIRouter(
     prefix="/api/v1/bi/atencion",
     tags=["BI Atención"],
     # El módulo, también en el servidor: el menú oculto no protege el endpoint (§30).
-    dependencies=[Depends(require_modulo("bi"))],
+    # alcance_bi: todo el municipio o solo la gestión de quien mira (spec Vecino 360 §8.1b).
+    # En Atención la gestión de cada fila es la `s` que derivan los _JOIN_* (ubicación o prestación).
+    dependencies=[Depends(require_modulo("bi")), Depends(alcance_bi)],
 )
 
 # Tolerancia para considerar un llamado "a tiempo" (minutos despues de la hora del turno).
@@ -181,6 +183,8 @@ def _where_turnos(
         "t.activo = TRUE",
         "t.id_municipio = :id_municipio",
     ]
+    if (c := cond_alcance_subarea("s.id_subarea")):
+        cond.append(c)
     params: dict = {"id_municipio": id_municipio}
     _where_fecha(cond, params, "t.fecha", desde, hasta, anio, meses, pares=pares, mes=mes)
     if id_area:
@@ -556,6 +560,8 @@ def _where_guardia(
         "x.activo IS DISTINCT FROM FALSE",
         "x.id_municipio = :id_municipio",
     ]
+    if (c := cond_alcance_subarea("s.id_subarea")):
+        cond.append(c)
     params: dict = {"id_municipio": id_municipio}
     _where_fecha(cond, params, _FECHA_GUARDIA, desde, hasta, anio, meses, pares=pares, mes=mes)
     if id_area:
@@ -701,6 +707,8 @@ def _where_eventos(
         "ev.activo = TRUE",
         "ev.id_municipio = :id_municipio",
     ]
+    if (c := cond_alcance_subarea("s.id_subarea")):
+        cond.append(c)
     params: dict = {"id_municipio": id_municipio}
     _where_fecha(cond, params, "ev.fecha", desde, hasta, anio, meses, pares=pares, mes=mes)
     if id_area:
@@ -912,7 +920,14 @@ async def at_catalogo_gestiones(
     db: AsyncSession = Depends(get_db),
 ):
     """Gestiones = areas activas del municipio con alguna ubicacion activa, prestacion o
-    evento (las areas que solo tienen reclamos no son gestiones de atencion)."""
+    evento (las areas que solo tienen reclamos no son gestiones de atencion).
+    Recortada a una gestión: solo su área, tenga o no atención (los datos vienen vacíos)."""
+    sub = alcance_subarea()
+    if sub is not None:
+        r = await db.execute(text(
+            "SELECT a.id_area, a.nombre FROM area a JOIN subarea s ON s.id_area = a.id_area "
+            "WHERE s.id_subarea = :sub AND a.id_municipio = :m"), {"sub": sub, "m": id_municipio})
+        return [{"id_area": row.id_area, "nombre": row.nombre} for row in r.fetchall()]
     r = await db.execute(text("""
         SELECT a.id_area, a.nombre
           FROM area a
@@ -936,6 +951,8 @@ async def at_catalogo_ubicaciones(
 ):
     """Ubicaciones (espacios activos del municipio) con su gestion, opcionalmente de un area."""
     cond = ["e.activo = TRUE", "e.id_municipio = :m"]
+    if (c := cond_alcance_subarea("s.id_subarea")):
+        cond.append(c)
     params: dict = {"m": id_municipio}
     if id_area:
         cond.append("a.id_area = :id_area")
@@ -961,6 +978,8 @@ async def at_catalogo_prestaciones(
     """Prestaciones del municipio (activas o con turnos) de una gestion / ubicacion."""
     cond = ["tp.id_municipio = :m",
             "(tp.activo = TRUE OR EXISTS (SELECT 1 FROM turnos t WHERE t.id_tipo_prestacion = tp.id_tipo_prestacion))"]
+    if (c := cond_alcance_subarea("s.id_subarea")):
+        cond.append(c)
     params: dict = {"m": id_municipio}
     if id_area:
         cond.append("a.id_area = :id_area")

@@ -10,13 +10,15 @@ import { useAuthStore } from '../../stores/auth'
 // Módulo Encuestas (CSAT): resultados de las encuestas de satisfacción que se
 // envían al cerrar reclamos (CLAUDE.md §42). Consume los dashboards del backend
 // (/api/v1/admin/encuestas/*), que ya existían. moduloCodigo='encuestas' (catálogo
-// `modulos`). El backend exige nivel <= 2 (_require_supervisor) en los dashboards;
-// gateamos la UI igual para que el operador no vea pantalla vacía ni errores 403.
-
-const MIN_NIVEL = 2
+// `modulos`). Desde la fase 4a de Vecino 360 (spec §8.1b) Encuestas es de los administradores y
+// de los supervisores JERÁRQUICOS; el servidor lo exige. La UI mira los módulos de la sesión
+// para no mostrar una pantalla vacía con errores 403.
 
 const Wrap = (Component: React.FC) => () => {
-  const ok = useAuthStore((s) => (s.user?.nivel_acceso ?? 99) <= MIN_NIVEL)
+  const ok = useAuthStore((s) => {
+    const mods = s.user?.modulos_permitidos
+    return mods ? mods.includes('encuestas') : (s.user?.nivel_acceso ?? 99) <= 1
+  })
   return (
     <EncuestasLayout>
       {ok ? <Component /> : <SinAcceso />}
@@ -35,7 +37,7 @@ function SinAcceso() {
         Acceso restringido
       </div>
       <p style={{ fontSize: '0.88rem', lineHeight: 1.5, margin: 0 }}>
-        Los resultados de encuestas son exclusivos de los perfiles <strong>Supervisor</strong> y <strong>Administrador</strong>.
+        Los resultados de encuestas son para los <strong>administradores</strong> y los <strong>supervisores jerárquicos</strong>.
       </p>
     </div>
   )

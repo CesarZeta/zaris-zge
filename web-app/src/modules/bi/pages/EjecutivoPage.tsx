@@ -9,6 +9,7 @@ import { SatisfaccionEjSection } from '../sections/SatisfaccionEjSection'
 import type { BiFiltros } from '../lib/types'
 import { periodoEjecutivoDefault } from '../lib/periodo'
 import { esAdministrador, useAuthStore } from '../../../stores/auth'
+import { AvisoAcceso } from '../components/AvisoAcceso'
 
 // Tablero EJECUTIVO — "Análisis de demanda ciudadana" (2026-08-30). Decisiones
 // de César sobre las capturas Power BI de VL:
@@ -42,6 +43,9 @@ export function EjecutivoPage() {
   const esAdmin = esAdministrador(nivel)
   const areas = useCatalogoAreas()
   const miArea = useMiArea()
+  // Ve todo el municipio: administrador o supervisor jerárquico; el resto, solo su gestión
+  // (lo decide el servidor, spec Vecino 360 §8.1b, y lo impone en cada consulta).
+  const veTodo = miArea.data?.todo_municipio ?? esAdmin
   const localidades = useEjCatalogoLocalidades()
   const [filtros, setFiltros] = useState<BiFiltros | null>(null)
   const subareas = useEjCatalogoSubareas(filtros?.id_area)
@@ -63,12 +67,12 @@ export function EjecutivoPage() {
     if (filtros !== null || miArea.isLoading || areas.isLoading) return
     const catalogo = areas.data ?? []
     const valida = (id?: number | null) => (id != null && catalogo.some((a) => a.id_area === id) ? id : undefined)
-    const inicial = esAdmin
+    const inicial = veTodo
       ? undefined // Todas las áreas
       : (valida(miArea.data?.id_area) ?? valida(leerAreaGuardada()) ?? catalogo[0]?.id_area)
     setAreaInicial(inicial)
     setFiltros({ id_area: inicial, ...periodoEjecutivoDefault() })
-  }, [filtros, miArea.isLoading, areas.isLoading, miArea.data, areas.data, esAdmin])
+  }, [filtros, miArea.isLoading, areas.isLoading, miArea.data, areas.data, veTodo])
   const areaDefault = areaInicial
 
   useEffect(() => {
@@ -139,6 +143,9 @@ export function EjecutivoPage() {
     ? (areas.data ?? []).find((a) => a.id_area === filtros.id_area)?.nombre
     : 'Todas las áreas'
 
+  // Cuenta recortada sin gestión en su ficha: el servidor responde 403 con el motivo.
+  if (miArea.isError) return <AvisoAcceso texto={(miArea.error as Error).message} />
+
   if (!filtros) {
     return <div style={{ color: 'var(--fg-3)', fontSize: '0.86rem', padding: 24, textAlign: 'center' }}>Cargando tablero…</div>
   }
@@ -166,7 +173,9 @@ export function EjecutivoPage() {
           </nav>
           <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-display)', fontSize: '0.78rem', color: 'var(--fg-2)' }}>
             Área: <strong style={{ color: 'var(--fg-1)' }}>{nombreArea ?? '—'}</strong>
-            {miArea.data?.origen === 'agente' && filtros.id_area === miArea.data.id_area && (
+            {miArea.data?.todo_municipio === false ? (
+              <span style={{ color: 'var(--fg-3)' }}> · solo tu gestión: <strong style={{ color: 'var(--fg-1)' }}>{miArea.data.subarea}</strong></span>
+            ) : miArea.data?.origen === 'agente' && filtros.id_area === miArea.data.id_area && (
               <span style={{ color: 'var(--fg-3)' }}> · tu área</span>
             )}
           </span>
@@ -178,7 +187,7 @@ export function EjecutivoPage() {
           subareas={subareas.data ?? []}
           localidades={localidades.data ?? []}
           areaDefault={areaDefault}
-          permiteTodas={esAdmin}
+          permiteTodas={veTodo}
           colapsado={colapsado}
           onColapsar={setColapsado}
         />

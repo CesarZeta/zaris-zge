@@ -42,6 +42,7 @@ from app.services.cuenta_zaris import (
 )
 from app.services.notificaciones import notificar_agente_nuevo
 from app.services.super_admin import EMAIL_RESERVADO, email_reservado_super_admin
+from app.services.alcance_datos import SOLO_SUPERVISOR
 from app.utils.orden import clausula_orden, descripcion_orden
 
 # Guard a nivel router: TODO endpoint del módulo BUC exige JWT válido (scope agente).
@@ -78,6 +79,7 @@ _USUARIO_SELECT = """
     SELECT u.id_usuario, u.nombre, u.nivel_acceso, u.username, u.email, u.id_cargo,
            u.id_municipio, u.activo, u.cuil, u.buc_acceso,
            COALESCE(ag.id_subarea, u.id_subarea) AS id_subarea, s.nombre AS subarea_nombre, u.es_externo,
+           u.es_jerarquico,
            u.debe_cambiar_password, u.id_ciudadano,
            u.fecha_alta, u.fecha_modif, u.fecha_ultimo_login
     FROM usuarios u
@@ -267,6 +269,16 @@ async def modificar_usuario(
         raise HTTPException(status_code=409, detail=EMAIL_RESERVADO)
     if "password" in update_data:
         update_data["password_hash"] = bcrypt.hashpw(update_data.pop("password").encode(), bcrypt.gensalt()).decode()
+
+    # Tilde «Jerárquico» (mig 147, spec Vecino 360 §8.1b): solo vale para un supervisor (nivel 2).
+    # Marcarlo en otro nivel es un error; cambiar de nivel lo apaga, así no reaparece si vuelve a 2.
+    nivel_final = update_data.get("nivel_acceso", usuario.nivel_acceso)
+    if update_data.get("es_jerarquico") and nivel_final != 2:
+        raise HTTPException(status_code=422, detail=SOLO_SUPERVISOR)
+    if nivel_final != 2 and usuario.es_jerarquico:
+        update_data["es_jerarquico"] = False
+    if update_data.get("es_jerarquico") is None:
+        update_data.pop("es_jerarquico", None)
 
     campos_modificados = list(update_data.keys())
     for field, value in update_data.items():

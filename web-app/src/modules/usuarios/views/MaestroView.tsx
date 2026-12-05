@@ -32,6 +32,7 @@ interface FormState {
   nivel: string
   bucAcceso: boolean
   esExterno: boolean
+  esJerarquico: boolean
   subareaId: number | null
   subareaNombre: string
   password: string
@@ -39,7 +40,7 @@ interface FormState {
 }
 
 const FORM_VACIO: FormState = {
-  username: '', email: '', nivel: '', bucAcceso: false, esExterno: false,
+  username: '', email: '', nivel: '', bucAcceso: false, esExterno: false, esJerarquico: false,
   subareaId: null, subareaNombre: '', password: '', passwordConfirm: '',
 }
 
@@ -116,7 +117,7 @@ export function MaestroView() {
     setUsuario(u)
     setForm({
       username: u.username, email: u.email ?? '', nivel: String(u.nivel_acceso),
-      bucAcceso: u.buc_acceso, esExterno: u.es_externo,
+      bucAcceso: u.buc_acceso, esExterno: u.es_externo, esJerarquico: !!u.es_jerarquico,
       subareaId: u.id_subarea, subareaNombre: u.subarea_nombre ?? '',
       password: '', passwordConfirm: '',
     })
@@ -191,6 +192,8 @@ export function MaestroView() {
         const email = form.email.trim()
         if (email) payload.email = email
         if (form.password) payload.password = form.password
+        // El tilde solo vale para un supervisor; en otro nivel el servidor lo apaga igual.
+        payload.es_jerarquico = form.nivel === '2' && form.esJerarquico
         const u = await actualizar.mutateAsync({ id: usuario.id_usuario, payload })
         push({ kind: 'success', title: 'Usuario guardado correctamente' })
         abrirUsuario(u, 'consulta')
@@ -247,7 +250,7 @@ export function MaestroView() {
                     <span style={{ fontSize: '0.88rem', minWidth: 0 }}>
                       <strong>{u.username}</strong>
                       <span style={{ color: 'var(--fg-3)', marginLeft: 8, fontSize: '0.78rem' }}>
-                        {NIVELES[u.nivel_acceso] ?? `Nivel ${u.nivel_acceso}`}
+                        {etiquetaNivel(u)}
                         {' — '}
                         {u.es_externo ? 'Externo' : (u.subarea_nombre ?? 'Sin subárea')}
                       </span>
@@ -275,7 +278,7 @@ export function MaestroView() {
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.86rem', fontWeight: 600, color: 'var(--fg-1)' }}>
                   {u.username}
                 </span>
-                <span style={metaPreview}>{NIVELES[u.nivel_acceso] ?? `Nivel ${u.nivel_acceso}`}</span>
+                <span style={metaPreview}>{etiquetaNivel(u)}</span>
                 <span style={{ ...metaPreview, flex: 1, minWidth: 0 }}>{u.es_externo ? 'Externo' : (u.subarea_nombre ?? '—')}</span>
                 <span style={metaPreview} title="Último inicio de sesión">↪ {fmtFechaHora(u.fecha_ultimo_login)}</span>
                 <span style={badgeEstado(u.activo)}>{u.activo ? 'Activo' : 'Inactivo'}</span>
@@ -351,7 +354,7 @@ export function MaestroView() {
               <Campo label="Nivel de acceso" requerido error={errores.nivel}>
                 <select
                   value={form.nivel} disabled={modo === 'consulta'}
-                  onChange={(e) => setForm((f) => ({ ...f, nivel: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, nivel: e.target.value, esJerarquico: e.target.value === '2' && f.esJerarquico }))}
                   style={inputStyle}
                 >
                   <option value="">Seleccionar…</option>
@@ -359,6 +362,19 @@ export function MaestroView() {
                     <option key={n} value={n}>{n} — {label}</option>
                   ))}
                 </select>
+                {form.nivel === '2' && modo !== 'nuevo' && (
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 8, fontSize: '0.86rem', color: 'var(--fg-2)' }}>
+                    <input
+                      type="checkbox" checked={form.esJerarquico} disabled={modo === 'consulta'}
+                      onChange={(e) => setForm((f) => ({ ...f, esJerarquico: e.target.checked }))}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>
+                      <strong style={{ color: 'var(--fg-1)' }}>Jerárquico</strong>: ve Datos y Encuestas de todo el
+                      municipio. Sin el tilde, un supervisor ve en Datos solo su gestión y no ve Encuestas.
+                    </span>
+                  </label>
+                )}
                 <ChipsModulos
                   usuario={usuario}
                   nivel={form.nivel ? parseInt(form.nivel, 10) : null}
@@ -760,7 +776,7 @@ function ListadoUsuarios({ usuarios, cargando, onVolver, onAbrir }: {
               {filas.map((u) => (
                 <tr key={u.id_usuario}>
                   <td style={{ ...tdStyle, fontFamily: 'var(--font-mono)' }}>{u.username}</td>
-                  <td style={tdStyle}>{NIVELES[u.nivel_acceso] ?? u.nivel_acceso}</td>
+                  <td style={tdStyle}>{etiquetaNivel(u)}</td>
                   <td style={tdStyle}>{u.es_externo ? <em style={{ color: 'var(--fg-3)' }}>Externo</em> : (u.subarea_nombre ?? '—')}</td>
                   <td style={tdStyle}>{fmtFechaHora(u.fecha_ultimo_login)}</td>
                   <td style={tdStyle}>{fmtFecha(u.fecha_alta)}</td>
@@ -983,6 +999,12 @@ function badgeEstado(activo: boolean): React.CSSProperties {
     color: activo ? 'var(--color-success)' : 'var(--color-error)',
   }
 }
+/** Nombre del nivel; el supervisor jerárquico (mig 147) se distingue del resto. */
+function etiquetaNivel(u: Usuario): string {
+  const base = NIVELES[u.nivel_acceso] ?? `Nivel ${u.nivel_acceso}`
+  return u.nivel_acceso === 2 && u.es_jerarquico ? `${base} jerárquico` : base
+}
+
 function chipModo(modo: Modo): React.CSSProperties {
   const color = modo === 'nuevo' ? 'var(--color-success)' : modo === 'edicion' ? 'var(--zaris-orange)' : 'var(--fg-3)'
   return {

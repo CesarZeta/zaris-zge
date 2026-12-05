@@ -72,7 +72,7 @@ function SinAcceso() {
         Acceso restringido
       </div>
       <p style={{ fontSize: '0.88rem', lineHeight: 1.5, margin: 0 }}>
-        El análisis de datos es exclusivo de los perfiles <strong>Supervisor</strong> y <strong>Administrador</strong>.
+        El análisis de datos es para los <strong>administradores</strong> y los <strong>supervisores</strong> (con los datos de su gestión).
       </p>
     </div>
   )

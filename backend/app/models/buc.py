@@ -29,6 +29,7 @@ class Usuario(Base):
     buc_acceso    = Column(Boolean, nullable=False, default=False)
     id_subarea    = Column(Integer)              # FK lógica → subarea.id_subarea (obligatoria salvo es_externo)
     es_externo    = Column(Boolean, nullable=False, default=False)
+    es_jerarquico = Column(Boolean, nullable=False, default=False)  # mig 147: supervisor que ve todo el municipio en Datos y Encuestas
     debe_cambiar_password = Column(Boolean, nullable=False, default=False)  # clave temporal → forzar cambio en 1er ingreso (mig 78)
     # Mig 110: vínculo explícito con la persona de la BUC (funcionario dado de alta desde
     # la ficha del ciudadano). use_alter: usuarios↔ciudadanos se referencian mutuamente.

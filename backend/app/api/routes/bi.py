@@ -62,11 +62,52 @@ def cond_clase(alias: str = "r") -> str:
     return f"{alias}.es_relevamiento" if _CLASE_BI.get() == "relevamientos" else f"NOT {alias}.es_relevamiento"
 
 
+# ── Alcance: todo el municipio o solo la gestión de quien mira (César 2026-12-05, spec §8.1b) ──
+# El administrador y el supervisor jerárquico ven todo; el resto, solo su gestión (la de su
+# ficha de agente). Lo calcula UNA dependencia de router en los tres tableros (`alcance_bi`) y
+# lo aplican los armados de condiciones: `_aplicar_extras` (Operativo), `_where_ej` (Ejecutivo)
+# y los `_where_*` de Atención. Un armado NUEVO que no use esos helpers tiene que sumar
+# `cond_alcance_reclamo` o `cond_alcance_subarea`, o muestra todo el municipio.
+# Default -1: si algo llegara a leerlo sin que la dependencia corriera, no devuelve filas.
+_ALCANCE_SUBAREA: ContextVar[Optional[int]] = ContextVar("alcance_subarea_bi", default=-1)
+
+
+async def alcance_bi(
+    current_user: dict = Depends(get_current_user),
+    id_municipio: int = Depends(municipio_actual),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    from app.services.alcance_datos import alcance_datos
+    alcance = await alcance_datos(db, current_user, id_municipio)
+    _ALCANCE_SUBAREA.set(None if alcance.todo_municipio else int(alcance.id_subarea))
+
+
+def alcance_subarea() -> Optional[int]:
+    """Gestión a la que está recortada la request, o None si ve todo el municipio."""
+    return _ALCANCE_SUBAREA.get()
+
+
+def cond_alcance_reclamo(alias: str = "r") -> Optional[str]:
+    """Reclamos de la gestión de quien mira: la del TIPO (§27), no `reclamos.id_subarea` (legacy).
+    Literal entero (sale de la base, no de la request): no depende del JOIN de la query."""
+    sub = _ALCANCE_SUBAREA.get()
+    if sub is None:
+        return None
+    return (f"{alias}.id_tipo_reclamo IN (SELECT tra.id_tipo_reclamo FROM tipo_reclamo tra "
+            f"WHERE tra.id_subarea = {int(sub)})")
+
+
+def cond_alcance_subarea(col: str = "s.id_subarea") -> Optional[str]:
+    """Para las consultas que ya derivan la gestión en una columna (Atención)."""
+    sub = _ALCANCE_SUBAREA.get()
+    return None if sub is None else f"{col} = {int(sub)}"
+
+
 router = APIRouter(
     prefix="/api/v1/bi",
     tags=["BI"],
     # El módulo, también en el servidor: el menú oculto no protege el endpoint (§30).
-    dependencies=[Depends(require_modulo("bi")), Depends(clase_bi)],
+    dependencies=[Depends(require_modulo("bi")), Depends(clase_bi), Depends(alcance_bi)],
 )
 
 # Estados finales / agrupaciones reutilizadas
@@ -164,6 +205,8 @@ def _aplicar_extras(
     una seccion cuyo universo choca con el filtro (ej. Pendientes con
     estado=Resuelto) simplemente queda vacia, como en Power BI."""
     cond.append(cond_clase(alias))
+    if (c := cond_alcance_reclamo(alias)):
+        cond.append(c)
     if estado:
         cond.append(f"{alias}.estado = :estado")
         params["estado"] = estado
@@ -1583,7 +1626,17 @@ async def bi_mi_area(
     "estas vistas son para cada area"). Fuente: el AGENTE vinculado
     (agentes.id_subarea -> subarea.id_area, regla §3 — NO usuarios.id_subarea).
     Sin agente/subarea -> se sugiere el area con mas reclamos (origen 'sugerida').
-    {id_area, nombre, origen: 'agente'|'sugerida'|null}"""
+    {id_area, nombre, origen: 'agente'|'sugerida'|null, todo_municipio, id_subarea, subarea}
+
+    Alcance (César 2026-12-05, spec §8.1b): `todo_municipio` dice si la cuenta ve todo (admin o
+    jerárquico) o solo su gestión (`id_subarea`/`subarea`); la pantalla fija los filtros con eso.
+    El recorte lo impone el servidor igual (`alcance_bi`)."""
+    from app.services.alcance_datos import alcance_datos
+    alcance = await alcance_datos(db, current_user, id_municipio)
+    if not alcance.todo_municipio:
+        return {"id_area": alcance.id_area, "nombre": alcance.area, "origen": "agente",
+                "todo_municipio": False, "id_subarea": alcance.id_subarea, "subarea": alcance.subarea}
+    extra = {"todo_municipio": True, "id_subarea": None, "subarea": None}
     row = (await db.execute(text("""
         SELECT a.id_area, a.nombre
           FROM agentes ag
@@ -1594,7 +1647,7 @@ async def bi_mi_area(
          ORDER BY ag.id_agente LIMIT 1
     """), {"uid": current_user["id_usuario"], "m": id_municipio})).fetchone()
     if row:
-        return {"id_area": row.id_area, "nombre": row.nombre, "origen": "agente"}
+        return {"id_area": row.id_area, "nombre": row.nombre, "origen": "agente", **extra}
     row = (await db.execute(text(f"""
         SELECT a.id_area, a.nombre, COUNT(*) AS n
           FROM reclamos r {_JOIN_AREA}
@@ -1602,8 +1655,8 @@ async def bi_mi_area(
          GROUP BY a.id_area, a.nombre ORDER BY n DESC LIMIT 1
     """), {"m": id_municipio})).fetchone()
     if row:
-        return {"id_area": row.id_area, "nombre": row.nombre, "origen": "sugerida"}
-    return {"id_area": None, "nombre": None, "origen": None}
+        return {"id_area": row.id_area, "nombre": row.nombre, "origen": "sugerida", **extra}
+    return {"id_area": None, "nombre": None, "origen": None, **extra}
 
 
 # ── GET /bi/comparativo ───────────────────────────────────────────────────────
@@ -1739,8 +1792,10 @@ async def bi_catalogo_areas(
     id_municipio: int = Depends(municipio_actual),
     db: AsyncSession = Depends(get_db),
 ):
-    """Areas activas del municipio (para el filtro de la UI)."""
+    """Areas activas del municipio (para el filtro de la UI). Recortada a una gestión: solo su área."""
+    sub = alcance_subarea()
+    solo = "" if sub is None else f" AND id_area = (SELECT id_area FROM subarea WHERE id_subarea = {int(sub)})"
     result = await db.execute(text(
-        "SELECT id_area, nombre FROM area WHERE activo = TRUE AND id_municipio = :m ORDER BY nombre"
+        f"SELECT id_area, nombre FROM area WHERE activo = TRUE AND id_municipio = :m{solo} ORDER BY nombre"
     ), {"m": id_municipio})
     return [{"id_area": r.id_area, "nombre": r.nombre} for r in result.fetchall()]

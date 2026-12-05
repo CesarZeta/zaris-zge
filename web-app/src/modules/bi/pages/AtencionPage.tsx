@@ -10,6 +10,7 @@ import { EventosAtSection } from '../sections/EventosAtSection'
 import type { BiFiltros } from '../lib/types'
 import { periodoEjecutivoDefault } from '../lib/periodo'
 import { esAdministrador, useAuthStore } from '../../../stores/auth'
+import { AvisoAcceso } from '../components/AvisoAcceso'
 
 // Tablero de ATENCIÓN — "BI de atención por gestión" (proyecto ATENCIÓN F6,
 // 2026-09-19). Misma página única del Ejecutivo (índice fijo + scroll-spy +
@@ -43,6 +44,9 @@ export function AtencionPage() {
   const esAdmin = esAdministrador(nivel)
   const gestiones = useAtCatalogoGestiones()
   const miArea = useMiArea()
+  // Ve todo el municipio: administrador o supervisor jerárquico; el resto, solo su gestión
+  // (lo decide el servidor, spec Vecino 360 §8.1b, y lo impone en cada consulta).
+  const veTodo = miArea.data?.todo_municipio ?? esAdmin
   const [filtros, setFiltros] = useState<BiFiltros | null>(null)
   const ubicaciones = useAtCatalogoUbicaciones(filtros?.id_area)
   const prestaciones = useAtCatalogoPrestaciones(filtros?.id_area, filtros?.id_espacio_ubicacion)
@@ -63,12 +67,12 @@ export function AtencionPage() {
     if (filtros !== null || miArea.isLoading || gestiones.isLoading) return
     const catalogo = gestiones.data ?? []
     const valida = (id?: number | null) => (id != null && catalogo.some((a) => a.id_area === id) ? id : undefined)
-    const inicial = esAdmin
+    const inicial = veTodo
       ? undefined
       : (valida(miArea.data?.id_area) ?? valida(leerAreaGuardada()) ?? catalogo[0]?.id_area)
     setAreaInicial(inicial)
     setFiltros({ id_area: inicial, ...periodoEjecutivoDefault() })
-  }, [filtros, miArea.isLoading, gestiones.isLoading, miArea.data, gestiones.data, esAdmin])
+  }, [filtros, miArea.isLoading, gestiones.isLoading, miArea.data, gestiones.data, veTodo])
   const areaDefault = areaInicial
 
   useEffect(() => {
@@ -138,6 +142,9 @@ export function AtencionPage() {
     ? (gestiones.data ?? []).find((a) => a.id_area === filtros.id_area)?.nombre
     : 'Todas las gestiones'
 
+  // Cuenta recortada sin gestión en su ficha: el servidor responde 403 con el motivo.
+  if (miArea.isError) return <AvisoAcceso texto={(miArea.error as Error).message} />
+
   if (!filtros) {
     return <div style={{ color: 'var(--fg-3)', fontSize: '0.86rem', padding: 24, textAlign: 'center' }}>Cargando tablero…</div>
   }
@@ -165,7 +172,9 @@ export function AtencionPage() {
           </nav>
           <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-display)', fontSize: '0.78rem', color: 'var(--fg-2)' }}>
             Gestión: <strong style={{ color: 'var(--fg-1)' }}>{nombreGestion ?? '—'}</strong>
-            {miArea.data?.origen === 'agente' && filtros.id_area === miArea.data.id_area && (
+            {miArea.data?.todo_municipio === false ? (
+              <span style={{ color: 'var(--fg-3)' }}> · solo tu gestión: <strong style={{ color: 'var(--fg-1)' }}>{miArea.data.subarea}</strong></span>
+            ) : miArea.data?.origen === 'agente' && filtros.id_area === miArea.data.id_area && (
               <span style={{ color: 'var(--fg-3)' }}> · tu gestión</span>
             )}
           </span>
@@ -177,7 +186,7 @@ export function AtencionPage() {
           ubicaciones={ubicaciones.data ?? []}
           prestaciones={prestaciones.data ?? []}
           areaDefault={areaDefault}
-          permiteTodas={esAdmin}
+          permiteTodas={veTodo}
           colapsado={colapsado}
           onColapsar={setColapsado}
         />

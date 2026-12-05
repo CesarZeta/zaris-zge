@@ -5,10 +5,10 @@ ZARIS API - Router admin del modulo Encuestas (CSAT). Fase 2C.
 Listados, dashboard y acciones para el backoffice. NO incluye el form publico
 del ciudadano (fase 2D) ni el dispatcher (fase 2E).
 
-Auth: todo el router exige JWT de nivel 1 o 2 via dependencies=[Depends(exigir_supervisor)].
-Permisos finos:
-  - Todo el router: nivel_acceso <= 2 (admin/supervisor). Los envíos traen el correo y el enlace
-    personal del vecino (token_unico): con él se responde en su nombre.
+Auth: todo el router exige el módulo `encuestas` y ser administrador o supervisor JERÁRQUICO
+(César 2026-12-05, spec Vecino 360 §8.1b; services/alcance_datos.py): un supervisor sin el tilde
+no ve Encuestas. Los envíos traen el correo y el enlace personal del vecino (token_unico): con él
+se responde en su nombre.
 
 Multi-municipio (IT-01): todo se filtra por el municipio de la request
 (municipio_actual, claim `mun` del JWT); no hay query param id_municipio.
@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_modulo
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.municipio import por_cada_municipio, resumen_municipios
@@ -59,14 +59,20 @@ def _require_supervisor(current_user: dict) -> None:
         raise HTTPException(403, "Acceso restringido a administrador o supervisor")
 
 
-async def exigir_supervisor(current_user: dict = Depends(get_current_user)) -> None:
+async def exigir_supervisor(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
     _require_supervisor(current_user)
+    from app.services.alcance_datos import exigir_encuestas
+    await exigir_encuestas(db, current_user)  # administrador o supervisor jerárquico
 
 
 router = APIRouter(
     prefix="/api/v1/admin/encuestas",
     tags=["Encuestas Admin"],
-    dependencies=[Depends(exigir_supervisor)],
+    # Primero el rol (su 403 dice por qué), después el módulo (habilitado y sin permiso en contra).
+    dependencies=[Depends(exigir_supervisor), Depends(require_modulo("encuestas"))],
 )
 
 # Router SEPARADO para el dispatcher: NO lleva el guard JWT del router admin.
