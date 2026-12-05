@@ -53,6 +53,8 @@ Todo módulo con individuos (pacientes, clientes, solicitantes) **debe** referen
 
 **Transacción ≠ canal:** reclamo, relevamiento, turno, entrada y trámite son tipos de transacción; el canal (`canal_origen`) es la interfaz de registro (call center, app del vecino, portal del vecino, app de agentes). Nunca llamar «origen» al tipo.
 
+**Historial de una persona o empresa (Vecino 360, 2026-12-05):** sale solo de `services/interacciones` (`resolver_alcance` + `listar_interacciones`; endpoints `/api/v1/interacciones/*`). Cada tipo reutiliza el helper de alcance de su módulo (no lo copia), y lo que el usuario no ve en el módulo no se nombra ni se cuenta. Un tipo nuevo de transacción se suma ahí, como una fuente más en `fuentes.py`; nunca una consulta propia por pantalla. Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md).
+
 ## 3. Roles y Permisos
 
 `nivel_acceso` en `usuarios` (mig 92, 2026-07-02; el 0, mig 127): 0 = **Super administrador** (IT-01 F3, sin municipio; ver §1) · 1 = Administrador (ve todo) · 2 = Supervisor (gestiona, **scopeado a la subárea de su agente**) · 3 = **Atención** (ex Operador — ventanilla: ve TODOS los reclamos para consultas de vecinos, crea/edita, avisa al supervisor, no cambia estados) · 4 = **Gestión** (agente de OT — listados de reclamos **solo de su subárea**, trabaja sus OTs, avisa al supervisor, NO crea reclamos) · 5 = Consultor (solo lectura, ex nivel 4).
