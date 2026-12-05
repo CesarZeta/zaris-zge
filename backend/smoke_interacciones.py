@@ -237,6 +237,15 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
             ids = [i for t, i in await recorrer(adm, ("ciudadano", cid), 100, tipos=["tramite"])]
             check("tramite: iniciador y representante a la vez sale una vez", ids.count(doble[0]["id_tramite"]) == 1)
 
+        con_resultado = await sql("SELECT id_tramite, resultado FROM tramite WHERE activo AND id_municipio = :m "
+                                  "AND id_ciudadano_iniciador = :c AND resultado IN ('desistido', 'aprobado', 'rechazado') "
+                                  "ORDER BY fecha_alta DESC LIMIT 1", m=MUN, c=cid)
+        if con_resultado:
+            tr_items = (await listar(adm, ("ciudadano", cid), tipos=["tramite"], limit=100))["items"]
+            it = next((i for i in tr_items if i["id"] == con_resultado[0]["id_tramite"]), {})
+            check("trámite: el estado muestra el resultado, como el expediente",
+                  con_resultado[0]["resultado"].capitalize() in (it.get("estado") or ""), it.get("estado"))
+
         abiertos = (await listar(adm, ("ciudadano", cid), solo_abiertos=True, limit=100))
         check("filtro solo_abiertos", abiertos["items"] and all(i["abierto"] for i in abiertos["items"]))
         check("solo_abiertos: total = suma de abiertos del resumen",
@@ -286,6 +295,9 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
         r = await listar(adm, ("empresa", eid), limit=100)
         check("empresa: solo reclamos y trámites", r["items"] and {i["tipo"] for i in r["items"]} <= {"reclamo", "tramite"},
               {i["tipo"] for i in r["items"]})
+        check("empresa: tipos_visibles y resumen solo con reclamo y trámite",
+              r["tipos_visibles"] == ["reclamo", "tramite"] and set(r["resumen"]["abiertos"]) == {"reclamo", "tramite"},
+              (r["tipos_visibles"], r["resumen"]["abiertos"]))
 
         await listar(adm, ("ciudadano", cid))
         t0 = time.perf_counter()

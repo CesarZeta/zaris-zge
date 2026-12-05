@@ -53,9 +53,11 @@ async def listar_interacciones(db: AsyncSession, alcance: Alcance, sujeto: Sujet
                                tipos: Optional[Sequence[str]] = None, solo_abiertos: bool = False,
                                limit: int = 20, offset: int = 0) -> dict:
     base = {"suj": sujeto[1], "mun": id_municipio, "hoy": hoy_local()}
-    resumen = {"abiertos": {t: 0 for t in alcance.tipos}, "total": 0,
+    # Visibles para ESTE sujeto: una empresa solo tiene reclamos y trámites (spec §4).
+    visibles = [t for t in alcance.tipos if FUENTES[t](alcance, sujeto) is not None]
+    resumen = {"abiertos": {t: 0 for t in visibles}, "total": 0,
                "ultimo_contacto": None, "calificacion_promedio": None}
-    vacio = {"resumen": resumen, "tipos_visibles": list(alcance.tipos), "total": 0, "items": []}
+    vacio = {"resumen": resumen, "tipos_visibles": visibles, "total": 0, "items": []}
 
     union_todo, p_todo = _union(alcance, sujeto, alcance.tipos)
     if union_todo is None:
@@ -77,7 +79,7 @@ async def listar_interacciones(db: AsyncSession, alcance: Alcance, sujeto: Sujet
     resumen["ultimo_contacto"] = _iso(resumen["ultimo_contacto"])
     resumen["calificacion_promedio"] = round(suma_cal / n_cal, 1) if n_cal else None
 
-    pedidos = [t for t in (tipos or alcance.tipos) if t in alcance.tipos]
+    pedidos = [t for t in (tipos or visibles) if t in visibles]
     total = sum(int(f["abiertos"] if solo_abiertos else f["total"]) for f in por_tipo if f["tipo"] in pedidos)
 
     union, p = _union(alcance, sujeto, pedidos)
@@ -90,5 +92,5 @@ async def listar_interacciones(db: AsyncSession, alcance: Alcance, sujeto: Sujet
              LIMIT :limit OFFSET :offset
         """), {**base, **p, "limit": limit, "offset": offset})).mappings().all()
         items = [_item(dict(f), sujeto) for f in filas]
-    return {"resumen": resumen, "tipos_visibles": list(alcance.tipos), "total": total, "items": items}
+    return {"resumen": resumen, "tipos_visibles": visibles, "total": total, "items": items}
 

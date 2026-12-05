@@ -142,7 +142,10 @@ def fuente_tramite(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
     sql = f"""
         SELECT 'tramite' AS tipo, tr.id_tramite AS id, tr.numero_expediente AS numero,
                tt.nombre || COALESCE(' — ' || NULLIF(btrim(tr.asunto), ''), '') AS titulo,
-               est.etiqueta AS estado, est.color AS color,
+               -- El resultado va al lado del estado, como la chapa del expediente («Iniciado · Desistido»).
+               est.etiqueta || CASE tr.resultado WHEN 'aprobado' THEN ' · Aprobado' WHEN 'rechazado' THEN ' · Rechazado'
+                                                 WHEN 'desistido' THEN ' · Desistido' ELSE '' END AS estado,
+               est.color AS color,
                tr.fecha_archivado IS NULL AND NOT COALESCE(est.es_final, FALSE) AS abierto,
                FALSE AS sin_registrar, FALSE AS enmascarado,
                tr.fecha_alta AS fecha, tr.fecha_alta AS fecha_alta,
