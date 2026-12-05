@@ -1,0 +1,8 @@
+"""Vecino 360: todo lo que una persona o una empresa tuvo con el municipio, en un solo servicio.
+
+Lo usan la ficha del vecino y de la empresa (backoffice), y en las fases siguientes el portal del
+vecino y el tablero de Datos. Spec: docs/superpowers/specs/2026-11-24-vecino-360-design.md
+"""
+from app.services.interacciones.alcance import TIPOS, Alcance, resolver_alcance
+
+__all__ = ["TIPOS", "Alcance", "resolver_alcance"]
