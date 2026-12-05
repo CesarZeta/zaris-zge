@@ -121,6 +121,19 @@ Abiertos: 2 reclamos · 1 trámite   Último contacto 12/11   Calificó 4,2
 ### 8.1 Control de acceso (primero)
 Los tres routers de Datos usan `require_modulo("bi")`: 403 sin el módulo. El inicio no los usa (verificado). Smokes que los llaman con otras cuentas, a ajustar.
 
+### 8.1b Quién ve Datos y Encuestas **[César, 2026-12-05]**
+
+| Quién | Datos | Encuestas |
+|---|---|---|
+| Administrador (nivel 1) y super | Todo el municipio | Todo el municipio |
+| **Jerárquico**: supervisor (nivel 2) con el tilde «Jerárquico», que marca un administrador en Usuarios | Todo el municipio | Todo el municipio |
+| Supervisor (nivel 2) sin el tilde | **Solo su gestión** (la de su ficha de agente, la misma regla que Reclamos y OT) | No |
+| Atención, Gestión y Consultor (3, 4, 5) | No | No |
+
+- El tilde no reemplaza al nivel: solo vale para un nivel 2. El cargo no sirve para marcarlo (hay «Director» en los niveles 1, 2 y 5).
+- Hoy Datos y Encuestas no recortan por gestión: el recorte del supervisor se construye **antes** de abrirle el módulo, y lo impone el servidor.
+- **[Propuesta]** Supervisor sin gestión en su ficha: no ve Datos (como en Reclamos, donde sin gestión no ve nada).
+
 ### 8.2 Tablero «Vecino 360»
 Cuarta tarjeta de la landing, ruta `/bi/vecino360`, endpoints `/api/v1/bi/vecino360/*`.
 
@@ -141,7 +154,8 @@ Cuarta tarjeta de la landing, ruta `/bi/vecino360`, endpoints `/api/v1/bi/vecino
 | 1 | Control de acceso en Datos (**hecha el 2026-11-24**, `smoke_bi_acceso.py`) | sola |
 | 2 | Servicio, endpoints y pestañas en las dos fichas (**hecha el 2026-12-05**, `smoke_interacciones.py`) | sola |
 | 3 | «Historial» del portal, con selector de CUIT (**hecha el 2026-12-05**) | servidor primero, después la app |
-| 4 | Tablero de Datos | sola |
+| 4a | Acceso por gestión y tilde «Jerárquico» (§8.1b) | sola |
+| 4b | Tablero de Datos | sola |
 
 ## 10. Verificación
 
