@@ -154,7 +154,7 @@ Cuarta tarjeta de la landing, ruta `/bi/vecino360`, endpoints `/api/v1/bi/vecino
 | 1 | Control de acceso en Datos (**hecha el 2026-11-24**, `smoke_bi_acceso.py`) | sola |
 | 2 | Servicio, endpoints y pestañas en las dos fichas (**hecha el 2026-12-05**, `smoke_interacciones.py`) | sola |
 | 3 | «Historial» del portal, con selector de CUIT (**hecha el 2026-12-05**) | servidor primero, después la app |
-| 4a | Acceso por gestión y tilde «Jerárquico» (§8.1b) | sola |
+| 4a | Acceso por gestión y tilde «Jerárquico» (§8.1b) (**hecha el 2026-12-05**, `a8d8ec1`, migs 147/147b, `smoke_alcance_datos.py`) | sola |
 | 4b | Tablero de Datos | sola |
 
 ## 10. Verificación
