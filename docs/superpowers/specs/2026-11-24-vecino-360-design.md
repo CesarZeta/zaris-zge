@@ -141,11 +141,11 @@ Cuarta tarjeta de la landing, ruta `/bi/vecino360`, endpoints `/api/v1/bi/vecino
 - **Universo:** vecinos con ficha activa; tipos reclamo, turno, entrada y trámite. **Emergencias, relevamientos y Guardia afuera**, como en el modelo de indicadores **[César, 2026-11-23]**. Interruptor «Vecinos | Empresas».
 - **Filtros:** período, localidad de la ficha y tipo.
 - **Tarjetas:** vecinos con actividad en el período; con algo abierto hoy; recurrentes; satisfacción (% de 4 y 5, la regla de Encuestas y del Ejecutivo).
-- **Recurrente:** 10 o más reclamos en los últimos 12 meses (16 hoy; con 3 o más serían 601) **[Propuesta]**. El número va en Configuración → Sistema (`recurrencia_reclamos_12m`, 10).
+- **Recurrente:** 10 o más reclamos en los últimos 12 meses (16 hoy; con 3 o más serían 601) **[César, 2026-12-05]**. El número va en Configuración → Sistema (`recurrencia_reclamos_12m`, 10).
 - **Gráficos:** por tipo; por cantidad de tipos distintos; por localidad; por canal; evolución mensual de los últimos 12 meses. Reglas de la skill `modulo-bi` (etiqueta de total, pastilla, drill-down, CSV).
 - **Canal:** en reclamos, `canal_origen`; en turnos y entradas, autoservicio o atención municipal (`origen`); en trámites, portal si lo creó el vecino (movimiento de creación con `id_ciudadano_actor`) y si no, atención municipal.
-- **Listas**, ordenables y paginadas en el servidor: «Con más interacciones» y «Con asuntos abiertos más antiguos». Nombre, localidad, cantidades por tipo, abiertos y días del más antiguo. En la de abiertos, las cantidades por tipo son de lo abierto hoy **[Propuesta, 2026-12-05]**: las del período daban casi todas 0.
-- **Alcance por gestión (§8.1b):** el trámite cuenta para la gestión responsable de su tipo, o la actual si el tipo no tiene **[Propuesta, 2026-12-05]**. Abren la ficha en «Interacciones», con los permisos de quien mira.
+- **Listas**, ordenables y paginadas en el servidor: «Con más interacciones» y «Con asuntos abiertos más antiguos». Nombre, localidad, cantidades por tipo, abiertos y días del más antiguo. En la de abiertos, las cantidades por tipo son de lo abierto hoy **[César, 2026-12-05]**: las del período daban casi todas 0.
+- **Alcance por gestión (§8.1b):** el trámite cuenta para la gestión responsable de su tipo, o la actual si el tipo no tiene **[César, 2026-12-05]**. Abren la ficha en «Interacciones», con los permisos de quien mira.
 - **CSV:** sí en los gráficos; **no en las listas de personas [Propuesta]**, por ser datos personales.
 - Textos del período y medición idénticos a los otros tableros.
 

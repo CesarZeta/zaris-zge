@@ -20,7 +20,7 @@ Definiciones (las mismas de la línea de tiempo, services/interacciones, spec §
 Alcance (spec §8.1b): el de todo Datos, con la dependencia `alcance_bi`. Recortado a una gestión,
 cuenta solo las interacciones de esa gestión: el reclamo por la de su tipo; el turno por la de su
 ubicación (o su prestación), como el tablero de Atención; la entrada por la del evento (o su
-espacio); el trámite por la gestión responsable de su tipo (o la actual) [Propuesta].
+espacio); el trámite por la gestión responsable de su tipo (o la actual) [César, 2026-12-05].
 """
 from __future__ import annotations
 
@@ -373,7 +373,7 @@ async def v360_lista(
     db: AsyncSession = Depends(get_db),
 ):
     """«Con más interacciones»: cantidades por tipo del período. «Con asuntos abiertos más antiguos»:
-    cantidades por tipo de lo abierto hoy [Propuesta: las del período daban casi todas 0].
+    cantidades por tipo de lo abierto hoy [César, 2026-12-05: las del período daban casi todas 0].
     En las dos, los abiertos y los días del más antiguo son a hoy."""
     params = _params(f)
     base = _cte_base(f["sujeto"], f["tipo"], f["localidad"], params)
