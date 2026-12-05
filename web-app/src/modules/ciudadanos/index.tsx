@@ -23,6 +23,7 @@ export const ciudadanosModule: ModuleManifest = {
     { path: 'nuevo',         element: Wrap(FormView),   handle: { breadcrumb: 'ciudadanos · nuevo' } },
     { path: ':id',           element: Wrap(FormView),   handle: { breadcrumb: 'ciudadanos · detalle' } },
     { path: ':id/editar',    element: Wrap(FormView),   handle: { breadcrumb: 'ciudadanos · editar' } },
+    { path: ':id/interacciones', element: Wrap(FormView), handle: { breadcrumb: 'ciudadanos · interacciones' } },
     { path: 'listado',       element: Wrap(ListView),   handle: { breadcrumb: 'ciudadanos · listado' } },
   ],
 }

@@ -5,12 +5,15 @@ import { useNotificationsStore } from '../../../stores/notifications'
 import { buscarEmpresas, useCambiarEstadoEmpresa, useEmpresasRecientes } from '../hooks/useEmpresas'
 import { ConfirmModal } from '../../agenda/components/ConfirmModal'
 import type { Empresa } from '../types/empresa'
+import { useTiposInteraccion } from '../../contactos/interacciones/api'
 
 export function BuscarView() {
   const navigate = useNavigate()
   const push = useNotificationsStore((s) => s.push)
   // El Consultor (nivel 5) es de solo lectura: el backend le responde 403 a toda escritura.
   const puedeEditar = useAuthStore((s) => s.hasPermission)(4)
+  // Vecino 360: botón «Interacciones» solo si el usuario ve algún tipo (spec §6).
+  const verInteracciones = !!useTiposInteraccion().data?.length
   const cambiarEstado = useCambiarEstadoEmpresa()
   const recientes = useEmpresasRecientes(5)
 
@@ -105,6 +108,7 @@ export function BuscarView() {
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                   {puedeEditar && <button onClick={() => navigate(`/empresas/${unico.id_empresa}/editar`)} style={btnPrimary}>Editar</button>}
                   <button onClick={() => navigate(`/empresas/${unico.id_empresa}`)} style={btnGhost}>Consultar</button>
+                  {verInteracciones && <button onClick={() => navigate(`/empresas/${unico.id_empresa}/interacciones`)} style={btnGhost}>Interacciones</button>}
                   {puedeEditar && unico.activo && (
                     <button onClick={() => setBajaTarget(unico)} style={btnDanger}>Dar de baja</button>
                   )}
@@ -128,6 +132,7 @@ export function BuscarView() {
                       </div>
                       {puedeEditar && <button onClick={() => navigate(`/empresas/${e.id_empresa}/editar`)} style={btnXs}>Editar</button>}
                       <button onClick={() => navigate(`/empresas/${e.id_empresa}`)} style={btnXsGhost}>Ver</button>
+                      {verInteracciones && <button onClick={() => navigate(`/empresas/${e.id_empresa}/interacciones`)} style={btnXsGhost}>Interacciones</button>}
                     </div>
                   ))}
                 </div>

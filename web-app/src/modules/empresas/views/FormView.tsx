@@ -15,6 +15,8 @@ import { CiudadanoSearch } from '../../agenda/components/CiudadanoSearch'
 import type { CiudadanoMinimo } from '../../agenda/types/agenda'
 import { soloDigitos, validarCuilCuit, validarEmail, validarTelefono } from '../lib/cuitUtils'
 import type { EmpresaCreate } from '../types/empresa'
+import { PestanasFicha } from '../../contactos/interacciones/PestanasFicha'
+import { InteraccionesPanel } from '../../contactos/interacciones/InteraccionesPanel'
 
 type Modo = 'new' | 'edit' | 'view'
 
@@ -54,6 +56,9 @@ export function FormView() {
 
   const id = params.id ? Number(params.id) : null
   const readonly = modo === 'view'
+  // Pestaña «Interacciones» (Vecino 360, spec §6): /empresas/:id/interacciones.
+  const enInteracciones = location.pathname.endsWith('/interacciones')
+  const volverA = (location.state as { volverA?: string } | null)?.volverA
 
   const detalle = useEmpresa(modo === 'new' ? null : id)
   const actividades = useActividades()
@@ -62,6 +67,8 @@ export function FormView() {
   const modificar = useModificarEmpresa(id)
 
   const [form, setForm] = useState<EmpresaFormState>(emptyForm)
+  // Instantánea de lo hidratado: comparar con `form` dice si hay cambios sin guardar.
+  const [formInicial, setFormInicial] = useState<EmpresaFormState>(emptyForm)
   const [errores, setErrores] = useState<Record<string, string>>({})
   // Representante: toda empresa nace con un vecino (BUC §2). Obligatorio solo en alta.
   const [representante, setRepresentante] = useState<CiudadanoMinimo | null>(null)
@@ -71,11 +78,12 @@ export function FormView() {
   useEffect(() => {
     if (modo === 'new') {
       setForm(emptyForm)
+      setFormInicial(emptyForm)
       return
     }
     if (!detalle.data) return
     const e = detalle.data
-    setForm({
+    const hidratado: EmpresaFormState = {
       cuit: e.cuit || '',
       nombre: e.nombre || '',
       id_actividad: String(e.id_actividad || ''),
@@ -87,8 +95,18 @@ export function FormView() {
       telefono: e.telefono || '',
       email: e.email || '',
       observaciones: e.observaciones || '',
-    })
+    }
+    setForm(hidratado)
+    setFormInicial(hidratado)
   }, [modo, detalle.data])
+  const hayCambios = JSON.stringify(form) !== JSON.stringify(formInicial)
+
+  function irADatos() {
+    navigate(`/empresas/${id}${volverA === 'editar' ? '/editar' : ''}`)
+  }
+  function irAInteracciones() {
+    navigate(`/empresas/${id}/interacciones`, { state: { volverA: modo === 'edit' ? 'editar' : undefined } })
+  }
 
   // Lookup duplicado CUIT al completar 11 digitos
   const cuitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -242,6 +260,19 @@ export function FormView() {
         </span>
       </header>
 
+      {modo !== 'new' && id ? (
+        <PestanasFicha activa={enInteracciones ? 'interacciones' : 'datos'} hayCambios={hayCambios}
+                       onDatos={irADatos} onInteracciones={irAInteracciones} />
+      ) : null}
+
+      {enInteracciones && id ? (
+        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--fg-1)' }}>
+            {detalle.data ? `${detalle.data.nombre} · CUIT ${detalle.data.cuit ?? ''}` : ''}
+          </div>
+          <InteraccionesPanel sujeto={{ clase: 'empresa', id }} />
+        </div>
+      ) : (
       <div style={{ padding: 20 }}>
         {modo === 'new' && (
           <div style={{
@@ -320,6 +351,7 @@ export function FormView() {
           onChange={handleChange}
         />
       </div>
+      )}
 
       <footer style={cardFooterStyle}>
         <button onClick={() => navigate('/empresas')} style={btnGhost}>

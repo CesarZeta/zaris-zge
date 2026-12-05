@@ -23,6 +23,7 @@ export const empresasModule: ModuleManifest = {
     { path: 'nuevo',         element: Wrap(FormView),   handle: { breadcrumb: 'empresas · nuevo' } },
     { path: ':id',           element: Wrap(FormView),   handle: { breadcrumb: 'empresas · detalle' } },
     { path: ':id/editar',    element: Wrap(FormView),   handle: { breadcrumb: 'empresas · editar' } },
+    { path: ':id/interacciones', element: Wrap(FormView), handle: { breadcrumb: 'empresas · interacciones' } },
     { path: 'listado',       element: Wrap(ListView),   handle: { breadcrumb: 'empresas · listado' } },
   ],
 }

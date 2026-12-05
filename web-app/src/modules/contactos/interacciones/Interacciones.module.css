@@ -1,0 +1,196 @@
+/* Vecino 360, fase 2: pestaña «Interacciones» de las fichas. Solo tokens del DS. */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border-primary);
+  background: var(--surface-200);
+}
+
+.tab {
+  font-family: var(--font-display);
+  font-size: var(--size-btn);
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+}
+
+.tab:hover { color: var(--fg-1); }
+
+.tabActiva {
+  composes: tab;
+  color: var(--fg-1);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--zaris-orange);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-family: var(--font-display);
+  font-size: var(--size-btn);
+  color: var(--fg-2);
+}
+
+.chip {
+  font-family: var(--font-display);
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-medium);
+  background: var(--surface-100);
+  color: var(--fg-1);
+  cursor: pointer;
+}
+
+.chip:hover { border-color: var(--zaris-orange); }
+
+.dato strong { color: var(--fg-1); font-weight: 600; }
+
+.vinculos {
+  font-size: var(--size-btn);
+  color: var(--fg-2);
+}
+
+.vinculos button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--zaris-orange);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.check {
+  margin-left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--size-btn);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.renglon {
+  display: grid;
+  grid-template-columns: 118px 120px 150px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-primary);
+  background: var(--surface-100);
+  font-size: var(--size-btn);
+  color: var(--fg-1);
+}
+
+.renglon:first-child { border-top: none; }
+
+.fecha {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg-2);
+}
+
+.tipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-2);
+}
+
+.numero {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+
+.titulo {
+  overflow-wrap: anywhere;
+}
+
+.por {
+  display: block;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.accion {
+  font-family: var(--font-display);
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-primary);
+  background: transparent;
+  color: var(--fg-1);
+  cursor: pointer;
+  min-width: 64px;
+}
+
+.accion:hover { border-color: var(--zaris-orange); color: var(--zaris-orange); }
+
+.desplegado {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding: 8px 0 2px 130px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+.verMas {
+  align-self: center;
+}
+
+.error {
+  color: var(--color-error);
+  font-size: var(--size-btn);
+}
+
+@media (max-width: 860px) {
+  .renglon { grid-template-columns: 1fr auto; }
+  .desplegado { padding-left: 0; }
+}

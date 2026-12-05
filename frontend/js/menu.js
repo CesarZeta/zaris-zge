@@ -415,6 +415,7 @@
   window.shellNavigate = function (url) {
     const frame = document.getElementById('module-frame');
     if (frame) frame.src = url || 'web-app/dist/index.html#/dashboard';
+    _marcarItemDe(url);  // un salto entre módulos (ej. «Abrir» desde Interacciones) marca el destino
   };
 
   // Handler para links del sidebar plano (nav-flat__item) y legacy (nav__link).
@@ -1010,8 +1011,14 @@
     if (!mod || !(isVanilla || isReact)) return false;
     const frame = document.getElementById('module-frame');
     if (frame) frame.src = mod;
-    // Marcar el nav-link correspondiente como activo si existe.
-    // Vanilla: sin la query. React: el módulo (#/tramites/X → #/tramites).
+    _marcarItemDe(mod);
+    return true;
+  }
+  // Marca el ítem del sidebar del módulo de `mod`, si existe (deep links y shellNavigate entre módulos).
+  // Vanilla: sin la query. React: el módulo (#/tramites/X → #/tramites).
+  function _marcarItemDe(mod) {
+    if (!mod) return;
+    const isReact = /^web-app\/dist\/index\.html(#\/.*)?$/i.test(mod);
     const linkPath = mod.split('?')[0].split('#')[0];
     const linkFull = mod.split('?')[0];                      // vanilla con query
     const linkModulo = isReact ? mod.replace(/^(web-app\/dist\/index\.html#\/[^/?]+).*$/i, '$1') : '';
@@ -1022,7 +1029,6 @@
         l.classList.add('active');
       }
     });
-    return true;
   }
   try {
     const mod = sessionStorage.getItem('zaris_destino');

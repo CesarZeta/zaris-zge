@@ -81,6 +81,8 @@ export function useFichaCiudadano({ modo, id, docInicial }: Opciones) {
   const modificar = useModificarCiudadano(id)
 
   const [form, setForm] = useState<FormState>(emptyForm)
+  // Instantánea de lo hidratado: comparar con `form` dice si hay cambios sin guardar (pestañas, spec §6).
+  const [formInicial, setFormInicial] = useState<FormState>(emptyForm)
   const [errores, setErrores] = useState<Record<string, string>>({})
 
   // ── Cuentas de la persona (mig 110, PLAN_CUENTAS_FUNCIONARIO.md) ──
@@ -97,12 +99,14 @@ export function useFichaCiudadano({ modo, id, docInicial }: Opciones) {
   // Hidratar form en modo edit/view desde el detalle
   useEffect(() => {
     if (modo === 'new') {
-      setForm(docInicial ? { ...emptyForm, doc_tipo: 'DNI', doc_nro: docInicial } : emptyForm)
+      const vacio: FormState = docInicial ? { ...emptyForm, doc_tipo: 'DNI', doc_nro: docInicial } : emptyForm
+      setForm(vacio)
+      setFormInicial(vacio)
       return
     }
     if (!detalle.data) return
     const c = detalle.data
-    setForm({
+    const hidratado: FormState = {
       doc_tipo: c.doc_tipo,
       doc_nro: c.doc_nro || '',
       cuil: c.cuil || '',
@@ -126,7 +130,9 @@ export function useFichaCiudadano({ modo, id, docInicial }: Opciones) {
       zaris_username: aUsername(c.nombre || '', c.apellido || ''),
       zaris_username_manual: false,
       observaciones: c.observaciones || '',
-    })
+    }
+    setForm(hidratado)
+    setFormInicial(hidratado)
   }, [modo, detalle.data, docInicial])
 
   // Lookup duplicados con debounce (DNI / CUIL al tipear)
@@ -320,6 +326,7 @@ export function useFichaCiudadano({ modo, id, docInicial }: Opciones) {
     nacionalidades: nacionalidades.data ?? [],
     esAdmin, yaTieneZaris, debeCrearCuentaZaris,
     guardando: crear.isPending || modificar.isPending,
+    hayCambios: JSON.stringify(form) !== JSON.stringify(formInicial),
     handleChange, handleCuilBlur, guardar,
   }
 }

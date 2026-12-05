@@ -5,12 +5,15 @@ import { useNotificationsStore } from '../../../stores/notifications'
 import { useCambiarEstadoCiudadano, useCiudadanosRecientes, buscarCiudadanos } from '../hooks/useCiudadanos'
 import { ConfirmModal } from '../../agenda/components/ConfirmModal'
 import type { Ciudadano } from '../types/ciudadano'
+import { useTiposInteraccion } from '../../contactos/interacciones/api'
 
 export function BuscarView() {
   const navigate = useNavigate()
   const push = useNotificationsStore((s) => s.push)
   // El Consultor (nivel 5) es de solo lectura: el backend le responde 403 a toda escritura.
   const puedeEditar = useAuthStore((s) => s.hasPermission)(4)
+  // Vecino 360: botón «Interacciones» solo si el usuario ve algún tipo (spec §6).
+  const verInteracciones = !!useTiposInteraccion().data?.length
   const cambiarEstado = useCambiarEstadoCiudadano()
   const recientes = useCiudadanosRecientes(5)
 
@@ -124,6 +127,7 @@ export function BuscarView() {
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                   {puedeEditar && <button onClick={() => navigate(`/ciudadanos/${ciudadanoUnico.id_ciudadano}/editar`)} style={btnPrimary}>Editar</button>}
                   <button onClick={() => navigate(`/ciudadanos/${ciudadanoUnico.id_ciudadano}`)} style={btnGhost}>Consultar</button>
+                  {verInteracciones && <button onClick={() => navigate(`/ciudadanos/${ciudadanoUnico.id_ciudadano}/interacciones`)} style={btnGhost}>Interacciones</button>}
                   {puedeEditar && ciudadanoUnico.activo && (
                     <button onClick={() => setBajaTarget(ciudadanoUnico)} style={btnDanger}>Dar de baja</button>
                   )}
@@ -147,6 +151,7 @@ export function BuscarView() {
                       </div>
                       {puedeEditar && <button onClick={() => navigate(`/ciudadanos/${c.id_ciudadano}/editar`)} style={btnXs}>Editar</button>}
                       <button onClick={() => navigate(`/ciudadanos/${c.id_ciudadano}`)} style={btnXsGhost}>Ver</button>
+                      {verInteracciones && <button onClick={() => navigate(`/ciudadanos/${c.id_ciudadano}/interacciones`)} style={btnXsGhost}>Interacciones</button>}
                     </div>
                   ))}
                 </div>

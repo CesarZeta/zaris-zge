@@ -8,6 +8,8 @@ import { CiudadanoForm } from '../components/CiudadanoForm'
 import { CuentasChips } from '../components/CuentasChips'
 import { IdentidadPanel } from '../components/IdentidadPanel'
 import { EmpresaVinculadaPanel } from '../components/EmpresaVinculadaPanel'
+import { PestanasFicha } from '../../contactos/interacciones/PestanasFicha'
+import { InteraccionesPanel } from '../../contactos/interacciones/InteraccionesPanel'
 
 export function FormView() {
   const navigate = useNavigate()
@@ -28,6 +30,9 @@ export function FormView() {
 
   const id = params.id ? Number(params.id) : null
   const readonly = modo === 'view'
+  // Pestaña «Interacciones» (Vecino 360, spec §6): /ciudadanos/:id/interacciones.
+  const enInteracciones = location.pathname.endsWith('/interacciones')
+  const volverA = (location.state as { volverA?: string } | null)?.volverA
 
   const ficha = useFichaCiudadano({ modo, id })
   const { form, errores, detalle, handleChange, yaTieneZaris } = ficha
@@ -76,6 +81,13 @@ export function FormView() {
     }
   }
 
+  function irADatos() {
+    navigate(`/ciudadanos/${id}${volverA === 'editar' ? '/editar' : ''}`)
+  }
+  function irAInteracciones() {
+    navigate(`/ciudadanos/${id}/interacciones`, { state: { volverA: modo === 'edit' ? 'editar' : undefined } })
+  }
+
   // Estado de UI superior
   if (modo === 'new' && !puedeEditar) return <Navigate to="/ciudadanos" replace />
 
@@ -110,6 +122,19 @@ export function FormView() {
           </span>
         </header>
 
+        {modo !== 'new' && id ? (
+          <PestanasFicha activa={enInteracciones ? 'interacciones' : 'datos'} hayCambios={ficha.hayCambios}
+                         onDatos={irADatos} onInteracciones={irAInteracciones} />
+        ) : null}
+
+        {enInteracciones && id ? (
+          <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--fg-1)' }}>
+              {detalle.data ? `${detalle.data.apellido}, ${detalle.data.nombre} · ${detalle.data.doc_tipo} ${detalle.data.doc_nro ?? ''}` : ''}
+            </div>
+            <InteraccionesPanel sujeto={{ clase: 'ciudadano', id }} />
+          </div>
+        ) : (
         <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {modo !== 'new' && id ? <CuentasChips idCiudadano={id} /> : null}
           {modo !== 'new' && id ? <IdentidadPanel idCiudadano={id} /> : null}
@@ -127,6 +152,7 @@ export function FormView() {
             onEmpChkChange={handleEmpChk}
           />
         </div>
+        )}
 
         <footer style={cardFooterStyle}>
           <button onClick={() => navigate('/ciudadanos')} style={btnGhost}>
@@ -141,7 +167,7 @@ export function FormView() {
       </section>
 
       {/* Panel empresa vinculada */}
-      {(empPanelOpen || (empresas.data && empresas.data.length > 0 && form.emp_chk)) && id && (
+      {!enInteracciones && (empPanelOpen || (empresas.data && empresas.data.length > 0 && form.emp_chk)) && id && (
         <EmpresaVinculadaPanel
           idCiudadano={id}
           readonly={readonly}
