@@ -7,6 +7,7 @@ import { EjecutivoPage } from './pages/EjecutivoPage'
 import { AtencionPage } from './pages/AtencionPage'
 import { Vecino360Page } from './pages/Vecino360Page'
 import { TramitesOperativoPage } from './pages/TramitesOperativoPage'
+import { TramitesEjecutivoPage } from './pages/TramitesEjecutivoPage'
 import { useAuthStore } from '../../stores/auth'
 
 // Módulo DATOS: landing con dos tableros analíticos sobre reclamos.
@@ -83,6 +84,18 @@ function WrapTramitesOperativo() {
   )
 }
 
+function WrapTramitesEjecutivo() {
+  const ok = useNivelOk()
+  return (
+    <BiLayout
+      titulo="Trámites — Ejecutivo"
+      subtitulo="Trámites para la conducción: cierre, plazos y satisfacción por gestión y tipo, evolución, históricos y los tipos con más demanda y demora."
+    >
+      {ok ? <TramitesEjecutivoPage /> : <SinAcceso />}
+    </BiLayout>
+  )
+}
+
 // Landing: sin el BiLayout.
 function WrapLanding() {
   const ok = useNivelOk()
@@ -118,6 +131,7 @@ export const biModule: ModuleManifest = {
     { path: 'atencion', element: WrapAtencion, handle: { breadcrumb: 'Datos · Atención' } },
     { path: 'vecino360', element: WrapVecino360, handle: { breadcrumb: 'Datos · Vecino 360' } },
     { path: 'tramites/operativo', element: WrapTramitesOperativo, handle: { breadcrumb: 'Datos · Trámites · Operativo' } },
+    { path: 'tramites/ejecutivo', element: WrapTramitesEjecutivo, handle: { breadcrumb: 'Datos · Trámites · Ejecutivo' } },
     // Compat con las rutas de los tabs viejos: misma página, desplazada a la sección.
     { path: 'operativo/resueltos', element: WrapOperativo('respuesta'), handle: { breadcrumb: 'Datos · Operativo · Respuesta' } },
     { path: 'operativo/pendientes', element: WrapOperativo('pendientes'), handle: { breadcrumb: 'Datos · Operativo · Pendientes' } },
