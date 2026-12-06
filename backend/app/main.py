@@ -29,6 +29,7 @@ from app.api.routes.bi import router as bi_router
 from app.api.routes.bi_ejecutivo import router as bi_ejecutivo_router
 from app.api.routes.bi_atencion import router as bi_atencion_router
 from app.api.routes.bi_vecino360 import router as bi_vecino360_router
+from app.api.routes.bi_tramites import router as bi_tramites_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.reclamo_adjuntos import router as reclamo_adjuntos_router
 from app.api.routes.agentes_app import (
@@ -223,6 +224,8 @@ app.include_router(bi_ejecutivo_router, dependencies=_modulo("bi_ejecutivo_route
 # BI Atencion: /api/v1/bi/atencion/* (tablero de atencion por gestion, F6 2026-09-19).
 app.include_router(bi_atencion_router, dependencies=_modulo("bi_atencion_router"))
 app.include_router(bi_vecino360_router, dependencies=_modulo("bi_vecino360_router"))
+# BI Trámites: /api/v1/bi/tramites/* (Operativo y Ejecutivo de trámites, 2026-12-06).
+app.include_router(bi_tramites_router, dependencies=_modulo("bi_tramites_router"))
 # Dashboard home: /api/v1/dashboard/resumen (conteos + capas geo). Prefijo propio.
 app.include_router(dashboard_router)
 app.include_router(reclamo_adjuntos_router, dependencies=_modulo("reclamo_adjuntos_router"))
