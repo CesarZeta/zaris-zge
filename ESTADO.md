@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `PLAN_*.md`).
 
-**Última actualización:** 2026-12-06 (Cesar). Tableros de trámites en Datos (Operativo y Ejecutivo); listas de Vecino 360 exportables; título de la cuenta en Usuarios; los tres menores de Vecino 360 resueltos. Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
+**Última actualización:** 2026-12-06 (Cesar). Modo escritorio del portal del vecino publicado (repo `zaris-vecinos`, detalle en su `ESTADO.md`). Antes, ese día: tableros de trámites en Datos; listas de Vecino 360 exportables; título de la cuenta en Usuarios; menores de Vecino 360. Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
 
 ---
 
@@ -19,18 +19,18 @@
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
 0. **Tableros de trámites en Datos (2026-12-06, en prod `93506b5`).** César los prueba («lo pruebo luego»): Datos → «Trámites — Operativo» y «Trámites — Ejecutivo», como administrador y como supervisor. Sin recorrer en prod con sesión iniciada (Claude no tiene clave de prod); verificado en local navegando y en prod por la base (noviembre: 114 iniciados, 110 terminados, 70,9 % en plazo, 17 de 24 encuestas satisfechas). Decisiones de Claude a revisar: Pendientes con el período (como reclamos), «Circuito» en lugar de Subreclamos, trámites internos incluidos con el filtro «Iniciador», plazo del municipio para tipos sin plazo, CSV de expedientes sin datos de la persona.
-1. **Próximo trabajo (recomendación de Claude): modo escritorio del portal del vecino** (diseño aprobado el 2026-10-12, falta plan + código). Las otras opciones dependen de César: fórmula del KPI de gestión, diseño de la base de conocimiento, menores de la prueba de cierre (pregunta 5).
+1. **Modo escritorio del portal: publicado el 2026-12-06** (`zaris-vecinos` `9974404`). César lo mira en la PC (`https://vecinos.zaris.com.ar`, ventana ancha y achicándola por debajo de 900 px) y en el celular (igual que antes, salvo el botón «Nuevo» de reclamos y trámites debajo del título). Decisión de Claude a revisar: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. **Próximo trabajo:** las opciones dependen de César: fórmula del KPI de gestión, diseño de la base de conocimiento, menores de la prueba de cierre (pregunta 5); recomendación de Claude: la base de conocimiento, que es lo siguiente del bloque del vecino.
 2. **Vecino 360: todas las fases en producción (2026-12-05).** Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md) (§8.1b quién ve Datos y Encuestas; §8.2 el tablero).
    - **Sin recorrer en prod con cuentas reales:** Datos → «Vecino 360» y los otros tableros como administrador y como supervisor («solo tu gestión»); el tilde «Jerárquico» en Usuarios (Encuestas aparece al volver a ingresar); los pedidos de contacto como supervisor; la pestaña «Interacciones» con un nivel 3; el selector de empresas del portal (el vecino demo no representa ninguna).
    - **Aprobado por César el 2026-12-05, no replantear:** en la lista de abiertos del tablero, las cantidades por tipo son de lo abierto hoy; un trámite cuenta para la gestión responsable de su tipo; «recurrente» = 10 reclamos en 12 meses (Configuración → Sistema → Datos).
    - **Sin verificar en prod (de antes):** un aviso real de turno (César: sacar un turno con su cuenta y mirar «Alertas» y el correo); un reporte real con el catálogo nuevo de emergencias.
    - **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino) → Texto de ayuda) · borrar la rama remota `tramites-vecino-fase1`.
 3. **Bloque del vecino — después de F4 (orden de César, 2026-10-27):**
-   1. La web del ciudadano con todo lo que tiene la app (supuesto de Claude, sin confirmar: es el modo escritorio del portal, ver En curso).
+   1. La web del ciudadano con todo lo que tiene la app: modo escritorio del portal, publicado el 2026-12-06 (pregunta 1).
    2. Todas las prestaciones del vecino: trámites, turnos y entradas ya se hacen desde la app (trámites desde el 2026-11-22). Quedan los trámites de empresa (segunda etapa del spec).
    3. **Vecino 360** (vecino y municipio): hecho, pregunta 2.
    4. **Base de conocimiento de ayudas**, con dos capítulos: canales del vecino y gestión interna. Ya hay un relevamiento inicial de los canales del vecino (2026-10-27). Mientras tanto no se tocan manuales.
-4. **App de agentes: circuito aprobado por César el 2026-11-23, cerrado** ([`PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md`](PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md)); no pedir más pruebas, lo cubre `smoke_agentes_app.py`. REL-SAN-2026-000001 queda sin asignar («Calles y veredas» asigna a mano y no tiene agentes de nivel Gestión). Para otra sesión (César, 2026-10-23): PWA modo escritorio (falta plan) · ¿app del vecino con email además de DNI? · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (visto en local con el navegador angosto, 2026-12-05).
+4. **App de agentes: circuito aprobado por César el 2026-11-23, cerrado** ([`PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md`](PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md)); no pedir más pruebas, lo cubre `smoke_agentes_app.py`. REL-SAN-2026-000001 queda sin asignar («Calles y veredas» asigna a mano y no tiene agentes de nivel Gestión). Para otra sesión (César, 2026-10-23): ¿app del vecino con email además de DNI? · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (visto en local con el navegador angosto, 2026-12-05).
 5. **Arreglos que dejó la prueba de cierre:** quedan menores del 10 y 11 (el 9, hecho el 2026-11-24), en `PLAN_MULTI_MUNICIPIO_F4_F5.md` → «Prueba de cierre — hallazgos» → «2026-11-19».
 
 ---
@@ -39,7 +39,6 @@
 
 - **IT-01 multi-municipio: completa en prod (F1-F6).** Planes y decisiones en los `PLAN_MULTI_MUNICIPIO*.md`, reglas en CLAUDE.md §1/§3/§10. Quedan los arreglos de la prueba de cierre (pregunta 5) y los menores diferidos.
   - **Para quien trabaje en local (Roy incluido):** sumar a `backend/.env.local` `SEGUNDO_FACTOR_OBLIGATORIO=false` y una `SEGUNDO_FACTOR_CLAVE` de desarrollo (comando en `backend/.env.example`). Sin eso, las cuentas de nivel 0/1 reciben 503 y los smokes que entran con un administrador fallan.
-- **PWA `zaris-vecinos` — modo escritorio del portal: diseño aprobado el 2026-10-12 (3ª), falta plan + código.** Solo toca el repo de la PWA; spec y pasos en su `ESTADO.md` → En curso.
 - **App de agentes** publicada en `https://agentes.zaris.com.ar` (color del municipio, instalación desde «Mi perfil»); el vecino instala la suya desde su portal. Detalle en `zaris-agentes/ESTADO.md`.
 
 > **PWA `zaris-vecinos`:** consume todo lo que el backend entregó. Falta backend nuevo: noticias, redes, emergencias en `mi-resumen` y baja de cuenta ([`docs/contrato_api_publica.md`](docs/contrato_api_publica.md)).
@@ -50,7 +49,7 @@
 
 **Aprobado por César el 2026-11-23, sin empezar**
 - 🟠 **KPI de gestión** (lo define César): coeficiente que combina los indicadores de gestión con la encuesta de cierre, solo para las interacciones que tienen un vecino: reclamos, turnos, entradas y trámites. **Emergencias, relevamientos y la Guardia quedan afuera** del modelo de análisis y sin encuesta. Por eso no se proponen ni el tablero ni la encuesta de emergencias.
-- 🟢 **Modo escritorio del portal** (ya en «En curso»). La agenda en la app de agentes no se promete.
+- La agenda en la app de agentes no se promete.
 
 **Decisiones de negocio pendientes (César)**
 - 🟠 **Prueba de cierre — hallazgos que quedan**, con detalle en [`PLAN_MULTI_MUNICIPIO_F4_F5.md`](PLAN_MULTI_MUNICIPIO_F4_F5.md) → «Prueba de cierre — hallazgos»: (6) pantalla para que el super elija municipio, (7) encuestas en «Promociones» de Gmail, (10) tres verificaciones pendientes, (11) menores.
