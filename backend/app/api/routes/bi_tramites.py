@@ -529,3 +529,172 @@ async def tr_detalle(
                COALESCE(dias_cierre, dias_abierto)::float AS dias, sla AS sla_dias, dentro_sla, vencido,
                gestion_actual
           FROM t WHERE {cond} ORDER BY alta DESC, id DESC LIMIT :lim""", params)
+
+
+# ══ Ejecutivo (/ejecutivo/*): espejo de bi_ejecutivo.py, por gestión y tipo ══════════════════
+
+# Encuestas por expediente (un envío por trámite; la respuesta existe si el vecino completó).
+_ENC = """LEFT JOIN LATERAL (
+        SELECT COUNT(*) AS env, COUNT(rp.id_encuesta_respuesta) AS resp,
+               COUNT(rp.id_encuesta_respuesta) FILTER (WHERE rp.clasificacion_inicial >= 4) AS sat
+          FROM encuesta_envio ev LEFT JOIN encuesta_respuesta rp ON rp.id_envio = ev.id_encuesta_envio
+         WHERE ev.id_tramite = t.id AND ev.activo) e ON TRUE"""
+_AGG = """COUNT(*) AS total, COUNT(*) FILTER (WHERE terminado) AS terminados,
+          ROUND(AVG(dias_cierre), 1)::float AS prom_dias,
+          COUNT(*) FILTER (WHERE dentro_sla) AS dentro_sla, COUNT(*) FILTER (WHERE cierre IS NOT NULL) AS con_sla,
+          COALESCE(SUM(e.env), 0)::int AS enviadas, COALESCE(SUM(e.resp), 0)::int AS respuestas,
+          COALESCE(SUM(e.sat), 0)::int AS satisfechos"""
+
+
+async def _agregado(db: AsyncSession, base: str, params: dict, grp: list[str]) -> list[dict]:
+    cols = ", ".join(grp + [_AGG])
+    group = f"GROUP BY {', '.join(str(i + 1) for i in range(len(grp)))}" if grp else ""
+    return await _todas(db, f"{base} SELECT {cols} FROM t {_ENC} {group}", params)
+
+
+def _indicadores(b: dict) -> dict:
+    return {"total": b["total"], "prom_dias": b["prom_dias"], "pct_cierre": _pct(b["terminados"], b["total"]),
+            "pct_sla": _pct(b["dentro_sla"], b["con_sla"]), "pct_sat": _pct(b["satisfechos"], b["respuestas"])}
+
+
+def _fila(b: dict, ant: Optional[dict]) -> dict:
+    from app.api.routes.bi_ejecutivo import _var_pct
+    return {**_indicadores(b), "var_pct": _var_pct(b["total"], (ant or {}).get("total")),
+            "pct_rep": _pct(b["respuestas"], b["enviadas"]), "ant": ant}
+
+
+def _anterior(f: dict) -> Optional[dict]:
+    from app.api.routes.bi_ejecutivo import _rango_anterior
+    return _rango_anterior(f["desde"], f["hasta"], f["anio"], f["meses"])
+
+
+def _sumar(filas: list[dict]) -> dict:
+    claves = ("total", "terminados", "dentro_sla", "con_sla", "enviadas", "respuestas", "satisfechos")
+    out = {k: sum(x[k] for x in filas) for k in claves}
+    out["prom_dias"] = None
+    return out
+
+
+@router.get("/ejecutivo/score", responses={422: {"description": "Parámetros de período inválidos"}})
+async def tr_ej_score(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Tarjetas: total vs período anterior, % cierre / % SLA / % satisfacción y niveles 1-5 (cohorte de alta)."""
+    sla_def = await sla_por_defecto(db, mun)
+    base, params = base_tr(f, mun, sla_def)
+    u = (await _agregado(db, base, params, []))[0]
+    abiertos = (await _uno(db, f"{base} SELECT COUNT(*) AS n FROM t WHERE NOT terminado", params))["n"]
+    niveles = await _todas(db, f"""{base}
+        SELECT rp.clasificacion_inicial AS clasificacion, COUNT(*) AS total
+          FROM t JOIN encuesta_envio ev ON ev.id_tramite = t.id AND ev.activo
+          JOIN encuesta_respuesta rp ON rp.id_envio = ev.id_encuesta_envio
+         GROUP BY 1 ORDER BY 1""", params)
+    total_ant = None
+    if (ant := _anterior(f)):
+        base_a, params_a = base_tr(f, mun, sla_def, per=ant)
+        total_ant = int((await _uno(db, f"{base_a} SELECT COUNT(*) AS n FROM t", params_a))["n"])
+    from app.api.routes.bi_ejecutivo import _var_pct
+    return {"total": u["total"], "abiertos": abiertos, "total_anterior": total_ant, "var_pct": _var_pct(u["total"], total_ant),
+            "prom_dias": u["prom_dias"], "pct_cierre": _pct(u["terminados"], u["total"]),
+            "pct_sla": _pct(u["dentro_sla"], u["con_sla"]), "pct_sat": _pct(u["satisfechos"], u["respuestas"]),
+            "tasa_respuesta": _pct(u["respuestas"], u["enviadas"]), "encuestas_enviadas": u["enviadas"],
+            "encuestas_respondidas": u["respuestas"], "niveles": niveles}
+
+
+@router.get("/ejecutivo/matriz")
+async def tr_ej_matriz(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Una fila por GESTIÓN, expandible a TIPO, con cada indicador y su valor del período anterior (`ant`).
+    Mismo contrato que /bi/ejecutivo/matriz (`id_subarea`/`subarea` = la gestión)."""
+    sla_def = await sla_por_defecto(db, mun)
+    g_ges, g_tipo = ["id_gestion", "gestion"], ["id_gestion", "id_tipo", "tipo"]
+    base, params = base_tr(f, mun, sla_def)
+    b_ges = await _agregado(db, base, params, g_ges)
+    b_tipo = await _agregado(db, base, params, g_tipo)
+    ant_ges: dict = {}
+    ant_tipo: dict = {}
+    ant_tot = None
+    if (ant := _anterior(f)):
+        base_a, params_a = base_tr(f, mun, sla_def, per=ant)
+        a_ges = await _agregado(db, base_a, params_a, g_ges)
+        ant_ges = {x["id_gestion"]: _indicadores(x) for x in a_ges}
+        ant_tipo = {(x["id_gestion"], x["id_tipo"]): _indicadores(x) for x in await _agregado(db, base_a, params_a, g_tipo)}
+        if a_ges:
+            ant_tot = _indicadores(_sumar(a_ges))
+    tipos: dict = {}
+    for x in sorted(b_tipo, key=lambda y: -y["total"]):
+        tipos.setdefault(x["id_gestion"], []).append(
+            {**_fila(x, ant_tipo.get((x["id_gestion"], x["id_tipo"]))), "id_tipo": x["id_tipo"], "tipo": x["tipo"]})
+    filas = [{**_fila(x, ant_ges.get(x["id_gestion"])), "id_subarea": x["id_gestion"], "subarea": x["gestion"],
+              "tipos": tipos.get(x["id_gestion"], [])} for x in sorted(b_ges, key=lambda y: -y["total"])]
+    return {"filas": filas, "total": _fila(_sumar(b_ges), ant_tot)}
+
+
+@router.get("/ejecutivo/top-tipos")
+async def tr_ej_top_tipos(
+    orden: Literal["cantidad", "demora"] = Query("cantidad"), limit: int = Query(10, ge=1, le=50),
+    f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db),
+):
+    """Tipos con más trámites o con más días promedio de cierre, con su gestión y su % Var."""
+    sla_def = await sla_por_defecto(db, mun)
+    base, params = base_tr(f, mun, sla_def)
+    filas = await _agregado(db, base, params, ["id_tipo", "tipo", "gestion"])
+    ant_map: dict = {}
+    if (ant := _anterior(f)):
+        base_a, params_a = base_tr(f, mun, sla_def, per=ant)
+        ant_map = {x["id_tipo"]: {"total": x["total"]} for x in await _agregado(db, base_a, params_a, ["id_tipo"])}
+    if orden == "demora":
+        filas = sorted((x for x in filas if x["prom_dias"] is not None), key=lambda x: (-x["prom_dias"], -x["total"]))
+    else:
+        filas = sorted(filas, key=lambda x: (-x["total"], x["tipo"]))
+    return [{**_fila(x, ant_map.get(x["id_tipo"])), "id_tipo": x["id_tipo"], "tipo": x["tipo"], "subarea": x["gestion"]}
+            for x in filas[:limit]]
+
+
+@router.get("/ejecutivo/altas-cierres")
+async def tr_ej_altas_cierres(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Por mes: iniciados (fecha de alta) vs terminados (fecha de cierre); cada serie con su fecha."""
+    sla_def = await sla_por_defecto(db, mun)
+    base, params = base_tr(f, mun, sla_def)
+    altas = {x["mes"]: x["n"] for x in await _todas(db, f"{base} SELECT to_char(date_trunc('month', dia_alta), 'YYYY-MM') AS mes, COUNT(*) AS n FROM t GROUP BY 1", params)}
+    base_c, params_c = base_tr(f, mun, sla_def, campo="cierre")
+    cierres = {x["mes"]: x["n"] for x in await _todas(db, f"{base_c} SELECT to_char(date_trunc('month', dia_cierre), 'YYYY-MM') AS mes, COUNT(*) AS n FROM t WHERE terminado AND cierre IS NOT NULL GROUP BY 1", params_c)}
+    return [{"mes": m, "altas": altas.get(m, 0), "cierres": cierres.get(m, 0)} for m in sorted(set(altas) | set(cierres))]
+
+
+@router.get("/ejecutivo/evolucion-indicadores")
+async def tr_ej_evolucion(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """% cierre, % SLA y % satisfacción por mes de ingreso (cohorte)."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    filas = await _agregado(db, base, params, ["to_char(date_trunc('month', dia_alta), 'YYYY-MM') AS mes"])
+    return [{"mes": x["mes"], **{k: v for k, v in _indicadores(x).items() if k != "prom_dias"}}
+            for x in sorted(filas, key=lambda y: y["mes"])]
+
+
+@router.get("/ejecutivo/cierres-por-resultado")
+async def tr_ej_cierres(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Terminados en el período (por fecha de cierre) según el resultado."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun), campo="cierre")
+    return await _todas(db, f"""{base} SELECT situacion AS resultado, COUNT(*) AS total FROM t
+                                  WHERE terminado AND cierre IS NOT NULL GROUP BY 1 ORDER BY total DESC""", params)
+
+
+_DIMS = {"gestion": ("id_gestion", "gestion", 8), "iniciador": ("iniciador", "iniciador", 3), "canal": ("canal", "canal", 2)}
+
+
+@router.get("/ejecutivo/historico")
+async def tr_ej_historico(dim: Literal["gestion", "iniciador", "canal"] = Query("gestion"),
+                          f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Serie mensual apilada por gestión, iniciador o canal (top N + «Otros»): {series, items}.
+    Para iniciador y canal las series llegan con el valor crudo; el front pone la etiqueta."""
+    clave, nombre, top = _DIMS[dim]
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    return await _pivot(db, base, params, periodo_sql="dia_alta", clave=clave, nombre=nombre, gran="mes", top=top)
+
+
+@router.get("/ejecutivo/sat-cierre")
+async def tr_ej_sat_cierre(dim: Literal["gestion", "tipo"] = Query("gestion"),
+                           f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """% satisfacción vs % cierre por gestión o por tipo."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    filas = await _agregado(db, base, params, [f"{dim} AS nombre"])
+    return [{"nombre": x["nombre"], "total": x["total"], "pct_cierre": _pct(x["terminados"], x["total"]),
+             "pct_sat": _pct(x["satisfechos"], x["respuestas"]), "respuestas": x["respuestas"]}
+            for x in sorted(filas, key=lambda y: -y["total"])]

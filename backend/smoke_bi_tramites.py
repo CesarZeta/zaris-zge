@@ -206,6 +206,67 @@ async def main() -> None:
         check("/detalle trae todos los iniciados", r.status_code == 200 and len(det) == esp["iniciados"], r.text[:200])
         check("/detalle sin datos de la persona", det and not (set(det[0]) & PERSONALES), det[:1])
 
+        print("3. Ejecutivo: mismos números que el Operativo y cuadre propio")
+        E = f"{B}/ejecutivo"
+        r = await c.get(f"{E}/score", headers=ha, params=p)
+        sc = r.json() if r.status_code == 200 else {}
+        check("/ejecutivo/score 200", r.status_code == 200, r.text[:300])
+        check("score.total = resumen.iniciados (mismos filtros)", sc.get("total") == res.get("iniciados"), sc.get("total"))
+        check("score.pct_sla = resumen.pct_sla", sc.get("pct_sla") == res.get("pct_sla"), f"{sc.get('pct_sla')} vs {res.get('pct_sla')}")
+        enc = (await sql(f"""
+            SELECT COUNT(*) AS enviadas, COUNT(rp.id_encuesta_respuesta) AS respuestas,
+                   COUNT(rp.id_encuesta_respuesta) FILTER (WHERE rp.clasificacion_inicial >= 4) AS satisfechos
+              FROM encuesta_envio ev LEFT JOIN encuesta_respuesta rp ON rp.id_envio = ev.id_encuesta_envio
+             WHERE ev.activo AND ev.id_tramite IN (SELECT id FROM {U} u WHERE EXTRACT(YEAR FROM dia_alta) = :a)""",
+                         m=M, sla=sla_def, a=anio))[0]
+        check(f"score encuestas = {enc['enviadas']}/{enc['respuestas']}",
+              (sc.get("encuestas_enviadas"), sc.get("encuestas_respondidas")) == (enc["enviadas"], enc["respuestas"]),
+              (sc.get("encuestas_enviadas"), sc.get("encuestas_respondidas")))
+        pct_sat = round(enc["satisfechos"] * 100 / enc["respuestas"], 1) if enc["respuestas"] else None
+        check(f"score.pct_sat = {pct_sat}", sc.get("pct_sat") == pct_sat, sc.get("pct_sat"))
+        r = await c.get(f"{E}/matriz", headers=ha, params=p)
+        mz = r.json() if r.status_code == 200 else {"filas": [], "total": {}}
+        check("/ejecutivo/matriz: filas suman el total",
+              r.status_code == 200 and sum(x["total"] for x in mz["filas"]) == mz["total"].get("total") == res.get("iniciados"),
+              r.text[:200])
+        check("matriz: los tipos de cada gestión suman la gestión",
+              all(sum(t["total"] for t in x["tipos"]) == x["total"] for x in mz["filas"]))
+        mes_ult = (await sql(f"SELECT MAX(EXTRACT(MONTH FROM dia_alta))::int AS m FROM {U} u WHERE EXTRACT(YEAR FROM dia_alta) = :a",
+                             m=M, sla=sla_def, a=anio))[0]["m"]
+        a2, m2 = (anio, mes_ult - 1) if mes_ult > 1 else (anio - 1, 12)
+        n_ant = (await sql(f"SELECT COUNT(*) AS n FROM {U} u WHERE EXTRACT(YEAR FROM dia_alta) = :a AND EXTRACT(MONTH FROM dia_alta) = :mm",
+                           m=M, sla=sla_def, a=a2, mm=m2))[0]["n"]
+        r = await c.get(f"{E}/matriz", headers=ha, params={"anio": anio, "meses": str(mes_ult)})
+        ant = (r.json().get("total") or {}).get("ant") if r.status_code == 200 else None
+        check(f"matriz con un mes compara con el mes anterior ({m2}/{a2}: {n_ant})",
+              (ant or {}).get("total", 0 if n_ant == 0 else None) == n_ant, ant)
+        r = await c.get(f"{E}/top-tipos", headers=ha, params={**p, "orden": "cantidad"})
+        check("/ejecutivo/top-tipos ≤ 10 y ordenado", r.status_code == 200 and len(r.json()) <= 10
+              and [x["total"] for x in r.json()] == sorted((x["total"] for x in r.json()), reverse=True), r.text[:200])
+        r = await c.get(f"{E}/top-tipos", headers=ha, params={**p, "orden": "demora"})
+        check("/ejecutivo/top-tipos por demora 200", r.status_code == 200, r.text[:200])
+        r = await c.get(f"{E}/altas-cierres", headers=ha, params=p)
+        check("altas-cierres: altas suman iniciados y cierres suman terminados por cierre",
+              r.status_code == 200 and sum(x["altas"] for x in r.json()) == esp["iniciados"]
+              and sum(x["cierres"] for x in r.json()) == esp_r["terminados"], r.text[:200])
+        r = await c.get(f"{E}/evolucion-indicadores", headers=ha, params=p)
+        check("evolucion-indicadores: los meses suman iniciados",
+              r.status_code == 200 and sum(x["total"] for x in r.json()) == esp["iniciados"], r.text[:200])
+        r = await c.get(f"{E}/cierres-por-resultado", headers=ha, params=p)
+        check("cierres-por-resultado suma los terminados por cierre",
+              r.status_code == 200 and sum(x["total"] for x in r.json()) == esp_r["terminados"], r.text[:200])
+        for dim in ("gestion", "iniciador", "canal"):
+            r = await c.get(f"{E}/historico", headers=ha, params={**p, "dim": dim})
+            check(f"historico dim={dim} suma iniciados",
+                  r.status_code == 200 and sum(x["total"] for x in r.json()["items"]) == esp["iniciados"], r.text[:200])
+        check("historico dim inválida: 422", (await c.get(f"{E}/historico", headers=ha, params={"dim": "x"})).status_code == 422)
+        for dim in ("gestion", "tipo"):
+            r = await c.get(f"{E}/sat-cierre", headers=ha, params={**p, "dim": dim})
+            check(f"sat-cierre dim={dim} suma iniciados",
+                  r.status_code == 200 and sum(x["total"] for x in r.json()) == esp["iniciados"], r.text[:200])
+        r = await c.get(f"{E}/score", headers=ha)
+        check("score sin período: 200", r.status_code == 200, r.text[:200])
+
         sub_orig = sup["id_subarea"]
         try:
             await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=gestion_tr, a=sup["id_agente"])
