@@ -96,6 +96,20 @@ export function useLocalidadesV360(sujeto: SujetoV360) {
   })
 }
 
+/** Tope de la exportación de una lista (el mismo `le` de `limit` en el servidor). */
+export const TOPE_EXPORTACION_V360 = 10_000
+
+/** La lista entera (no la página en pantalla), con el mismo orden, para exportarla. */
+export async function traerListaCompletaV360(f: FiltrosV360, vista: VistaListaV360,
+                                             orden: { campo: OrdenListaV360; dir: 'asc' | 'desc' } | null) {
+  const params: Record<string, string | number> = {
+    ...paramsV360(f), vista, limit: TOPE_EXPORTACION_V360, offset: 0,
+    ...(orden ? { orden: orden.campo, dir: orden.dir } : {}),
+  }
+  const r = await api.getWithHeaders<FilaListaV360[]>(`${BASE}/lista`, { params })
+  return { filas: r.data, total: Number(r.headers.get('X-Total-Count') ?? r.data.length) }
+}
+
 export function useListaV360(f: FiltrosV360, vista: VistaListaV360, orden: { campo: OrdenListaV360; dir: 'asc' | 'desc' } | null,
                              pagina: number, porPagina = 20) {
   const params: Record<string, string | number> = {

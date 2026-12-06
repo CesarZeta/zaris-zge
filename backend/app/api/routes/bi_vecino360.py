@@ -352,7 +352,7 @@ async def v360_evolucion(f: dict = Depends(_filtros), db: AsyncSession = Depends
     return [dict(x) for x in filas]
 
 
-# ── Listas de personas (sin CSV: datos personales, spec §8.2) ───────────────
+# ── Listas de personas (exportables enteras hasta 10.000: César, 2026-12-06) ─
 
 _ORDEN_LISTA = {
     "nombre": "x.nombre", "localidad": "x.localidad", "reclamos": "x.reclamos", "turnos": "x.turnos",
@@ -367,7 +367,8 @@ async def v360_lista(
     vista: Literal["mas_interacciones", "abiertos_antiguos"] = Query("mas_interacciones"),
     orden: Optional[str] = Query(None, description=descripcion_orden(_ORDEN_LISTA, "según la vista")),
     dir: str = Query("desc", pattern="^(asc|desc)$"),
-    limit: int = Query(20, ge=1, le=100),
+    # Hasta 10.000: la exportación de la lista pide todo de una vez (César, 2026-12-06).
+    limit: int = Query(20, ge=1, le=10_000),
     offset: int = Query(0, ge=0, le=1_000_000),
     f: dict = Depends(_filtros),
     db: AsyncSession = Depends(get_db),

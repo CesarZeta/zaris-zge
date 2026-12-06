@@ -146,7 +146,7 @@ Cuarta tarjeta de la landing, ruta `/bi/vecino360`, endpoints `/api/v1/bi/vecino
 - **Canal:** en reclamos, `canal_origen`; en turnos y entradas, autoservicio o atención municipal (`origen`); en trámites, portal si lo creó el vecino (movimiento de creación con `id_ciudadano_actor`) y si no, atención municipal.
 - **Listas**, ordenables y paginadas en el servidor: «Con más interacciones» y «Con asuntos abiertos más antiguos». Nombre, localidad, cantidades por tipo, abiertos y días del más antiguo. En la de abiertos, las cantidades por tipo son de lo abierto hoy **[César, 2026-12-05]**: las del período daban casi todas 0.
 - **Alcance por gestión (§8.1b):** el trámite cuenta para la gestión responsable de su tipo, o la actual si el tipo no tiene **[César, 2026-12-05]**. Abren la ficha en «Interacciones», con los permisos de quien mira.
-- **CSV:** sí en los gráficos; **no en las listas de personas [Propuesta]**, por ser datos personales.
+- **CSV:** sí en los gráficos y **también en las listas de personas [César, 2026-12-06]**: la lista entera con nombre, localidad y cantidades, sin documento ni contacto (la propuesta original era no exportarlas).
 - Textos del período y medición idénticos a los otros tableros.
 
 ## 9. Fases

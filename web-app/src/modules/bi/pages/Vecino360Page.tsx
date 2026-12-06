@@ -9,20 +9,22 @@ import { AvisoAcceso } from '../components/AvisoAcceso'
 import { ChartCard, CenterMsg, KpiCard, KpiRow } from '../components/ui'
 import { AXIS, DonaCentro, Seccion, exportBtnStyle, legendStyle, pieLabel, tooltipStyle, totalDe } from '../components/SeccionHeader'
 import { TotalLabel, TotalLabelH } from '../components/barLabels'
-import { exportarCsv } from '../components/exportCsv'
+import { exportarCsv, hoyISO } from '../components/exportCsv'
 import { periodoEjecutivoDefault, periodoEnLetras } from '../lib/periodo'
 import { PALETA_CATEGORICA, labelCanal, labelMes } from '../lib/theme'
 import {
-  COLOR_TIPO_V360, LABEL_TIPO_V360, TIPOS_V360, useEvolucionV360, useListaV360, useLocalidadesV360,
+  COLOR_TIPO_V360, LABEL_TIPO_V360, TIPOS_V360, TOPE_EXPORTACION_V360, traerListaCompletaV360, useEvolucionV360, useListaV360, useLocalidadesV360,
   usePorCanalV360, usePorCantidadTiposV360, usePorLocalidadV360, usePorTipoV360, useResumenV360,
   type FiltrosV360, type FilaListaV360, type OrdenListaV360, type SujetoV360, type TipoV360, type VistaListaV360,
 } from '../lib/vecino360'
 import { ThOrden, useOrden } from '../../../ui/orden'
+import { useNotificationsStore } from '../../../stores/notifications'
 import { esAdministrador, useAuthStore } from '../../../stores/auth'
 
 // Tablero «Vecino 360» (spec Vecino 360 §8.2, fase 4b, 2026-12-05): panorama de la gente que
 // interactúa con el municipio. Es un tablero: carga al entrar (no lleva búsqueda diferida, §23).
-// Las listas de personas no se exportan (datos personales, spec §8.2).
+// Las listas se exportan enteras, con nombre y localidad (sin documento ni contacto): pedido de
+// César del 2026-12-06, que reemplaza la propuesta de no exportarlas (spec §8.2).
 
 const MESES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const POR_PAGINA = 20
@@ -379,6 +381,29 @@ function Lista({ f, vista, titulo }: { f: FiltrosV360; vista: VistaListaV360; ti
     if (window.self !== window.top && padre?.shellNavigate) padre.shellNavigate(`web-app/dist/index.html#${ruta}`)
     else navigate(ruta)
   }
+  const push = useNotificationsStore((s) => s.push)
+  const [exportando, setExportando] = useState(false)
+  const exportar = async () => {
+    setExportando(true)
+    try {
+      const r = await traerListaCompletaV360(f, vista, orden)
+      exportarCsv(`vecino360_${vista}_${hoyISO()}.csv`, [
+        { header: 'Nombre', value: (x: FilaListaV360) => x.nombre },
+        { header: 'Localidad', value: (x: FilaListaV360) => x.localidad },
+        ...tipos.map((t) => ({ header: LABEL_TIPO_V360[t], value: (x: FilaListaV360) => x[`${t}s` as keyof FilaListaV360] as number })),
+        ...(abiertos ? [] : [{ header: 'Total', value: (x: FilaListaV360) => x.total }]),
+        { header: abiertos ? 'Abiertos (total)' : 'Abiertos', value: (x: FilaListaV360) => x.abiertos },
+        { header: 'Días del más antiguo abierto', value: (x: FilaListaV360) => x.dias },
+      ], r.filas)
+      if (r.total > r.filas.length) {
+        push({ kind: 'info', title: `Se exportaron los primeros ${TOPE_EXPORTACION_V360.toLocaleString('es-AR')}`, body: `La lista tiene ${r.total.toLocaleString('es-AR')}: acotá los filtros para bajar el resto.` })
+      }
+    } catch (e) {
+      push({ kind: 'error', title: 'No se pudo exportar la lista', body: (e as Error).message })
+    } finally {
+      setExportando(false)
+    }
+  }
   const th = (campo: OrdenListaV360, texto: string, num = true) => (
     <ThOrden campo={campo} orden={orden} onOrdenar={alternar} style={num ? thNum : thTexto}>{texto}</ThOrden>
   )
@@ -391,6 +416,12 @@ function Lista({ f, vista, titulo }: { f: FiltrosV360; vista: VistaListaV360; ti
           {abiertos ? 'Cuántos asuntos tiene abiertos hoy, por tipo, y hace cuántos días empezó el más antiguo.'
                     : 'Cuántas interacciones tuvo en el período, por tipo; los abiertos y los días del más antiguo son a hoy.'}
           {q.isLoading ? '' : ` ${total.toLocaleString('es-AR')} en total.`}
+        </span>
+        <span style={{ marginLeft: 'auto' }}>
+          <button type="button" onClick={exportar} disabled={exportando || !filas.length} style={exportBtnStyle(exportando || !filas.length)}
+            title="Descarga la lista completa con los filtros y el orden actuales (se abre en Excel)">
+            {exportando ? 'Exportando…' : '↓ CSV'}
+          </button>
         </span>
       </div>
       {q.isLoading ? <p style={vacio}>Cargando…</p> : !filas.length ? <p style={vacio}>No hay nadie para mostrar con estos filtros.</p> : (

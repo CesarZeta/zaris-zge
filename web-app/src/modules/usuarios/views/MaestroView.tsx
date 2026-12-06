@@ -301,16 +301,46 @@ export function MaestroView() {
       {modo && (
         <div ref={formRef} style={formCard}>
           <div style={formHeader}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: 'var(--fg-1)' }}>
-                {modo === 'nuevo' ? 'Alta de usuario' : modo === 'edicion' ? 'Editar usuario' : 'Consulta de usuario'}
-              </h2>
+            {/* El título nombra la cuenta que se está mirando o editando (pedido de César, 2026-12-06):
+                con un solo «Editar usuario» no quedaba claro de quién eran los datos y los permisos. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: 'var(--fg-1)' }}>
+                  {modo === 'nuevo' ? 'Alta de usuario' : (
+                    <>
+                      {modo === 'edicion' ? 'Edición del usuario ' : 'Consulta del usuario '}
+                      <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--zaris-orange)' }}>{usuario?.username}</span>
+                    </>
+                  )}
+                </h2>
+                {modo !== 'nuevo' && usuario && (
+                  <span style={badgeEstado(usuario.activo)}>{usuario.activo ? 'Activo' : 'Inactivo'}</span>
+                )}
+              </div>
               {modo !== 'nuevo' && usuario && (
-                <span style={badgeEstado(usuario.activo)}>{usuario.activo ? 'Activo' : 'Inactivo'}</span>
+                <div style={{ fontSize: '0.8rem', color: 'var(--fg-3)', overflowWrap: 'anywhere' }}>
+                  {[
+                    usuario.nombre && usuario.nombre !== usuario.username ? usuario.nombre : null,
+                    etiquetaNivel(usuario),
+                    usuario.es_externo ? 'Externo' : usuario.subarea_nombre,
+                    usuario.email,
+                  ].filter(Boolean).join(' · ')}
+                </div>
               )}
             </div>
-            <span style={chipModo(modo)}>{modo === 'nuevo' ? 'NUEVO' : modo === 'edicion' ? 'EDICIÓN' : 'CONSULTA'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+              {/* En consulta todo está bloqueado: el botón para editar va también arriba, a la vista. */}
+              {modo === 'consulta' && (
+                <button type="button" style={btn('primary', 'xs')} onClick={() => setModo('edicion')}>Editar este usuario</button>
+              )}
+              <span style={chipModo(modo)}>{modo === 'nuevo' ? 'NUEVO' : modo === 'edicion' ? 'EDICIÓN' : 'CONSULTA'}</span>
+            </div>
           </div>
+          {modo === 'consulta' && (
+            <div style={{ fontSize: '0.8rem', color: 'var(--fg-2)', background: 'var(--surface-300)', borderRadius: 8, padding: '8px 12px' }}>
+              Estás viendo la cuenta sin poder cambiarla. Para modificar sus datos{form.nivel === '2' ? ' (por ejemplo, el tilde «Jerárquico»)' : ''} presioná <strong>Editar este usuario</strong>.
+            </div>
+          )}
 
           {/* Sub-tabs del detalle: Datos | Permisos (permisos recién cuando el usuario existe) */}
           {modo !== 'nuevo' && usuario && (
