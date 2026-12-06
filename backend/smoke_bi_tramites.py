@@ -115,6 +115,97 @@ async def main() -> None:
         check("sin sesión /catalogo/gestiones: 401", (await c.get(f"{B}/catalogo/gestiones")).status_code == 401)
         check("nivel 3 /catalogo/gestiones: 403", (await c.get(f"{B}/catalogo/gestiones", headers=h(n3))).status_code == 403)
 
+        print("2. Operativo: cuadre contra el universo escrito aparte (año en curso)")
+        anio = (await sql(f"SELECT MAX(EXTRACT(YEAR FROM dia_alta))::int AS a FROM {U} u", m=M, sla=sla_def))[0]["a"]
+        p = {"anio": anio}
+        esp = (await sql(f"""
+            SELECT COUNT(*) AS iniciados, COUNT(*) FILTER (WHERE terminado) AS terminados,
+                   COUNT(*) FILTER (WHERE NOT terminado) AS en_curso
+              FROM {U} u WHERE EXTRACT(YEAR FROM dia_alta) = :a""", m=M, sla=sla_def, a=anio))[0]
+        r = await c.get(f"{B}/resumen", headers=ha, params=p)
+        res = r.json() if r.status_code == 200 else {}
+        check("/resumen 200", r.status_code == 200, r.text[:300])
+        for k in ("iniciados", "terminados", "en_curso"):
+            check(f"resumen.{k} = {esp[k]}", res.get(k) == esp[k], res.get(k))
+        check("resumen.por_situacion suma iniciados", sum(x["total"] for x in res.get("por_situacion", [])) == esp["iniciados"])
+        r = await c.get(f"{B}/mensual", headers=ha, params=p)
+        check("/mensual suma iniciados", r.status_code == 200 and sum(x["total"] for x in r.json()) == esp["iniciados"], r.text[:200])
+        r = await c.get(f"{B}/mensual-por-tipo", headers=ha, params=p)
+        check("/mensual-por-tipo suma iniciados",
+              r.status_code == 200 and sum(x["total"] for x in r.json()["items"]) == esp["iniciados"], r.text[:200])
+
+        cierre = """(CASE WHEN cierre IS NOT NULL THEN (cierre AT TIME ZONE 'America/Argentina/Buenos_Aires')::date END)"""
+        esp_r = (await sql(f"""
+            SELECT COUNT(*) AS terminados,
+                   COUNT(*) FILTER (WHERE FLOOR(EXTRACT(EPOCH FROM (cierre - alta)) / 86400) <= sla) AS dentro,
+                   COUNT(*) FILTER (WHERE sla_por_defecto) AS con_default
+              FROM {U} u WHERE terminado AND EXTRACT(YEAR FROM {cierre}) = :a""", m=M, sla=sla_def, a=anio))[0]
+        r = await c.get(f"{B}/respuesta", headers=ha, params=p)
+        rp = r.json() if r.status_code == 200 else {}
+        check("/respuesta 200", r.status_code == 200, r.text[:300])
+        check(f"respuesta.terminados = {esp_r['terminados']}", rp.get("terminados") == esp_r["terminados"], rp.get("terminados"))
+        pct = round(esp_r["dentro"] * 100 / esp_r["terminados"], 1) if esp_r["terminados"] else None
+        check(f"respuesta.pct_sla = {pct}", rp.get("pct_sla") == pct, rp.get("pct_sla"))
+        check("tipos sin SLA cuentan con el plazo por defecto (con_sla = terminados)",
+              rp.get("con_sla") == esp_r["terminados"], f"{rp.get('con_sla')} / con default: {esp_r['con_default']}")
+        check("respuesta.tramos suman terminados", sum((rp.get("tramos") or {}).values()) == esp_r["terminados"], rp.get("tramos"))
+
+        # Un tipo sin plazo propio entra con el del municipio: se le saca el plazo un rato y se repone.
+        tipo_sla = (await sql(f"""
+            SELECT u.id_tipo, tt.sla_dias FROM {U} u JOIN tipo_tramite tt ON tt.id_tipo_tramite = u.id_tipo
+             WHERE terminado AND EXTRACT(YEAR FROM {cierre}) = :a AND tt.sla_dias > 0
+             GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 1""", m=M, sla=sla_def, a=anio))[0]
+        try:
+            await sql("UPDATE tipo_tramite SET sla_dias = NULL WHERE id_tipo_tramite = :t", t=tipo_sla["id_tipo"])
+            e2 = (await sql(f"""
+                SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE FLOOR(EXTRACT(EPOCH FROM (cierre - alta)) / 86400) <= sla) AS d,
+                       COUNT(*) FILTER (WHERE sla_por_defecto) AS con_default
+                  FROM {U} u WHERE terminado AND EXTRACT(YEAR FROM {cierre}) = :a""", m=M, sla=sla_def, a=anio))[0]
+            r = await c.get(f"{B}/respuesta", headers=ha, params=p)
+            pct2 = round(e2["d"] * 100 / e2["n"], 1)
+            check(f"tipo sin plazo: entra con el del municipio ({sla_def} d) — pct_sla {pct2}, con_sla {e2['n']}",
+                  e2["con_default"] > 0 and r.json().get("pct_sla") == pct2 and r.json().get("con_sla") == e2["n"],
+                  f"{r.json().get('pct_sla')} / {r.json().get('con_sla')}")
+        finally:
+            await sql("UPDATE tipo_tramite SET sla_dias = :s WHERE id_tipo_tramite = :t",
+                      s=tipo_sla["sla_dias"], t=tipo_sla["id_tipo"])
+
+        esp_p = (await sql(f"""
+            SELECT COUNT(*) AS abiertos,
+                   COUNT(*) FILTER (WHERE FLOOR(EXTRACT(EPOCH FROM (NOW() - alta)) / 86400) > sla) AS vencidos,
+                   COUNT(*) FILTER (WHERE espera) AS espera
+              FROM {U} u WHERE NOT terminado AND EXTRACT(YEAR FROM dia_alta) = :a""", m=M, sla=sla_def, a=anio))[0]
+        r = await c.get(f"{B}/pendientes", headers=ha, params=p)
+        pe = r.json() if r.status_code == 200 else {}
+        check("/pendientes 200", r.status_code == 200, r.text[:300])
+        check(f"pendientes.abiertos = {esp_p['abiertos']} (ingresados en el período, abiertos hoy)", pe.get("abiertos") == esp_p["abiertos"], pe.get("abiertos"))
+        check(f"pendientes.vencidos = {esp_p['vencidos']}", pe.get("vencidos") == esp_p["vencidos"], pe.get("vencidos"))
+        check(f"pendientes.espera_vecino = {esp_p['espera']}", pe.get("espera_vecino") == esp_p["espera"], pe.get("espera_vecino"))
+        r = await c.get(f"{B}/pendientes", headers=ha, params={**p, "situacion": "aprobado"})
+        check("situacion=aprobado deja Pendientes en 0, sin error",
+              r.status_code == 200 and r.json().get("abiertos") == 0, r.text[:200])
+
+        esp_c = (await sql(f"""
+            SELECT COUNT(*) AS pases FROM tramite_movimiento m
+             WHERE m.tipo = 'pase' AND m.id_tramite IN (SELECT id FROM {U} u WHERE EXTRACT(YEAR FROM dia_alta) = :a)""",
+                           m=M, sla=sla_def, a=anio))[0]
+        r = await c.get(f"{B}/circuito", headers=ha, params=p)
+        check("/circuito 200", r.status_code == 200, r.text[:300])
+        check(f"circuito.pases = {esp_c['pases']}", r.status_code == 200 and r.json().get("pases") == esp_c["pases"], r.text[:200])
+
+        for sec in ("resumen", "respuesta", "pendientes", "circuito"):
+            r = await c.get(f"{B}/comparativo", headers=ha, params={**p, "seccion": sec})
+            check(f"/comparativo {sec} 200", r.status_code == 200 and "periodo_anterior" in r.json(), r.text[:200])
+        r = await c.get(f"{B}/comparativo", headers=ha, params={"seccion": "resumen"})
+        check("/comparativo sin período: 200", r.status_code == 200, r.text[:200])
+        r = await c.get(f"{B}/comparativo", headers=ha, params={**p, "seccion": "resumen"})
+        check("comparativo.total = iniciados", r.status_code == 200 and r.json()["total"] == esp["iniciados"], r.text[:200])
+
+        r = await c.get(f"{B}/detalle", headers=ha, params={**p, "universo": "todos", "limit": 10000})
+        det = r.json() if r.status_code == 200 else []
+        check("/detalle trae todos los iniciados", r.status_code == 200 and len(det) == esp["iniciados"], r.text[:200])
+        check("/detalle sin datos de la persona", det and not (set(det[0]) & PERSONALES), det[:1])
+
         sub_orig = sup["id_subarea"]
         try:
             await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=gestion_tr, a=sup["id_agente"])

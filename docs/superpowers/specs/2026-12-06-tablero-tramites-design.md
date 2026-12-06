@@ -104,7 +104,7 @@ default completo.
    por iniciador y por canal.
 2. **Respuesta** (por fecha de cierre): terminados, días promedio de cierre, % dentro del SLA, % aprobados;
    tramos de días 0-3 / 4-7 / +7; tiempo promedio por mes y por tipo; dona por resultado.
-3. **Pendientes** (abiertos hoy; el período no aplica, como en reclamos): abiertos, vencidos, esperando al
+3. **Pendientes** (ingresados en el período que siguen abiertos hoy, como en reclamos): abiertos, vencidos, esperando al
    vecino, sin tomar; tramos de demora; por tipo; por gestión destinataria actual; por mes de alta.
 4. **Circuito** (reemplaza a Subreclamos): pases a otra gestión, visados (aprobados / rechazados / pendientes),
    pedidos al vecino (enviados, respondidos, tiempo de respuesta) y devoluciones a subsanar (transiciones

@@ -195,3 +195,337 @@ async def tr_catalogo_tipos(
          WHERE {' AND '.join(cond)} ORDER BY tt.nombre
     """), params)).mappings().all()
     return [dict(x) for x in filas]
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+def _pct(n, d) -> Optional[float]:
+    return round(n * 100.0 / d, 1) if d else None
+
+
+async def _uno(db: AsyncSession, sql: str, params: dict) -> dict:
+    return dict((await db.execute(text(sql), params)).mappings().first() or {})
+
+
+async def _todas(db: AsyncSession, sql: str, params: dict) -> list[dict]:
+    return [dict(x) for x in (await db.execute(text(sql), params)).mappings().all()]
+
+
+def _rango_mes(mes: str) -> dict:
+    """'YYYY-MM' → período de ese mes (drill-down del histograma). 422 si el formato no sirve."""
+    from fastapi import HTTPException
+    try:
+        a, m = (int(x) for x in mes.split("-"))
+        ini = date(a, m, 1)
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Parámetro 'mes' inválido. Formato esperado: YYYY-MM.")
+    fin = (ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    return {"desde": ini, "hasta": fin}
+
+
+_TRAMOS = """COUNT(*) FILTER (WHERE {d} <= 3) AS t0_3,
+             COUNT(*) FILTER (WHERE {d} BETWEEN 4 AND 7) AS t4_7,
+             COUNT(*) FILTER (WHERE {d} > 7) AS tmas7"""
+_DIAS_CIERRE_ENT = "FLOOR(EXTRACT(EPOCH FROM (cierre - alta)) / 86400.0)"
+_TOP = 6
+
+
+async def _pivot(db: AsyncSession, base: str, params: dict, *, periodo_sql: str, clave: str, nombre: str,
+                 gran: str, top: int = _TOP) -> dict:
+    """Serie temporal apilada por una dimensión (top N + «Otros»), como `_histograma_por_tipo` de
+    reclamos: {series: [{key, name}], items: [{mes|dia, total, <key>: n}]}. Agregado en SQL."""
+    tops = await _todas(db, f"""{base}
+        SELECT {clave} AS k, {nombre} AS nombre, COUNT(*) AS n FROM t
+         WHERE {periodo_sql} IS NOT NULL GROUP BY 1, 2 ORDER BY n DESC, nombre LIMIT {int(top)}""", params)
+    claves = {str(x["k"]): f"g_{i}" for i, x in enumerate(tops)}
+    series = [{"key": f"g_{i}", "name": x["nombre"]} for i, x in enumerate(tops)]
+    trunc, fmt = ("month", "YYYY-MM") if gran == "mes" else ("day", "YYYY-MM-DD")
+    filas = await _todas(db, f"""{base}
+        SELECT to_char(date_trunc('{trunc}', {periodo_sql}), '{fmt}') AS periodo, {clave} AS k, COUNT(*) AS n
+          FROM t WHERE {periodo_sql} IS NOT NULL GROUP BY 1, 2 ORDER BY 1""", params)
+    items: dict[str, dict] = {}
+    hay_otros = False
+    for x in filas:
+        it = items.setdefault(x["periodo"], {gran: x["periodo"], "total": 0, **{s["key"]: 0 for s in series}, "otros": 0})
+        it["total"] += x["n"]
+        k = claves.get(str(x["k"]))
+        if k:
+            it[k] += x["n"]
+        else:
+            it["otros"] += x["n"]
+            hay_otros = True
+    if hay_otros:
+        series.append({"key": "otros", "name": "Otros"})
+    else:
+        for it in items.values():
+            it.pop("otros", None)
+    return {"series": series, "items": list(items.values())}
+
+
+# ── Operativo: Resumen ───────────────────────────────────────────────────────
+
+@router.get("/resumen")
+async def tr_resumen(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Iniciados en el período (por fecha de alta) y su composición."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    tot = await _uno(db, f"""{base}
+        SELECT COUNT(*) AS iniciados, COUNT(*) FILTER (WHERE terminado) AS terminados,
+               COUNT(*) FILTER (WHERE NOT terminado) AS en_curso,
+               COUNT(*) FILTER (WHERE situacion = 'espera_vecino') AS espera_vecino,
+               COUNT(*) FILTER (WHERE dentro_sla) AS dentro_sla, COUNT(*) FILTER (WHERE cierre IS NOT NULL) AS con_sla
+          FROM t""", params)
+    def grupo(col: str) -> str:
+        return f"{base} SELECT {col} AS clave, COUNT(*) AS total FROM t GROUP BY 1 ORDER BY total DESC"
+    sit = await _todas(db, grupo("situacion"), params)
+    ini = await _todas(db, grupo("iniciador"), params)
+    can = await _todas(db, grupo("canal"), params)
+    ges = await _todas(db, f"""{base}
+        SELECT gestion, COUNT(*) FILTER (WHERE NOT terminado) AS en_curso,
+               COUNT(*) FILTER (WHERE terminado) AS terminados, COUNT(*) AS total
+          FROM t GROUP BY 1 ORDER BY total DESC""", params)
+    return {
+        **{k: tot[k] for k in ("iniciados", "terminados", "en_curso", "espera_vecino")},
+        "pct_sla": _pct(tot["dentro_sla"], tot["con_sla"]),
+        "por_situacion": [{"situacion": x["clave"], "total": x["total"]} for x in sit],
+        "por_iniciador": [{"iniciador": x["clave"], "total": x["total"]} for x in ini],
+        "por_canal": [{"canal": x["clave"], "total": x["total"]} for x in can],
+        "por_gestion": ges,
+    }
+
+
+async def _serie(db: AsyncSession, base: str, params: dict, gran: str) -> list[dict]:
+    trunc, fmt = ("month", "YYYY-MM") if gran == "mes" else ("day", "YYYY-MM-DD")
+    return await _todas(db, f"""{base}
+        SELECT to_char(date_trunc('{trunc}', dia_alta), '{fmt}') AS {gran}, COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE NOT terminado) AS en_curso, COUNT(*) FILTER (WHERE terminado) AS terminados
+          FROM t GROUP BY 1 ORDER BY 1""", params)
+
+
+@router.get("/mensual")
+async def tr_mensual(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Iniciados por mes: [{mes, total, en_curso, terminados}]."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    return await _serie(db, base, params, "mes")
+
+
+@router.get("/diario")
+async def tr_diario(mes: Optional[str] = Query(None, description="YYYY-MM: drill-down a ese mes"),
+                    f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Iniciados por día (del mes pedido o de todo el período): [{dia, total, en_curso, terminados}]."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun), per=_rango_mes(mes) if mes else USAR_FILTROS)
+    return await _serie(db, base, params, "dia")
+
+
+@router.get("/mensual-por-tipo")
+async def tr_mensual_por_tipo(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    return await _pivot(db, base, params, periodo_sql="dia_alta", clave="id_tipo", nombre="tipo", gran="mes")
+
+
+@router.get("/diario-por-tipo")
+async def tr_diario_por_tipo(mes: Optional[str] = Query(None), f: dict = Depends(filtros_tr),
+                             mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun), per=_rango_mes(mes) if mes else USAR_FILTROS)
+    return await _pivot(db, base, params, periodo_sql="dia_alta", clave="id_tipo", nombre="tipo", gran="dia")
+
+
+# ── Operativo: Respuesta (por fecha de cierre) ───────────────────────────────
+
+@router.get("/respuesta")
+async def tr_respuesta(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Terminados en el período (por fecha de cierre): tiempos, SLA, resultado."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun), campo="cierre")
+    base += ", tc AS (SELECT * FROM t WHERE terminado AND cierre IS NOT NULL)"
+    tot = await _uno(db, f"""{base}
+        SELECT COUNT(*) AS terminados, ROUND(AVG(dias_cierre), 1)::float AS prom_dias,
+               COUNT(*) FILTER (WHERE dentro_sla) AS dentro_sla, COUNT(*) AS con_sla,
+               COUNT(*) FILTER (WHERE resultado = 'aprobado') AS aprobados,
+               {_TRAMOS.format(d=_DIAS_CIERRE_ENT)}
+          FROM tc""", params)
+    res = await _todas(db, f"{base} SELECT situacion AS resultado, COUNT(*) AS total FROM tc GROUP BY 1 ORDER BY total DESC", params)
+    tipos = await _todas(db, f"""{base}
+        SELECT tipo, COUNT(*) AS terminados, ROUND(AVG(dias_cierre), 1)::float AS prom_dias,
+               ROUND(COUNT(*) FILTER (WHERE dentro_sla) * 100.0 / COUNT(*), 1)::float AS pct_sla
+          FROM tc GROUP BY 1 ORDER BY terminados DESC, tipo LIMIT 15""", params)
+    mensual = await _todas(db, f"""{base}
+        SELECT to_char(date_trunc('month', dia_cierre), 'YYYY-MM') AS mes, COUNT(*) AS terminados,
+               ROUND(AVG(dias_cierre), 1)::float AS prom_dias,
+               ROUND(COUNT(*) FILTER (WHERE dentro_sla) * 100.0 / COUNT(*), 1)::float AS pct_sla
+          FROM tc GROUP BY 1 ORDER BY 1""", params)
+    return {
+        "terminados": tot["terminados"], "prom_dias": tot["prom_dias"], "con_sla": tot["con_sla"],
+        "pct_sla": _pct(tot["dentro_sla"], tot["con_sla"]), "pct_aprobados": _pct(tot["aprobados"], tot["terminados"]),
+        "tramos": {k: tot[k] for k in ("t0_3", "t4_7", "tmas7")},
+        "por_resultado": res, "por_tipo": tipos, "mensual": mensual,
+    }
+
+
+# ── Operativo: Pendientes (ingresados en el período que siguen abiertos) ─────
+
+@router.get("/pendientes")
+async def tr_pendientes(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Abiertos hoy entre los ingresados en el período (como el Pendientes de reclamos)."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    base += ", ta AS (SELECT * FROM t WHERE NOT terminado)"
+    tot = await _uno(db, f"""{base}
+        SELECT COUNT(*) AS abiertos, COUNT(*) FILTER (WHERE vencido) AS vencidos,
+               COUNT(*) FILTER (WHERE situacion = 'espera_vecino') AS espera_vecino,
+               COUNT(*) FILTER (WHERE NOT tomado) AS sin_tomar, ROUND(AVG(dias_abierto), 1)::float AS prom_dias,
+               {_TRAMOS.format(d='dias_abierto')}
+          FROM ta""", params)
+    tipos = await _todas(db, f"""{base}
+        SELECT tipo, COUNT(*) AS total, COUNT(*) FILTER (WHERE vencido) AS vencidos
+          FROM ta GROUP BY 1 ORDER BY total DESC, tipo LIMIT 15""", params)
+    ges = await _todas(db, f"""{base}
+        SELECT COALESCE(gestion_actual, 'Sin gestión') AS gestion, COUNT(*) AS total
+          FROM ta GROUP BY 1 ORDER BY total DESC""", params)
+    meses = await _todas(db, f"""{base}
+        SELECT to_char(date_trunc('month', dia_alta), 'YYYY-MM') AS mes, COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE vencido) AS vencidos
+          FROM ta GROUP BY 1 ORDER BY 1""", params)
+    return {
+        **{k: tot[k] for k in ("abiertos", "vencidos", "espera_vecino", "sin_tomar", "prom_dias")},
+        "tramos": {k: tot[k] for k in ("t0_3", "t4_7", "tmas7")},
+        "por_tipo": tipos, "por_gestion_actual": ges, "por_mes_alta": meses,
+    }
+
+
+# ── Operativo: Circuito (pases, visados, pedidos al vecino, devoluciones) ────
+
+_CIRCUITO = """
+    cx AS (
+        SELECT t.id, t.tipo,
+               (SELECT COUNT(*) FROM tramite_movimiento m WHERE m.id_tramite = t.id AND m.tipo = 'pase' AND m.activo) AS pases,
+               (SELECT COUNT(*) FROM tramite_movimiento m
+                  JOIN tipo_tramite_transicion tx ON tx.id_tipo_tramite_transicion = m.id_tipo_tramite_transicion
+                 WHERE m.id_tramite = t.id AND m.tipo = 'transicion' AND m.activo AND tx.tipo_accion = 'derivar') AS devoluciones,
+               (SELECT COUNT(*) FROM tramite_aprobacion ap WHERE ap.id_tramite = t.id AND ap.activo) AS visados,
+               (SELECT COUNT(*) FROM tramite_aprobacion ap WHERE ap.id_tramite = t.id AND ap.activo AND ap.estado = 'aprobada') AS vis_aprob,
+               (SELECT COUNT(*) FROM tramite_aprobacion ap WHERE ap.id_tramite = t.id AND ap.activo AND ap.estado = 'rechazada') AS vis_rech,
+               (SELECT COUNT(*) FROM tramite_aprobacion ap WHERE ap.id_tramite = t.id AND ap.activo AND ap.estado = 'pendiente') AS vis_pend,
+               (SELECT COUNT(*) FROM tramite_pedido_iniciador p WHERE p.id_tramite = t.id) AS pedidos,
+               (SELECT COUNT(*) FROM tramite_pedido_iniciador p WHERE p.id_tramite = t.id AND p.estado = 'respondido') AS ped_resp,
+               (SELECT COUNT(*) FROM tramite_pedido_iniciador p WHERE p.id_tramite = t.id AND p.estado = 'cancelado') AS ped_canc
+          FROM t
+    )"""
+
+
+@router.get("/circuito")
+async def tr_circuito(f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
+    """Lo que pasó por el circuito de los iniciados en el período."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun))
+    base += "," + _CIRCUITO
+    tot = await _uno(db, f"""{base}
+        SELECT COALESCE(SUM(pases), 0)::int AS pases, COALESCE(SUM(devoluciones), 0)::int AS devoluciones,
+               COALESCE(SUM(vis_aprob), 0)::int AS vis_aprob, COALESCE(SUM(vis_rech), 0)::int AS vis_rech,
+               COALESCE(SUM(vis_pend), 0)::int AS vis_pend, COALESCE(SUM(pedidos), 0)::int AS pedidos,
+               COALESCE(SUM(ped_resp), 0)::int AS ped_resp, COALESCE(SUM(ped_canc), 0)::int AS ped_canc,
+               COUNT(*) FILTER (WHERE pases + devoluciones + visados + pedidos > 0) AS con_circuito,
+               COUNT(*) AS iniciados
+          FROM cx""", params)
+    horas = await _uno(db, f"""{base}
+        SELECT ROUND(AVG(EXTRACT(EPOCH FROM (p.fecha_respuesta - p.fecha_pedido)) / 3600.0)::numeric, 1)::float AS h
+          FROM tramite_pedido_iniciador p JOIN t ON t.id = p.id_tramite
+         WHERE p.estado = 'respondido' AND p.fecha_respuesta IS NOT NULL""", params)
+    tipos = await _todas(db, f"""{base}
+        SELECT tipo, SUM(pases)::int AS pases, SUM(visados)::int AS visados, SUM(pedidos)::int AS pedidos,
+               SUM(devoluciones)::int AS devoluciones
+          FROM cx GROUP BY 1 HAVING SUM(pases + visados + pedidos + devoluciones) > 0
+         ORDER BY SUM(pases + visados + pedidos + devoluciones) DESC, tipo LIMIT 15""", params)
+    return {
+        "iniciados": tot["iniciados"], "con_circuito": tot["con_circuito"],
+        "pases": tot["pases"], "devoluciones": tot["devoluciones"],
+        "visados": {"aprobados": tot["vis_aprob"], "rechazados": tot["vis_rech"], "pendientes": tot["vis_pend"]},
+        "pedidos": {"enviados": tot["pedidos"], "respondidos": tot["ped_resp"], "cancelados": tot["ped_canc"],
+                    "prom_horas_respuesta": horas.get("h")},
+        "por_tipo": tipos,
+    }
+
+
+# ── Operativo: comparativo de cada sección (mismo contrato que /bi/comparativo) ──
+
+def _hace_meses(d: date, n: int) -> date:
+    y, m = d.year, d.month - n
+    while m <= 0:
+        y, m = y - 1, m + 12
+    return date(y, m, 1)
+
+
+def _etiqueta(per: dict) -> str:
+    if per.get("pares"):
+        ps = sorted(per["pares"])
+        a, b = ps[0], ps[-1]
+        txt = lambda x: f"{x % 100:02d}/{x // 100}"  # noqa: E731
+        return txt(a) if a == b else f"{txt(a)}–{txt(b)}"
+    if per.get("anio"):
+        m = per.get("meses")
+        if m and len(m) < 12:
+            return f"{per['anio']} · {'mes' if len(m) == 1 else 'meses'} {', '.join(map(str, m))}"
+        return f"{per['anio']}{' · año completo' if m else ''}"
+    return f"{per.get('desde') or '…'} a {per.get('hasta') or '…'}"
+
+
+@router.get("/comparativo", responses={422: {"description": "Parámetros de período inválidos"}})
+async def tr_comparativo(
+    seccion: Literal["resumen", "respuesta", "pendientes", "circuito"] = Query("resumen"),
+    f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db),
+):
+    """KPIs comparativos de cada sección: total, promedio mensual de los últimos 12 meses y el período
+    inmediatamente anterior (`_rango_anterior` del Ejecutivo, la misma regla de los reclamos)."""
+    from app.api.routes.bi_ejecutivo import _rango_anterior
+    from app.utils.fechas import hoy_local
+    sla_def = await sla_por_defecto(db, mun)
+    campo = "cierre" if seccion == "respuesta" else "alta"
+    extra = {"respuesta": "terminado AND cierre IS NOT NULL", "pendientes": "NOT terminado",
+             "circuito": """(EXISTS (SELECT 1 FROM tramite_movimiento m WHERE m.id_tramite = t.id AND m.activo
+                                        AND m.tipo IN ('pase', 'transicion') AND (m.tipo = 'pase' OR EXISTS (
+                                            SELECT 1 FROM tipo_tramite_transicion tx
+                                             WHERE tx.id_tipo_tramite_transicion = m.id_tipo_tramite_transicion
+                                               AND tx.tipo_accion = 'derivar')))
+                             OR EXISTS (SELECT 1 FROM tramite_aprobacion ap WHERE ap.id_tramite = t.id AND ap.activo)
+                             OR EXISTS (SELECT 1 FROM tramite_pedido_iniciador p WHERE p.id_tramite = t.id))""",
+             }.get(seccion, "TRUE")
+
+    async def contar(per) -> int:
+        base, params = base_tr(f, mun, sla_def, campo=campo, per=per)
+        return int((await _uno(db, f"{base} SELECT COUNT(*) AS n FROM t WHERE {extra}", params))["n"] or 0)
+
+    hoy = hoy_local()
+    ini_12, ini_24 = _hace_meses(hoy, 11), _hace_meses(hoy, 23)
+    fin_prev = ini_12 - timedelta(days=1)
+    actual = periodo_de(f)
+    total = await contar(USAR_FILTROS)
+    n_12 = await contar({"desde": ini_12, "hasta": hoy})
+    ant = _rango_anterior(f["desde"], f["hasta"], f["anio"], f["meses"])
+    if ant:
+        anterior, comparable = await contar(ant), total
+        lbl_act, lbl_ant = _etiqueta(actual), _etiqueta(ant if not ant.get("anio") else {**ant, "meses": f["meses"]})
+    else:
+        anterior, comparable = await contar({"desde": ini_24, "hasta": fin_prev}), n_12
+        lbl_act = f"últimos 12 meses ({ini_12.strftime('%m/%Y')}–{hoy.strftime('%m/%Y')})"
+        lbl_ant = f"12 meses previos ({ini_24.strftime('%m/%Y')}–{fin_prev.strftime('%m/%Y')})"
+    var_pct = round((comparable - anterior) / anterior * 100, 1) if anterior else (100.0 if comparable else 0.0)
+    return {"seccion": seccion, "total": total, "prom_mensual_12m": round(n_12 / 12.0, 1), "total_12m": n_12,
+            "anio_anterior": anterior, "comparable_actual": comparable, "var_pct": var_pct,
+            "periodo_actual": lbl_act, "periodo_anterior": lbl_ant}
+
+
+# ── Detalle para exportar (sin datos de la persona) ──────────────────────────
+
+@router.get("/detalle")
+async def tr_detalle(
+    universo: Literal["todos", "terminados", "pendientes", "circuito"] = Query("todos"),
+    limit: int = Query(10_000, ge=1, le=10_000),
+    f: dict = Depends(filtros_tr), mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db),
+):
+    """Expedientes filtrados para el CSV: número, tipo, gestión, situación, iniciador (tipo), canal,
+    fechas, días y SLA. Nunca nombre, documento, contacto ni lo cargado por la persona."""
+    base, params = base_tr(f, mun, await sla_por_defecto(db, mun), campo="cierre" if universo == "terminados" else "alta")
+    cond = {"terminados": "terminado AND cierre IS NOT NULL", "pendientes": "NOT terminado"}.get(universo, "TRUE")
+    params["lim"] = limit
+    return await _todas(db, f"""{base}
+        SELECT numero, tipo, gestion, area, situacion, resultado, estado, iniciador, canal,
+               to_char(dia_alta, 'YYYY-MM-DD') AS fecha_alta, to_char(dia_cierre, 'YYYY-MM-DD') AS fecha_cierre,
+               COALESCE(dias_cierre, dias_abierto)::float AS dias, sla AS sla_dias, dentro_sla, vencido,
+               gestion_actual
+          FROM t WHERE {cond} ORDER BY alta DESC, id DESC LIMIT :lim""", params)
