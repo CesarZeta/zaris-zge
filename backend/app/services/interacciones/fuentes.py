@@ -95,6 +95,9 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
                    " OR COALESCE(st.id_area = :tur_salud, FALSE))")
         params["tur_salud"] = alcance.id_area_salud
     vencido = "t.estado IN ('reservado', 'llamado') AND t.fecha < :hoy"
+    # El número del llamador (numero_diario) es el de la sala ese día, no identifica el turno: el
+    # vecino no lo ve como número (su pantalla de Turnos tampoco lo muestra); el backoffice sí.
+    numero = "CAST(NULL AS text)" if alcance.vista == "vecino" else "t.numero_diario"
     if alcance.vista == "vecino":
         # Como lo muestra hoy la app (zaris-vecinos src/lib/turnos.ts): sin «Sin registrar».
         estado = ("CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado' "
@@ -109,7 +112,7 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
                   "WHEN 'cumplido' THEN 'Cumplido' WHEN 'ausente' THEN 'Ausente' "
                   "WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END END")
     sql = f"""
-        SELECT 'turno' AS tipo, t.id_turno AS id, t.numero_diario AS numero,
+        SELECT 'turno' AS tipo, t.id_turno AS id, {numero} AS numero,
                CASE WHEN m.enmascarado THEN 'Turno de Salud' ELSE tp.nombre END AS titulo,
                {estado} AS estado,
                {color_turno} AS color,

@@ -573,6 +573,24 @@ async def seccion_portal(c: dict, cl: httpx.AsyncClient) -> None:
     esperado = [(i["tipo"], i["id"]) for i in await todos_vecino(("ciudadano", cid))]
     check("portal: paginado de a 20 sin repetidos ni faltantes",
           claves == esperado and len(set(claves)) == len(claves), (len(claves), len(set(claves)), len(esperado)))
+    # El número del llamador (numero_diario) no identifica el turno: el vecino no lo ve como número.
+    t_num = (await sql("SELECT id_turno, numero_diario FROM turnos WHERE id_ciudadano = :c AND activo "
+                       "ORDER BY id_turno DESC LIMIT 1", c=cid))[0]
+    try:
+        await sql("UPDATE turnos SET numero_diario = 'SMK-999' WHERE id_turno = :t", t=t_num["id_turno"])
+        tur = []
+        offset = 0
+        while True:
+            p = (await cl.get(URL_PORTAL, params={"tipos": "turno", "offset": offset, "limit": 50}, headers=hv(cid))).json()
+            tur += p["items"]
+            offset += 50
+            if offset >= p["total"]:
+                break
+        check("portal: los turnos salen sin el número del llamador",
+              any(i["id"] == t_num["id_turno"] for i in tur) and all(i["numero"] is None for i in tur),
+              [i["numero"] for i in tur if i["numero"]][:3])
+    finally:
+        await sql("UPDATE turnos SET numero_diario = :n WHERE id_turno = :t", n=t_num["numero_diario"], t=t_num["id_turno"])
     check("limit 51: 422", (await cl.get(URL_PORTAL, params={"limit": 51}, headers=hv(cid))).status_code == 422)
     check("tipos inválido: 422", (await cl.get(URL_PORTAL, params={"tipos": "otro"}, headers=hv(cid))).status_code == 422)
     r = await cl.get(URL_PORTAL, params={"tipos": "tramite"}, headers=hv(cid))

@@ -21,7 +21,6 @@
 1. **Vecino 360: todas las fases en producción (2026-12-05).** Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md) (§8.1b quién ve Datos y Encuestas; §8.2 el tablero).
    - **Sin recorrer en prod con cuentas reales:** Datos → «Vecino 360» y los otros tableros como administrador y como supervisor («solo tu gestión»); el tilde «Jerárquico» en Usuarios (Encuestas aparece al volver a ingresar); los pedidos de contacto como supervisor; la pestaña «Interacciones» con un nivel 3; el selector de empresas del portal (el vecino demo no representa ninguna).
    - **Aprobado por César el 2026-12-05, no replantear:** en la lista de abiertos del tablero, las cantidades por tipo son de lo abierto hoy; un trámite cuenta para la gestión responsable de su tipo; «recurrente» = 10 reclamos en 12 meses (Configuración → Sistema → Datos).
-   - **Menores sin hacer:** portal, un 404 de empresa dice «Revisá tu conexión» y los turnos muestran el número del llamador como número; ficha, el aviso de cambios sin guardar no cubre el panel de empresa vinculada.
    - **Sin verificar en prod (de antes):** un aviso real de turno (César: sacar un turno con su cuenta y mirar «Alertas» y el correo); un reporte real con el catálogo nuevo de emergencias.
    - **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino) → Texto de ayuda) · borrar la rama remota `tramites-vecino-fase1`.
 2. **Bloque del vecino — después de F4 (orden de César, 2026-10-27):**

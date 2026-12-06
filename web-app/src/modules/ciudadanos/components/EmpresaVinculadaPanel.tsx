@@ -28,9 +28,11 @@ interface Props {
   modoAlta: boolean
   empresa?: EmpresaVinculada
   onBusy: (busy: boolean) => void
+  /** Avisa si el alta de la empresa tiene datos sin guardar (para el aviso al cambiar de pestaña). */
+  onCambios?: (hay: boolean) => void
 }
 
-export function EmpresaVinculadaPanel({ idCiudadano, readonly, modoAlta, empresa, onBusy }: Props) {
+export function EmpresaVinculadaPanel({ idCiudadano, readonly, modoAlta, empresa, onBusy, onCambios }: Props) {
   const push = useNotificationsStore((s) => s.push)
   const actividades = useActividades()
   const tiposRep = useTiposRepresentacion()
@@ -59,6 +61,11 @@ export function EmpresaVinculadaPanel({ idCiudadano, readonly, modoAlta, empresa
   }, [modoAlta, empresa])
 
   useEffect(() => { onBusy(crear.isPending) }, [crear.isPending, onBusy])
+
+  // Solo el alta se edita: hay cambios si algo del formulario quedó cargado sin guardar.
+  const hayCambios = modoAlta && !readonly && JSON.stringify(form) !== JSON.stringify(emptyEmpresa)
+  useEffect(() => { onCambios?.(hayCambios) }, [hayCambios, onCambios])
+  useEffect(() => () => onCambios?.(false), [onCambios])
 
   const verSolamente = readonly || !modoAlta
 

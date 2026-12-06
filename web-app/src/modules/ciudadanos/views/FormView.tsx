@@ -40,6 +40,8 @@ export function FormView() {
 
   const [empPanelOpen, setEmpPanelOpen] = useState(false)
   const [bloqueoEmpresaGuardar, setBloqueoEmpresaGuardar] = useState(false)
+  // Lo cargado en el alta de la empresa vinculada también cuenta como cambio sin guardar.
+  const [empresaConCambios, setEmpresaConCambios] = useState(false)
 
   useEffect(() => {
     if (modo === 'new') setEmpPanelOpen(false)
@@ -123,7 +125,7 @@ export function FormView() {
         </header>
 
         {modo !== 'new' && id ? (
-          <PestanasFicha activa={enInteracciones ? 'interacciones' : 'datos'} hayCambios={ficha.hayCambios}
+          <PestanasFicha activa={enInteracciones ? 'interacciones' : 'datos'} hayCambios={ficha.hayCambios || empresaConCambios}
                          onDatos={irADatos} onInteracciones={irAInteracciones} />
         ) : null}
 
@@ -174,6 +176,7 @@ export function FormView() {
           modoAlta={!empresas.data || empresas.data.length === 0}
           empresa={empresas.data?.[0]}
           onBusy={setBloqueoEmpresaGuardar}
+          onCambios={setEmpresaConCambios}
         />
       )}
     </>
