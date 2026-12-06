@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Activity, CalendarCheck, Crown, Database, UsersRound } from 'lucide-react'
+import { Activity, CalendarCheck, ClipboardList, Crown, Database, FileText, UsersRound } from 'lucide-react'
 import { shellGoInicio } from '../../../lib/shellNav'
 import s from './DatosLanding.module.css'
 
@@ -22,7 +22,7 @@ export function DatosLanding() {
         <Database size={32} strokeWidth={1.5} color="var(--zaris-orange)" />
         <div>
           <h1 className={s.title}>Datos</h1>
-          <p className={s.subtitle}>Análisis y tableros de gestión sobre los reclamos, la atención y los vecinos del municipio.</p>
+          <p className={s.subtitle}>Análisis y tableros de gestión sobre los reclamos, los trámites, la atención y los vecinos del municipio.</p>
         </div>
       </div>
 
@@ -42,6 +42,24 @@ export function DatosLanding() {
           <span className={s.cardDesc}>
             Demanda ciudadana para la conducción: score de cierre, SLA y satisfacción, matriz por
             subárea, evolución de indicadores, históricos por canal y localidad, y mapas.
+          </span>
+        </button>
+
+        <button type="button" className={s.card} onClick={() => navigate('/bi/tramites/operativo')}>
+          <FileText className={s.icon} aria-hidden="true" />
+          <span className={s.cardTitle}>Trámites — Operativo</span>
+          <span className={s.cardDesc}>
+            Trámites del día a día: iniciados y su composición, tiempos de cierre y plazos, pendientes
+            y dónde están, y el circuito de cada expediente.
+          </span>
+        </button>
+
+        <button type="button" className={s.card} onClick={() => navigate('/bi/tramites/ejecutivo')}>
+          <ClipboardList className={s.icon} aria-hidden="true" />
+          <span className={s.cardTitle}>Trámites — Ejecutivo</span>
+          <span className={s.cardDesc}>
+            Trámites para la conducción: cierre, plazos y satisfacción por gestión y tipo, evolución,
+            históricos y los tipos con más demanda y demora.
           </span>
         </button>
 

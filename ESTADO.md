@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `PLAN_*.md`).
 
-**Última actualización:** 2026-12-05 (Cesar). Vecino 360 completo en producción: fases 2, 3, 4a (quién ve Datos y Encuestas, tilde «Jerárquico», pedidos de contacto por gestión) y 4b (tablero «Vecino 360» en Datos). Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
+**Última actualización:** 2026-12-06 (Cesar). Tableros de trámites en Datos (Operativo y Ejecutivo); listas de Vecino 360 exportables; título de la cuenta en Usuarios. Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
 
 ---
 
@@ -48,7 +48,6 @@
 ## 🟠 Pendientes (backoffice / backend)
 
 **Aprobado por César el 2026-11-23, sin empezar**
-- 🟠 **Tablero de trámites en Datos.**
 - 🟠 **KPI de gestión** (lo define César): coeficiente que combina los indicadores de gestión con la encuesta de cierre, solo para las interacciones que tienen un vecino: reclamos, turnos, entradas y trámites. **Emergencias, relevamientos y la Guardia quedan afuera** del modelo de análisis y sin encuesta. Por eso no se proponen ni el tablero ni la encuesta de emergencias.
 - 🟢 **Modo escritorio del portal** (ya en «En curso»). La agenda en la app de agentes no se promete.
 
@@ -87,6 +86,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-06:** **Tableros de trámites en Datos** (spec `docs/superpowers/specs/2026-12-06-tablero-tramites-design.md`): «Trámites — Operativo» y «Trámites — Ejecutivo», el mismo tratamiento que los reclamos; `bi_tramites.py`, `smoke_bi_tramites.py` 63/63 con y sin barrera. Además: exportación de las listas de Vecino 360 y título con la cuenta en el detalle de Usuarios.
 - **2026-12-05:** **Vecino 360, fase 4b en prod**: tablero «Vecino 360» en Datos (`bi_vecino360.py`, `Vecino360Page.tsx`); tarjetas, cinco gráficos con CSV, dos listas que abren la ficha; recortado por gestión. `smoke_bi_vecino360.py` 29/29 con y sin barrera; en prod, el universo de San Andrés corre en 23 ms.
 - **2026-12-05:** **Vecino 360, fase 4a en prod** (`a8d8ec1`): `services/alcance_datos.py`; Datos recortado por gestión en los tres tableros (dependencia `alcance_bi`), Encuestas solo administrador y jerárquico, tilde en Usuarios. `smoke_alcance_datos.py` 32/32 con y sin barrera; regresiones de Datos, Encuestas, Usuarios, super y alta en verde.
 - **2026-12-05:** **Vecino 360, fase 3 en prod** (servidor `616c978`, app `zaris-vecinos` `6553129`): `GET /api/v1/publico/interacciones` (contrato §13) con la vista del vecino del mismo servicio (estados y colores como en cada pantalla, nada interno: ni auditoría, ni estados ocultos, ni asunto, gestión o canal) y «Historial» nuevo en la app (trámites, filtros, «Ver más», selector «Míos | CUIT · razón social»; lo de la empresa se lista sin abrirse; 404 si no la representa). Las consultas viejas siguen vivas. `smoke_interacciones.py` 86/86 con y sin barrera; prod verificado con el vecino demo (API y recorrida a 390 px).

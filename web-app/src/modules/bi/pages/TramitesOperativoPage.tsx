@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMiArea } from '../hooks/useBi'
 import { AvisoAcceso } from '../components/AvisoAcceso'
 import { FiltrosTramites } from '../components/FiltrosTramites'
@@ -26,14 +26,21 @@ export function useDefectoTramites() {
   const gestiones = useTrGestiones()
   const veTodo = miArea.data?.todo_municipio ?? esAdministrador(nivel)
   const [defecto, setDefecto] = useState<FiltrosTr | null>(null)
+  // Una cuenta recortada ve SIEMPRE su gestión, aunque todavía no tenga trámites (el catálogo solo
+  // trae gestiones con tipos o trámites): se suma para que el selector y el título la nombren.
+  const cat = useMemo<GestionCatalogo[]>(() => {
+    const base = gestiones.data ?? []
+    const propia = miArea.data?.todo_municipio === false ? miArea.data : null
+    if (!propia?.id_subarea || base.some((g) => g.id_subarea === propia.id_subarea)) return base
+    return [...base, { id_subarea: propia.id_subarea, subarea: propia.subarea ?? '—', id_area: propia.id_area ?? null, area: propia.nombre ?? null }]
+  }, [gestiones.data, miArea.data])
   useEffect(() => {
     if (defecto || miArea.isLoading || gestiones.isLoading) return
-    const cat: GestionCatalogo[] = gestiones.data ?? []
     const propia = cat.find((g) => g.id_subarea === miArea.data?.id_subarea)?.id_subarea
     const id_subarea = veTodo ? undefined : (propia ?? cat[0]?.id_subarea)
     setDefecto({ ...periodoEjecutivoDefault(), id_subarea })
-  }, [defecto, miArea.isLoading, gestiones.isLoading, miArea.data, gestiones.data, veTodo])
-  return { defecto, veTodo, miArea, gestiones: gestiones.data ?? [] }
+  }, [defecto, miArea.isLoading, gestiones.isLoading, miArea.data, cat, veTodo])
+  return { defecto, veTodo, miArea, gestiones: cat }
 }
 
 export function useColapsado(clave: string) {
