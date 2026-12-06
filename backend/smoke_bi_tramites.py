@@ -270,9 +270,32 @@ async def main() -> None:
         sub_orig = sup["id_subarea"]
         try:
             await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=gestion_tr, a=sup["id_agente"])
-            r = await c.get(f"{B}/catalogo/gestiones", headers=h(sup["id_usuario"]))
+            hs = h(sup["id_usuario"])
+            r = await c.get(f"{B}/catalogo/gestiones", headers=hs)
             check("supervisor: el catálogo trae solo su gestión",
                   r.status_code == 200 and [g["id_subarea"] for g in r.json()] == [gestion_tr], r.text[:200])
+            print("4. Alcance: el supervisor ve solo su gestión")
+            n_ges = (await sql(f"SELECT COUNT(*) AS n FROM {U} u WHERE gestion = :g AND EXTRACT(YEAR FROM dia_alta) = :a",
+                               m=M, sla=sla_def, g=gestion_tr, a=anio))[0]["n"]
+            r = await c.get(f"{B}/resumen", headers=hs, params=p)
+            check(f"supervisor /resumen = los de su gestión ({n_ges})", r.status_code == 200 and r.json()["iniciados"] == n_ges, r.text[:200])
+            r = await c.get(f"{B}/resumen", headers=hs, params={**p, "id_subarea": gestion_tr + 100000})
+            check("supervisor pidiendo otra gestión: 0", r.status_code == 200 and r.json()["iniciados"] == 0, r.text[:200])
+            r = await c.get(f"{B}/ejecutivo/matriz", headers=hs, params=p)
+            check("supervisor /ejecutivo/matriz: solo su gestión",
+                  r.status_code == 200 and {x["id_subarea"] for x in r.json()["filas"]} <= {gestion_tr}, r.text[:200])
+            r = await c.get(f"{B}/detalle", headers=hs, params={**p, "universo": "todos"})
+            check("supervisor /detalle: solo su gestión", r.status_code == 200 and len(r.json()) == n_ges, len(r.json()))
+            vacia = (await sql("""SELECT s.id_subarea FROM subarea s WHERE s.id_municipio = :m AND s.activo
+                                   AND NOT EXISTS (SELECT 1 FROM tipo_tramite tt WHERE tt.id_subarea = s.id_subarea)
+                                   AND NOT EXISTS (SELECT 1 FROM tramite tr WHERE tr.id_subarea_actual = s.id_subarea)
+                                 ORDER BY 1 LIMIT 1""", m=M))[0]["id_subarea"]
+            await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=vacia, a=sup["id_agente"])
+            for ruta in ("resumen", "respuesta", "pendientes", "circuito", "ejecutivo/score"):
+                r = await c.get(f"{B}/{ruta}", headers=hs, params=p)
+                j = r.json() if r.status_code == 200 else {}
+                n = j.get("iniciados", j.get("terminados", j.get("abiertos", j.get("total"))))
+                check(f"gestión sin trámites: /{ruta} en 0", r.status_code == 200 and n == 0, r.text[:200])
         finally:
             await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=sub_orig, a=sup["id_agente"])
 
