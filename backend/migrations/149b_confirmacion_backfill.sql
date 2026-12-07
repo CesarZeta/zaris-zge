@@ -16,12 +16,14 @@ SELECT t.* FROM turnos t
 WHERE (t.id_usuario_alta IS NULL
        OR t.id_usuario_alta NOT IN (SELECT id_usuario FROM usuarios WHERE username = 'generador.demo'))
   AND (t.estado IN ('cancelado', 'reservado'));
+ALTER TABLE _backup_confirmacion_turnos_2026_12_07 ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS _backup_confirmacion_evento_reservas_2026_12_07 AS
 SELECT r.* FROM evento_reservas r
 WHERE (r.id_usuario_alta IS NULL
        OR r.id_usuario_alta NOT IN (SELECT id_usuario FROM usuarios WHERE username = 'generador.demo'))
   AND r.id_estado_reserva IN (SELECT id_estado_reserva FROM estado_reserva WHERE codigo IN ('cancelada', 'reservada'));
+ALTER TABLE _backup_confirmacion_evento_reservas_2026_12_07 ENABLE ROW LEVEL SECURITY;
 
 -- Turnos cancelados
 UPDATE turnos t
