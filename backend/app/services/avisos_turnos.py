@@ -2,8 +2,10 @@
 ZARIS API — Avisos de turnos y entradas al vecino (PLAN_AVISOS_TURNOS_ENTRADAS.md, mig 144).
 
 Momentos: `confirmado` (se reservó), `cambiado` (el municipio cambió fecha, hora, lugar o prestación),
-`cancelado` (por el municipio) y `recordatorio` (el día anterior). Lo que cancela el propio vecino no
-avisa: la pantalla ya se lo confirma.
+`cancelado` (por decisión del municipio), `cancelado_a_pedido` (el backoffice lo canceló porque lo pidió
+el vecino; mismo cuerpo que `cancelado`, spec §7) y `recordatorio` (el día anterior). Lo que cancela el
+propio vecino desde la app o la página del correo no avisa: la pantalla ya se lo confirma. El motivo
+interno del agente no va en ningún aviso.
 
 Canales: bandeja «Alertas» siempre, notificación si la tiene activada en su teléfono, y correo SOLO a
 quien tiene la cuenta activada (correo confirmado). El recordatorio sale entero solo a cuentas
@@ -40,10 +42,16 @@ _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agost
 
 _TITULOS = {
     "turno": {"confirmado": "Turno confirmado", "cambiado": "Cambió tu turno",
-              "cancelado": "El municipio canceló tu turno", "recordatorio": "Mañana tenés un turno"},
+              "cancelado": "El municipio canceló tu turno",
+              "cancelado_a_pedido": "Cancelamos tu turno, como pediste",
+              "recordatorio": "Mañana tenés un turno"},
     "entrada": {"confirmado": "Entrada confirmada", "cambiado": "Cambió el evento de tu entrada",
-                "cancelado": "El municipio canceló tu entrada", "recordatorio": "Mañana es tu evento"},
+                "cancelado": "El municipio canceló tu entrada",
+                "cancelado_a_pedido": "Cancelamos tu entrada, como pediste",
+                "recordatorio": "Mañana es tu evento"},
 }
+# Momentos de cancelación: mismo cuerpo y misma condición (el turno o la entrada ya no están vigentes).
+MOMENTOS_CANCELACION = ("cancelado", "cancelado_a_pedido")
 # Tope de recordatorios por corrida, municipio y circuito: la tarea corre varias veces y sigue donde quedó.
 TOPE_POR_CORRIDA = 150
 
@@ -71,7 +79,7 @@ async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservad
 
     def frase(nombre: Optional[str], sitio: Optional[str]) -> str:
         sujeto = f"{nombre}, " if nombre else ""
-        if momento == "cancelado":
+        if momento in MOMENTOS_CANCELACION:
             final = ("Si todavía lo necesitás, podés reservar de nuevo." if clase == "turno"
                      else "La entrada ya no es válida.")
             cuerpo = f"{sujeto}{texto_cuando}. {final}"
@@ -97,7 +105,7 @@ async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservad
             return None
         nombre_mun, logo = await _municipio_branding(db, fila["id_municipio"])
     extra = "Podés ver el detalle y cancelarlo desde el Portal del Ciudadano."
-    if momento == "cancelado":
+    if momento in MOMENTOS_CANCELACION:
         extra = "Podés ver tus reservas en el Portal del Ciudadano."
     elif clase == "entrada":
         extra = "Para ingresar mostrá el código QR que está en «Mis entradas»."
@@ -129,7 +137,7 @@ async def avisar_turno(id_turno: int, momento: str, *, con_push: bool = True) ->
             if not f or datetime.combine(f["fecha"], f["hora_inicio"]) <= ahora_local():
                 return None
             # El estado puede haber cambiado entre la acción y este aviso.
-            if f["estado"] != ("cancelado" if momento == "cancelado" else "reservado"):
+            if f["estado"] != ("cancelado" if momento in MOMENTOS_CANCELACION else "reservado"):
                 return None
             if not await modulo_esta_habilitado(db, f["id_municipio"], "turnos"):
                 return None
@@ -163,7 +171,8 @@ _SQL_ENTRADA = """
 
 
 async def avisar_entrada(id_evento_reserva: int, momento: str, *, con_push: bool = True) -> Optional[bool]:
-    """Avisa al vecino de una entrada. En `cancelado` vale la reserva cancelada o el evento suspendido."""
+    """Avisa al vecino de una entrada. En `cancelado` (y `cancelado_a_pedido`) vale la reserva cancelada o
+    el evento suspendido."""
     try:
         from app.services.municipios.modulos import modulo_esta_habilitado
         async with AsyncSessionLocal() as db:
@@ -172,7 +181,7 @@ async def avisar_entrada(id_evento_reserva: int, momento: str, *, con_push: bool
                 return None
             evento_vigente = f["evento_activo"] and f["estado_evento"] != "cancelado"
             vigente = f["estado"] == "reservada" and evento_vigente
-            if vigente == (momento == "cancelado"):
+            if vigente == (momento in MOMENTOS_CANCELACION):
                 return None
             if not await modulo_esta_habilitado(db, f["id_municipio"], "entradas"):
                 return None

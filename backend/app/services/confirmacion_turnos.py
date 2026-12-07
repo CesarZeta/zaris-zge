@@ -24,8 +24,9 @@ Reglas:
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
+from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,6 +85,62 @@ def campos_al_reprogramar(inicio: datetime, ahora: datetime) -> dict[str, Any]:
     }
 
 
+def vence_confirmacion(inicio: datetime, confirmacion_pedida_en: Optional[datetime],
+                       confirmado_en: Optional[datetime], *, vigente: bool = True) -> Optional[datetime]:
+    """Hasta cuándo puede confirmar (spec §4.1): inicio − 24 h, solo si se le pidió, no confirmó y sigue
+    vigente (reservado o llamado; reservada). Lo cancelado o cerrado ya no vence."""
+    if not vigente or confirmacion_pedida_en is None or confirmado_en is not None:
+        return None
+    return _con_zona(inicio) - timedelta(hours=HORAS_VENCIMIENTO)
+
+
+def datos_confirmacion(fila: Mapping[str, Any], inicio: datetime, *, vigente: bool,
+                       con_motivo: bool) -> dict[str, Any]:
+    """Campos de confirmación de las salidas (backoffice, portal y página del correo), calculados en un
+    solo lugar. `con_motivo` solo en el backoffice: el motivo es interno (spec §5) y NUNCA sale por el
+    portal ni por las rutas públicas por código."""
+    out: dict[str, Any] = {
+        "confirmacion_pedida_en": fila.get("confirmacion_pedida_en"),
+        "confirmado_en": fila.get("confirmado_en"),
+        "vence_confirmacion": vence_confirmacion(inicio, fila.get("confirmacion_pedida_en"),
+                                                 fila.get("confirmado_en"), vigente=vigente),
+        "causa_cancelacion": fila.get("causa_cancelacion"),
+    }
+    if con_motivo:
+        out["motivo_cancelacion"] = fila.get("motivo_cancelacion")
+    return out
+
+
+# Texto para personas de cada `EstadoInvalido` (spec §6.3: «Este turno ya fue cancelado»).
+_TEXTOS_ESTADO = {
+    "turno": {
+        "cancelado": "Este turno ya fue cancelado",
+        "cumplido": "Este turno ya fue atendido",
+        "ausente": "Este turno quedó registrado como ausente",
+        "llamado": "Ya te llamaron para este turno: no se puede cancelar desde acá",
+        "pasado": "Este turno ya pasó",
+    },
+    "entrada": {
+        "cancelada": "Esta entrada ya fue cancelada",
+        "asistio": "Esta entrada ya fue utilizada",
+        "pasado": "Este evento ya empezó",
+        "evento_cancelado": "El evento fue suspendido",
+        "evento_finalizado": "El evento ya terminó",
+    },
+}
+
+
+def error_estado(clase: str, e: EstadoInvalido) -> HTTPException:
+    """`EstadoInvalido` → HTTP: 404 si no existe (o es de otro municipio), si no 409 con texto claro."""
+    if e.estado_actual == "inexistente":
+        return HTTPException(404, "Turno no encontrado" if clase == "turno" else "Reserva no encontrada")
+    texto = _TEXTOS_ESTADO.get(clase, {}).get(e.estado_actual)
+    if texto is None:
+        texto = (f"No se puede hacer esto con el turno en estado «{e.estado_actual}»" if clase == "turno"
+                 else f"No se puede hacer esto con la entrada en estado «{e.estado_actual}»")
+    return HTTPException(409, texto)
+
+
 # ─── Validaciones ────────────────────────────────────────────────────────────
 
 def _validar_causa(causa: str) -> None:
@@ -118,10 +175,19 @@ async def _liberar_ocupacion(db: AsyncSession, id_ocupacion: Optional[int], uid:
         """), {"io": int(id_ocupacion), "uid": uid})
 
 
-async def _estado_turno(db: AsyncSession, id_turno: int) -> str:
+# Filtro de municipio sobre la fila raíz (defensa en profundidad, CLAUDE.md §10): si quien llama pasa
+# `id_municipio`, una fila de otro municipio es «inexistente». Sin él, solo cuenta la barrera de la sesión.
+_DEL_MUNICIPIO = "(CAST(:mun AS integer) IS NULL OR {t}id_municipio = CAST(:mun AS integer))"
+
+
+def _del_municipio(alias: str = "") -> str:
+    return _DEL_MUNICIPIO.format(t=f"{alias}." if alias else "")
+
+
+async def _estado_turno(db: AsyncSession, id_turno: int, id_municipio: Optional[int]) -> str:
     estado = await db.scalar(text(
-        "SELECT estado FROM turnos WHERE id_turno = :id AND activo = TRUE"
-    ), {"id": id_turno})
+        f"SELECT estado FROM turnos WHERE id_turno = :id AND activo = TRUE AND {_del_municipio()}"
+    ), {"id": id_turno, "mun": id_municipio})
     return estado or "inexistente"
 
 
@@ -129,7 +195,7 @@ async def _estado_turno(db: AsyncSession, id_turno: int) -> str:
 
 async def cancelar_turno(
     db: AsyncSession, id_turno: int, *, causa: str, motivo: Optional[str], uid: Optional[int],
-    desde_estados: tuple[str, ...] = ("reservado",),
+    desde_estados: tuple[str, ...] = ("reservado",), id_municipio: Optional[int] = None,
 ) -> bool:
     """Cancela el turno y libera su ocupación espejo. True si lo canceló, False si ya estaba cancelado;
     EstadoInvalido si está en un estado que no figura en `desde_estados` (el backoffice pasa
@@ -138,16 +204,18 @@ async def cancelar_turno(
     desde = [e for e in desde_estados if e != "cancelado"]
     if not desde:
         raise ValueError("desde_estados vacío")
-    fila = (await db.execute(text("""
+    fila = (await db.execute(text(f"""
         UPDATE turnos
            SET estado = 'cancelado', causa_cancelacion = :causa, motivo_cancelacion = :motivo,
                cancelado_en = NOW(), fecha_modificacion = NOW(),
                id_usuario_modificacion = COALESCE(CAST(:uid AS integer), id_usuario_modificacion)
          WHERE id_turno = :id AND activo = TRUE AND estado = ANY(CAST(:desde AS varchar[]))
+           AND {_del_municipio()}
      RETURNING id_ocupacion
-    """), {"id": id_turno, "causa": causa, "motivo": _motivo(motivo), "uid": uid, "desde": desde})).first()
+    """), {"id": id_turno, "causa": causa, "motivo": _motivo(motivo), "uid": uid, "desde": desde,
+           "mun": id_municipio})).first()
     if fila is None:
-        estado = await _estado_turno(db, id_turno)
+        estado = await _estado_turno(db, id_turno, id_municipio)
         if estado == "cancelado":
             return False
         raise EstadoInvalido(estado)
@@ -155,22 +223,25 @@ async def cancelar_turno(
     return True
 
 
-async def confirmar_turno(db: AsyncSession, id_turno: int, *, uid: Optional[int]) -> bool:
+async def confirmar_turno(
+    db: AsyncSession, id_turno: int, *, uid: Optional[int], id_municipio: Optional[int] = None,
+) -> bool:
     """Marca que el vecino va a ir. True si lo confirmó, False si ya estaba confirmado; EstadoInvalido si
     no está reservado o llamado, o si ya pasó el inicio (`pasado`)."""
     ahora = ahora_local()
-    res = await db.execute(text("""
+    res = await db.execute(text(f"""
         UPDATE turnos
            SET confirmado_en = NOW(), fecha_modificacion = NOW(),
                id_usuario_modificacion = COALESCE(CAST(:uid AS integer), id_usuario_modificacion)
          WHERE id_turno = :id AND activo = TRUE AND estado IN ('reservado', 'llamado')
            AND confirmado_en IS NULL AND (fecha + hora_inicio) > CAST(:ahora AS timestamp)
-    """), {"id": id_turno, "uid": uid, "ahora": ahora})
+           AND {_del_municipio()}
+    """), {"id": id_turno, "uid": uid, "ahora": ahora, "mun": id_municipio})
     if res.rowcount:
         return True
-    fila = (await db.execute(text("""
-        SELECT estado, confirmado_en FROM turnos WHERE id_turno = :id AND activo = TRUE
-    """), {"id": id_turno})).first()
+    fila = (await db.execute(text(f"""
+        SELECT estado, confirmado_en FROM turnos WHERE id_turno = :id AND activo = TRUE AND {_del_municipio()}
+    """), {"id": id_turno, "mun": id_municipio})).first()
     if fila is None:
         raise EstadoInvalido("inexistente")
     if fila.estado not in ESTADOS_TURNO_CONFIRMABLES:
@@ -180,18 +251,18 @@ async def confirmar_turno(db: AsyncSession, id_turno: int, *, uid: Optional[int]
     raise EstadoInvalido("pasado")
 
 
-async def desistir_turno(db: AsyncSession, id_turno: int) -> bool:
+async def desistir_turno(db: AsyncSession, id_turno: int, *, id_municipio: Optional[int] = None) -> bool:
     """Cancela con causa `sin_confirmar` y libera el lugar, SOLO si sigue reservado, sin confirmar y con
     el pedido hecho (todo en el mismo UPDATE). False si algo cambió: se confirmó, se llamó, se cumplió,
     se canceló o se reprogramó un instante antes."""
-    fila = (await db.execute(text("""
+    fila = (await db.execute(text(f"""
         UPDATE turnos
            SET estado = 'cancelado', causa_cancelacion = 'sin_confirmar', motivo_cancelacion = NULL,
                cancelado_en = NOW(), fecha_modificacion = NOW()
          WHERE id_turno = :id AND activo = TRUE AND estado = 'reservado'
-           AND confirmado_en IS NULL AND confirmacion_pedida_en IS NOT NULL
+           AND confirmado_en IS NULL AND confirmacion_pedida_en IS NOT NULL AND {_del_municipio()}
      RETURNING id_ocupacion
-    """), {"id": id_turno})).first()
+    """), {"id": id_turno, "mun": id_municipio})).first()
     if fila is None:
         return False
     await _liberar_ocupacion(db, fila.id_ocupacion, None)
@@ -203,6 +274,7 @@ async def desistir_turno(db: AsyncSession, id_turno: int) -> bool:
 async def cancelar_reserva(
     db: AsyncSession, id_evento_reserva: int, *, causa: str, motivo: Optional[str], uid: Optional[int],
     desde_codigos: tuple[str, ...] = ("reservada",), origen: Optional[str] = None,
+    id_municipio: Optional[int] = None,
 ) -> bool:
     """Cancela la reserva (libera el cupo: se cuenta con «no cancelada») y deja el registro en la
     auditoría de Agenda. True si la canceló, False si ya estaba cancelada; EstadoInvalido si su estado no
@@ -212,13 +284,13 @@ async def cancelar_reserva(
     if not desde:
         raise ValueError("desde_codigos vacío")
     id_cancelada, = await _ids_reserva(db, ("cancelada",))
-    previa = (await db.execute(text("""
+    previa = (await db.execute(text(f"""
         SELECT r.id_estado_reserva, er.codigo, r.id_municipio
           FROM evento_reservas r
           JOIN estado_reserva er ON er.id_estado_reserva = r.id_estado_reserva
-         WHERE r.id_evento_reserva = :i AND r.activo = TRUE
+         WHERE r.id_evento_reserva = :i AND r.activo = TRUE AND {_del_municipio("r")}
            FOR UPDATE OF r
-    """), {"i": id_evento_reserva})).first()
+    """), {"i": id_evento_reserva, "mun": id_municipio})).first()
     if previa is None:
         raise EstadoInvalido("inexistente")
     if previa.codigo == "cancelada":
@@ -246,19 +318,20 @@ async def cancelar_reserva(
 
 async def confirmar_reserva(
     db: AsyncSession, id_evento_reserva: int, *, uid: Optional[int], origen: Optional[str] = None,
+    id_municipio: Optional[int] = None,
 ) -> bool:
     """Marca que el vecino va a ir. True si la confirmó, False si ya estaba confirmada; EstadoInvalido si
     no está `reservada`, si el evento está cancelado o finalizado, o si ya empezó (`pasado`)."""
-    previa = (await db.execute(text("""
+    previa = (await db.execute(text(f"""
         SELECT er.codigo, r.confirmado_en, r.id_municipio, ee.codigo AS estado_evento,
                (e.fecha + e.hora_inicio) <= CAST(:ahora AS timestamp) AS pasado
           FROM evento_reservas r
           JOIN estado_reserva er ON er.id_estado_reserva = r.id_estado_reserva
           JOIN eventos e ON e.id_evento = r.id_evento
           LEFT JOIN estado_evento ee ON ee.id_estado_evento = e.id_estado_evento
-         WHERE r.id_evento_reserva = :i AND r.activo = TRUE
+         WHERE r.id_evento_reserva = :i AND r.activo = TRUE AND {_del_municipio("r")}
            FOR UPDATE OF r
-    """), {"i": id_evento_reserva, "ahora": ahora_local()})).first()
+    """), {"i": id_evento_reserva, "ahora": ahora_local(), "mun": id_municipio})).first()
     if previa is None:
         raise EstadoInvalido("inexistente")
     if previa.codigo != "reservada":
@@ -286,21 +359,25 @@ async def confirmar_reserva(
     return True
 
 
-async def desistir_reserva(db: AsyncSession, id_evento_reserva: int) -> bool:
+async def desistir_reserva(
+    db: AsyncSession, id_evento_reserva: int, *, id_municipio: Optional[int] = None,
+) -> bool:
     """Cancela con causa `sin_confirmar` (libera el cupo), SOLO si sigue `reservada`, sin confirmar, con
     el pedido hecho y con el evento vigente (todo en el mismo UPDATE). False si algo cambió."""
     id_cancelada, id_reservada = await _ids_reserva(db, ("cancelada", "reservada"))
-    fila = (await db.execute(text("""
+    # Mismo join a estado_evento que confirmar_reserva: LEFT JOIN, y un evento sin estado cuenta como vigente.
+    fila = (await db.execute(text(f"""
         UPDATE evento_reservas r
            SET id_estado_reserva = :canc, causa_cancelacion = 'sin_confirmar', motivo_cancelacion = NULL,
                cancelado_en = NOW(), fecha_modificacion = NOW()
           FROM eventos e
-          JOIN estado_evento ee ON ee.id_estado_evento = e.id_estado_evento
+          LEFT JOIN estado_evento ee ON ee.id_estado_evento = e.id_estado_evento
          WHERE r.id_evento_reserva = :i AND r.activo = TRUE AND r.id_estado_reserva = :res
-           AND r.confirmado_en IS NULL AND r.confirmacion_pedida_en IS NOT NULL
-           AND e.id_evento = r.id_evento AND e.activo = TRUE AND ee.codigo NOT IN ('cancelado', 'finalizado')
+           AND r.confirmado_en IS NULL AND r.confirmacion_pedida_en IS NOT NULL AND {_del_municipio("r")}
+           AND e.id_evento = r.id_evento AND e.activo = TRUE
+           AND COALESCE(ee.codigo, '') NOT IN ('cancelado', 'finalizado')
      RETURNING r.id_municipio
-    """), {"i": id_evento_reserva, "canc": id_cancelada, "res": id_reservada})).first()
+    """), {"i": id_evento_reserva, "canc": id_cancelada, "res": id_reservada, "mun": id_municipio})).first()
     if fila is None:
         return False
     await registrar_audit(db, None, "reserva", id_evento_reserva, "cancelar",

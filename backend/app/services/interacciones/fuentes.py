@@ -25,10 +25,17 @@ _ESTADO_RECLAMO_VECINO = "CASE WHEN r.estado IN ('En auditoría', 'Auditado') TH
 
 # Colores por estado que ya usa la app del vecino (zaris-vecinos src/lib/turnos.ts y entradas.ts) y,
 # en emergencias, el módulo del COM (ESTADO_COLOR). Sin color la chapa cae en un gris ilegible.
-_COLOR_TURNO_VECINO = ("CASE t.estado WHEN 'reservado' THEN '#1565c0' WHEN 'cumplido' THEN '#1f8a65' "
-                       "WHEN 'cancelado' THEN '#616161' END")
-_COLOR_ENTRADA_VECINO = ("CASE es.codigo WHEN 'reservada' THEN '#1565c0' WHEN 'asistio' THEN '#1f8a65' "
-                         "WHEN 'cancelada' THEN '#616161' END")
+# «Desistido» (mig 149): cancelado con causa `sin_confirmar` (no lo confirmó a tiempo). Se muestra distinto
+# de «Cancelado», con su propio color (el gris azulado del «Desistido» de trámites, ResultadoChip.tsx).
+_COLOR_DESISTIDO = "'#78909c'"
+_DESISTIDO_TURNO = "t.causa_cancelacion = 'sin_confirmar'"
+_DESISTIDO_ENTRADA = "er.causa_cancelacion = 'sin_confirmar'"
+_COLOR_TURNO_VECINO = (f"CASE WHEN {_DESISTIDO_TURNO} THEN {_COLOR_DESISTIDO} ELSE "
+                       "CASE t.estado WHEN 'reservado' THEN '#1565c0' WHEN 'cumplido' THEN '#1f8a65' "
+                       "WHEN 'cancelado' THEN '#616161' END END")
+_COLOR_ENTRADA_VECINO = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN {_COLOR_DESISTIDO} ELSE "
+                         "CASE es.codigo WHEN 'reservada' THEN '#1565c0' WHEN 'asistio' THEN '#1f8a65' "
+                         "WHEN 'cancelada' THEN '#616161' END END")
 _COLOR_EMERGENCIA = ("CASE est.codigo WHEN 'PENDIENTE' THEN '#c62828' WHEN 'EN_PREPARACION' THEN '#f57f17' "
                      "WHEN 'EN_CAMINO' THEN '#1565c0' WHEN 'EN_SITIO' THEN '#1f8a65' WHEN 'DERIVADO' THEN '#6a1b9a' "
                      "WHEN 'RESUELTO' THEN '#1f8a65' WHEN 'DESESTIMADO' THEN '#616161' END")
@@ -100,14 +107,16 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
     numero = "CAST(NULL AS text)" if alcance.vista == "vecino" else "t.numero_diario"
     if alcance.vista == "vecino":
         # Como lo muestra hoy la app (zaris-vecinos src/lib/turnos.ts): sin «Sin registrar».
-        estado = ("CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado' "
+        estado = (f"CASE WHEN {_DESISTIDO_TURNO} THEN 'Desistido' "
+                  "ELSE CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado' "
                   "WHEN 'cumplido' THEN 'Atendido' WHEN 'ausente' THEN 'Ausente' "
-                  "WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END")
+                  "WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END END")
         vencido = "FALSE"
         color_turno = _COLOR_TURNO_VECINO
     else:
-        color_turno = "CAST(NULL AS text)"
-        estado = (f"CASE WHEN {vencido} THEN 'Sin registrar' "
+        # El backoffice no colorea los demás estados de turnos (lo hace la pantalla); el desistido sí.
+        color_turno = f"CASE WHEN {_DESISTIDO_TURNO} THEN {_COLOR_DESISTIDO} END"
+        estado = (f"CASE WHEN {vencido} THEN 'Sin registrar' WHEN {_DESISTIDO_TURNO} THEN 'Desistido' "
                   "ELSE CASE t.estado WHEN 'reservado' THEN 'Reservado' WHEN 'llamado' THEN 'Llamado' "
                   "WHEN 'cumplido' THEN 'Cumplido' WHEN 'ausente' THEN 'Ausente' "
                   "WHEN 'cancelado' THEN 'Cancelado' ELSE t.estado END END")
@@ -148,13 +157,14 @@ def fuente_entrada(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
     vencida = "es.codigo = 'reservada' AND ev.fecha < :hoy"
     if alcance.vista == "vecino":
         # Como lo muestra hoy la app (zaris-vecinos src/lib/entradas.ts): sin «Sin registrar».
-        estado = ("CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Utilizada' "
-                  "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END")
+        estado = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN 'Desistido' "
+                  "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Utilizada' "
+                  "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
         vencida = "FALSE"
         color_entrada = _COLOR_ENTRADA_VECINO
     else:
-        color_entrada = "CAST(NULL AS text)"
-        estado = (f"CASE WHEN {vencida} THEN 'Sin registrar' "
+        color_entrada = f"CASE WHEN {_DESISTIDO_ENTRADA} THEN {_COLOR_DESISTIDO} END"
+        estado = (f"CASE WHEN {vencida} THEN 'Sin registrar' WHEN {_DESISTIDO_ENTRADA} THEN 'Desistido' "
                   "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Asistió' "
                   "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
     sql = f"""

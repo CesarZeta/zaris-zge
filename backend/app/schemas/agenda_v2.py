@@ -153,6 +153,13 @@ class ReservaOut(BaseModel):
     estado_codigo: Optional[str] = None
     origen: str
     qr_codigo: Optional[str]
+    # Confirmación (mig 149, spec §5): vence_confirmacion = inicio del evento − 24 h si se pidió y no
+    # confirmó. causa_cancelacion 'sin_confirmar' = «Desistida». El motivo es interno (solo backoffice).
+    confirmacion_pedida_en: Optional[datetime] = None
+    confirmado_en: Optional[datetime] = None
+    vence_confirmacion: Optional[datetime] = None
+    causa_cancelacion: Optional[Literal["vecino", "municipio", "sin_confirmar"]] = None
+    motivo_cancelacion: Optional[str] = None
     activo: bool
     fecha_alta: datetime
 
@@ -451,7 +458,7 @@ class EventoPublicoOut(BaseModel):
 
 
 class ReservaPublicaOut(BaseModel):
-    """Devuelta tras crear o consultar una reserva publica."""
+    """Devuelta tras crear o consultar una reserva publica. Sin el motivo de cancelación (interno)."""
     model_config = ConfigDict(from_attributes=True)
 
     id_evento_reserva: int
@@ -462,6 +469,10 @@ class ReservaPublicaOut(BaseModel):
     ciudadano_apellido: Optional[str] = None
     ciudadano_nombre: Optional[str] = None
     ciudadano_dni: Optional[str] = None
+    confirmacion_pedida_en: Optional[datetime] = None
+    confirmado_en: Optional[datetime] = None
+    vence_confirmacion: Optional[datetime] = None
+    causa_cancelacion: Optional[Literal["vecino", "municipio", "sin_confirmar"]] = None
     evento: EventoPublicoOut
 
 

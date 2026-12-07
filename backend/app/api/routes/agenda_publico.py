@@ -3,7 +3,9 @@ Router publico del modulo Agenda — endpoints sin JWT para autoservicio.
 
 Acceso por token UUID (no enumerable):
   - eventos.token_publico     : abre el form de reserva del evento.
-  - evento_reservas.token_reserva : permite ver/cancelar una reserva individual.
+  - evento_reservas.token_reserva : permite ver, confirmar (POST, página del correo) o cancelar (DELETE,
+    causa `vecino`) una reserva individual. El GET solo lee: los antivirus de correo abren los links.
+Ninguna respuesta lleva el motivo de cancelación del agente: es interno (spec §5).
 
 La entrada se reserva desde el portal del vecino (`publico_entradas_vecino.py`): toda transacción
 empieza por el registro de la persona (César, 2026-11-23). `POST /reservar` responde 410.
@@ -12,9 +14,11 @@ from __future__ import annotations
 
 import logging
 import re
+import uuid
+from datetime import datetime
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.core.sistema import fijar_por_token
 from sqlalchemy import text
@@ -25,11 +29,10 @@ from app.schemas.agenda_v2 import (
     EventoPublicoOut,
     ReservaPublicaOut,
 )
-from app.services.agenda import (
-    cupo_disponible,
-    lookup_estado_reserva,
-    registrar_audit,
-)
+from app.middleware.rate_limit import check_rate_limit
+from app.services import confirmacion_turnos as conf
+from app.services.agenda import cupo_disponible
+from app.utils.request_helpers import get_real_ip
 
 
 router = APIRouter(prefix="/api/v1/agenda/publico", tags=["agenda-publico"])
@@ -39,6 +42,11 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 
 def _validate_uuid(token: str, label: str) -> None:
+    """Token basura -> 404 ANTES de la consulta (un CAST a uuid fallido daría 500, CLAUDE.md §5)."""
+    try:
+        uuid.UUID(token)
+    except (ValueError, AttributeError, TypeError):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{label} invalido")
     if not UUID_RE.match(token):
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"{label} invalido")
 
@@ -116,6 +124,8 @@ async def _reserva_publica_por_token(
     row = (await db.execute(text("""
         SELECT r.id_evento_reserva, r.id_evento, r.id_ciudadano,
                r.token_reserva, r.qr_codigo, r.origen, r.activo, r.id_municipio,
+               -- Confirmación (mig 149). Sin motivo_cancelacion: es interno.
+               r.confirmacion_pedida_en, r.confirmado_en, r.causa_cancelacion,
                er.codigo AS estado_codigo,
                c.apellido AS ciudadano_apellido,
                c.nombre   AS ciudadano_nombre,
@@ -128,12 +138,8 @@ async def _reserva_publica_por_token(
     return dict(row) if row else None
 
 
-@router.get("/reserva/{token_reserva}", response_model=ReservaPublicaOut)
-async def obtener_reserva_publica(
-    token_reserva: str,
-    db: AsyncSession = Depends(get_db),
-):
-    """Devuelve los datos de la reserva (incluyendo QR) y el evento."""
+async def _reserva_publica_out(db: AsyncSession, token_reserva: str) -> ReservaPublicaOut:
+    """Reserva (incluyendo QR), su confirmación y el evento. 404 si no existe o está dada de baja."""
     rsv = await _reserva_publica_por_token(db, token_reserva)
     if not rsv or not rsv["activo"]:
         raise HTTPException(404, "Reserva no encontrada")
@@ -149,6 +155,9 @@ async def obtener_reserva_publica(
     if not ev_row:
         raise HTTPException(404, "Evento no encontrado")
     evento_dict = dict(ev_row)
+    confirmacion = conf.datos_confirmacion(
+        rsv, datetime.combine(evento_dict["fecha"], evento_dict["hora_inicio"]),
+        vigente=rsv["estado_codigo"] == "reservada", con_motivo=False)
     return ReservaPublicaOut(
         id_evento_reserva=int(rsv["id_evento_reserva"]),
         token_reserva=str(rsv["token_reserva"]),
@@ -159,51 +168,64 @@ async def obtener_reserva_publica(
         ciudadano_nombre=rsv.get("ciudadano_nombre"),
         ciudadano_dni=rsv.get("ciudadano_dni"),
         evento=await _build_evento_publico_out(db, evento_dict),
+        **confirmacion,
     )
 
 
+@router.get("/reserva/{token_reserva}", response_model=ReservaPublicaOut)
+async def obtener_reserva_publica(
+    token_reserva: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Devuelve los datos de la reserva (incluyendo QR), su confirmación y el evento. Solo lee."""
+    return await _reserva_publica_out(db, token_reserva)
+
+
 # =============================================================================
-# DELETE reserva publica (cancelar)
+# DELETE reserva publica (cancelar) y POST confirmar
 # =============================================================================
+async def _reserva_vigente(db: AsyncSession, token_reserva: str) -> dict[str, Any]:
+    rsv = await _reserva_publica_por_token(db, token_reserva)
+    if not rsv or not rsv["activo"]:
+        raise HTTPException(404, "Reserva no encontrada")
+    return rsv
+
+
 @router.delete("/reserva/{token_reserva}", response_model=ReservaPublicaOut)
 async def cancelar_reserva_publica(
     token_reserva: str,
     db: AsyncSession = Depends(get_db),
 ):
-    """Cancela la reserva del ciudadano. No la elimina fisicamente."""
-    rsv = await _reserva_publica_por_token(db, token_reserva)
-    if not rsv or not rsv["activo"]:
-        raise HTTPException(404, "Reserva no encontrada")
-    if rsv["estado_codigo"] == "cancelada":
-        # idempotente — devolver estado actual
-        return await obtener_reserva_publica(token_reserva, db)
-    # Guard de estado (mig 95): una reserva ya acreditada no se cancela por la
-    # via publica (espejo de publico_entradas_vecino; antes se pisaba en silencio).
-    if rsv["estado_codigo"] != "reservada":
-        raise HTTPException(409, "La reserva ya fue utilizada, no se puede cancelar")
-
-    id_cancelada = await lookup_estado_reserva(db, "cancelada")
-    if not id_cancelada:
-        raise HTTPException(500, "Falta seed de estado_reserva (codigo='cancelada').")
-    id_reservada = await lookup_estado_reserva(db, "reservada")
-    # CAS de estado (mig 95): no pisar un acreditar-QR concurrente del backoffice.
-    res = await db.execute(text("""
-        UPDATE evento_reservas
-           SET id_estado_reserva = :er,
-               fecha_modificacion = NOW()
-         WHERE id_evento_reserva = :i AND id_estado_reserva = :er_prev
-    """), {"er": id_cancelada, "i": int(rsv["id_evento_reserva"]), "er_prev": id_reservada})
-    if res.rowcount == 0:
+    """«No voy a ir»: cancela la reserva con causa `vecino` (no la elimina). Idempotente; una ya
+    acreditada no se cancela por esta vía (mig 95). La auditoría de Agenda la escribe el servicio."""
+    rsv = await _reserva_vigente(db, token_reserva)
+    try:
+        # CAS de estado (mig 95) en el servicio: no pisa un acreditar-QR concurrente del backoffice.
+        await conf.cancelar_reserva(db, int(rsv["id_evento_reserva"]), causa="vecino", motivo=None, uid=None,
+                                    origen="autoservicio_publico", id_municipio=int(rsv["id_municipio"]))
+    except conf.EstadoInvalido as e:
         await db.rollback()
-        rsv2 = await _reserva_publica_por_token(db, token_reserva)
-        if rsv2 and rsv2["estado_codigo"] == "cancelada":
-            return await obtener_reserva_publica(token_reserva, db)  # idempotente
-        raise HTTPException(409, "La reserva ya fue utilizada, no se puede cancelar")
-    await registrar_audit(
-        db, None, "reserva", int(rsv["id_evento_reserva"]), "cancelar",
-        {"estado_codigo": rsv["estado_codigo"]},
-        {"estado_codigo": "cancelada", "origen": "autoservicio_publico"},
-        id_municipio=int(rsv["id_municipio"]),
-    )
+        raise conf.error_estado("entrada", e)
     await db.commit()
-    return await obtener_reserva_publica(token_reserva, db)
+    return await _reserva_publica_out(db, token_reserva)
+
+
+@router.post("/reserva/{token_reserva}/confirmar", response_model=ReservaPublicaOut,
+             responses={409: {"description": "Estado inválido"}})
+async def confirmar_reserva_publica(
+    token_reserva: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """«Confirmo que voy» desde la página del correo (sin sesión: el código alcanza). Idempotente;
+    cancelada, usada, evento suspendido o terminado, o ya empezado -> 409 con texto claro."""
+    check_rate_limit(f"confpub:{get_real_ip(request)}", max_requests=10, window_seconds=60)
+    rsv = await _reserva_vigente(db, token_reserva)
+    try:
+        await conf.confirmar_reserva(db, int(rsv["id_evento_reserva"]), uid=None, origen="autoservicio_publico",
+                                     id_municipio=int(rsv["id_municipio"]))
+    except conf.EstadoInvalido as e:
+        await db.rollback()
+        raise conf.error_estado("entrada", e)
+    await db.commit()
+    return await _reserva_publica_out(db, token_reserva)

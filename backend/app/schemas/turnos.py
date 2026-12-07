@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ClasePrestacion = Literal["atencion", "reserva_espacio"]
 TipoRecurso = Literal["agente", "espacio"]
+CausaCancelacion = Literal["vecino", "municipio", "sin_confirmar"]
 
 
 # =============================================================================
@@ -189,11 +190,26 @@ class TurnoOut(BaseModel):
     ultimo_llamado_en: Optional[datetime] = None
     ultimo_llamado_puesto: Optional[str] = None
     cant_llamados: int = 0
+    # Confirmación (mig 149, spec §5): vence_confirmacion = inicio − 24 h si se pidió y no confirmó.
+    # causa_cancelacion 'sin_confirmar' = «Desistido». El motivo es interno: solo en el backoffice.
+    confirmacion_pedida_en: Optional[datetime] = None
+    confirmado_en: Optional[datetime] = None
+    vence_confirmacion: Optional[datetime] = None
+    causa_cancelacion: Optional[CausaCancelacion] = None
+    motivo_cancelacion: Optional[str] = None
     activo: bool
     id_municipio: int
     id_subarea: Optional[int] = None
     fecha_alta: datetime
     fecha_modificacion: datetime
+
+
+class CancelarIn(BaseModel):
+    """Body OPCIONAL de PATCH /turnos/{id}/cancelar y /agenda/reservas/{id}/cancelar (spec §4.5). Sin
+    body, la causa es `municipio` (compatibilidad con el frontend que manda el PATCH vacío, CLAUDE.md §9).
+    `sin_confirmar` no la elige nadie: la pone el proceso automático."""
+    causa: Literal["vecino", "municipio"] = "municipio"
+    motivo: Optional[str] = Field(None, max_length=500, description="Interno: nunca sale al vecino")
 
 
 class TurnoLlamarIn(BaseModel):
@@ -429,10 +445,10 @@ class SlotLibreOut(BaseModel):
 
 class TurnoPublicoOut(BaseModel):
     """Datos de un turno reservado por autoservicio (incluye token para
-    consultar/cancelar despues)."""
+    consultar/cancelar despues). Sin el motivo de cancelación: es interno (spec §5)."""
     id_turno: int
     token_turno: str
-    estado: Literal["reservado", "cumplido", "cancelado"]
+    estado: Literal["reservado", "llamado", "cumplido", "ausente", "cancelado"]
     fecha: date
     hora_inicio: time
     hora_fin: time
@@ -441,3 +457,7 @@ class TurnoPublicoOut(BaseModel):
     ciudadano_apellido: Optional[str] = None
     ciudadano_nombre: Optional[str] = None
     ciudadano_dni: Optional[str] = None
+    confirmacion_pedida_en: Optional[datetime] = None
+    confirmado_en: Optional[datetime] = None
+    vence_confirmacion: Optional[datetime] = None
+    causa_cancelacion: Optional[CausaCancelacion] = None

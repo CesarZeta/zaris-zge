@@ -9,9 +9,12 @@ DNI ni datos personales) y sus turnos quedan asociados a "Mis turnos".
 
 Reusa los helpers de turnos_publico (_resolver_prestacion, _slots, validaciones
 de disponibilidad/solape) — misma logica de negocio, distinta identidad:
-  - GET    /api/v1/publico/turnos              -> mis turnos (token)
-  - POST   /api/v1/publico/turnos/reservar     -> reservar a mi nombre
-  - PATCH  /api/v1/publico/turnos/{id}/cancelar -> cancelar un turno MIO
+  - GET    /api/v1/publico/turnos               -> mis turnos (token), con su confirmación
+  - POST   /api/v1/publico/turnos/reservar      -> reservar a mi nombre
+  - PATCH  /api/v1/publico/turnos/{id}/cancelar  -> cancelar un turno MIO (causa `vecino`)
+  - PATCH  /api/v1/publico/turnos/{id}/confirmar -> «Confirmo» (spec §6.3)
+
+El motivo de cancelación del agente es interno: nunca sale por acá (spec §5).
 
 Prestaciones y slots NO se duplican: la PWA usa los endpoints anonimos
 existentes GET /api/v1/turnos/publico/prestaciones y /slots (no requieren
@@ -34,6 +37,7 @@ from app.core.database import get_db
 from app.middleware.rate_limit import check_rate_limit
 from app.utils.request_helpers import get_real_ip
 from app.api.routes.turnos_publico import _resolver_prestacion
+from app.services import confirmacion_turnos as conf
 from app.services.avisos_turnos import avisar_turno
 from app.services.agenda import (
     advisory_lock_tx,
@@ -55,6 +59,9 @@ class TurnoVecinoCreate(BaseModel):
 
 def _to_dict(row) -> dict:
     d = dict(row._mapping) if hasattr(row, "_mapping") else dict(row)
+    if "confirmado_en" in d:
+        d.update(conf.datos_confirmacion(d, datetime.combine(d["fecha"], d["hora_inicio"]),
+                                         vigente=d["estado"] in conf.ESTADOS_TURNO_CONFIRMABLES, con_motivo=False))
     for k, v in d.items():
         if hasattr(v, "isoformat"):
             d[k] = v.isoformat()
@@ -72,6 +79,8 @@ async def listar_mis_turnos(
     rows = (await db.execute(text("""
         SELECT t.id_turno, t.estado, t.fecha, t.hora_inicio, t.hora_fin,
                t.observaciones,
+               -- Confirmación (mig 149). Sin motivo_cancelacion: es interno.
+               t.confirmacion_pedida_en, t.confirmado_en, t.causa_cancelacion,
                tp.nombre AS prestacion_nombre,
                CASE WHEN t.id_espacio IS NOT NULL THEN e.nombre
                     ELSE COALESCE(a.apellido, '') || ', ' || COALESCE(a.nombre, '') END AS recurso_nombre,
@@ -175,11 +184,11 @@ async def reservar_turno_vecino(
                 id_ciudadano, id_agente, id_espacio, id_espacio_ubicacion,
                 id_tipo_prestacion, id_ocupacion,
                 fecha, hora_inicio, hora_fin, estado, observaciones,
-                origen, id_municipio, id_subarea
+                origen, id_municipio, id_subarea, confirmado_en
             ) VALUES (
                 :ic, :ia, :ie, :iu, :itp, :iocup,
                 :f, :hi, :hf, 'reservado', :obs,
-                'autoservicio', :mun, :isa
+                'autoservicio', :mun, :isa, :conf
             )
             RETURNING id_turno
         """), {
@@ -190,6 +199,8 @@ async def reservar_turno_vecino(
             "itp": payload.id_tipo_prestacion, "iocup": id_ocupacion,
             "f": payload.fecha, "hi": hora_inicio, "hf": hora_fin,
             "obs": payload.observaciones, "isa": prest["id_subarea"],
+            # A menos de 48 h, reservar es confirmar (spec §4.3).
+            "conf": conf.confirmado_al_reservar(datetime.combine(payload.fecha, hora_inicio), ahora),
         })).mappings().first()
         await db.commit()
     except IntegrityError:
@@ -211,6 +222,16 @@ async def reservar_turno_vecino(
 
 # ─── PATCH /publico/turnos/{id}/cancelar ─────────────────────────────────────
 
+async def _mi_turno(db: AsyncSession, id_turno: int, current: dict) -> None:
+    """El turno es del vecino del token (y de su municipio). Ajeno o inexistente -> 404 generico."""
+    existe = await db.scalar(text("""
+        SELECT 1 FROM turnos
+         WHERE id_turno = :id AND activo = TRUE AND id_ciudadano = :c AND id_municipio = :m
+    """), {"id": id_turno, "c": current["id_ciudadano"], "m": current["id_municipio"]})
+    if not existe:
+        raise HTTPException(404, "Turno no encontrado")
+
+
 @router.patch("/{id_turno}/cancelar")
 async def cancelar_mi_turno(
     id_turno: int,
@@ -218,36 +239,35 @@ async def cancelar_mi_turno(
     current: dict = Depends(get_current_ciudadano),
 ) -> Any:
     """Cancela un turno PROPIO en estado 'reservado' y libera la ocupacion
-    espejo. Turno ajeno o inexistente -> 404 generico."""
-    t = (await db.execute(text("""
-        SELECT id_turno, estado, id_ocupacion
-        FROM turnos
-        WHERE id_turno = :id AND activo = TRUE AND id_ciudadano = :c
-    """), {"id": id_turno, "c": current["id_ciudadano"]})).mappings().first()
-    if not t:
-        raise HTTPException(404, "Turno no encontrado")
-    if t["estado"] == "cancelado":
-        return {"id_turno": id_turno, "estado": "cancelado", "ya_cancelado": True}
-    if t["estado"] != "reservado":
-        raise HTTPException(409, f"No se puede cancelar un turno '{t['estado']}'")
-
-    # CAS de estado (mig 95): no pisar un cumplir concurrente del backoffice.
-    res = await db.execute(text("""
-        UPDATE turnos SET estado = 'cancelado', fecha_modificacion = NOW()
-        WHERE id_turno = :id AND estado = 'reservado'
-    """), {"id": id_turno})
-    if res.rowcount == 0:
+    espejo, con causa `vecino`. Turno ajeno o inexistente -> 404 generico. Sin aviso: la pantalla ya lo dice."""
+    await _mi_turno(db, id_turno, current)
+    try:
+        # CAS de estado (mig 95) en el servicio: no pisa un cumplir concurrente del backoffice.
+        cancelado = await conf.cancelar_turno(db, id_turno, causa="vecino", motivo=None, uid=None,
+                                              id_municipio=current["id_municipio"])
+    except conf.EstadoInvalido as e:
         await db.rollback()
-        estado_actual = await db.scalar(text(
-            "SELECT estado FROM turnos WHERE id_turno = :id"
-        ), {"id": id_turno})
-        if estado_actual == "cancelado":
-            return {"id_turno": id_turno, "estado": "cancelado", "ya_cancelado": True}
-        raise HTTPException(409, f"No se puede cancelar un turno '{estado_actual}'")
-    if t["id_ocupacion"]:
-        await db.execute(text("""
-            UPDATE ocupaciones SET activo = FALSE, fecha_modificacion = NOW()
-            WHERE id_ocupacion = :io
-        """), {"io": int(t["id_ocupacion"])})
+        raise conf.error_estado("turno", e)
     await db.commit()
+    if not cancelado:
+        return {"id_turno": id_turno, "estado": "cancelado", "ya_cancelado": True}
     return {"id_turno": id_turno, "estado": "cancelado"}
+
+
+# ─── PATCH /publico/turnos/{id}/confirmar ────────────────────────────────────
+
+@router.patch("/{id_turno}/confirmar", responses={409: {"description": "Estado inválido"}})
+async def confirmar_mi_turno(
+    id_turno: int,
+    db: AsyncSession = Depends(get_db),
+    current: dict = Depends(get_current_ciudadano),
+) -> Any:
+    """«Confirmo»: el vecino avisa que va a ir. Idempotente (`ya_confirmado`); cancelado o pasado -> 409."""
+    await _mi_turno(db, id_turno, current)
+    try:
+        confirmado = await conf.confirmar_turno(db, id_turno, uid=None, id_municipio=current["id_municipio"])
+    except conf.EstadoInvalido as e:
+        await db.rollback()
+        raise conf.error_estado("turno", e)
+    await db.commit()
+    return {"id_turno": id_turno, "confirmado": True, "ya_confirmado": not confirmado}

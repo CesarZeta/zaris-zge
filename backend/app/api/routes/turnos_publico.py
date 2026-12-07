@@ -9,8 +9,12 @@ disponibilidad efectiva del recurso de la prestacion con sus ocupaciones.
 Flujo del ciudadano:
   1. GET    /api/v1/turnos/publico/prestaciones          -> elige la prestacion
   2. GET    /api/v1/turnos/publico/slots?id_tipo_prestacion= -> elige dia y hora
-  3. GET    /api/v1/turnos/publico/turno/{token}         -> consulta despues
-  4. DELETE /api/v1/turnos/publico/turno/{token}         -> cancela
+  3. GET    /api/v1/turnos/publico/turno/{token}         -> consulta despues (NO confirma: los antivirus
+                                                             de correo abren los links, spec §6.3)
+  4. DELETE /api/v1/turnos/publico/turno/{token}         -> cancela (causa `vecino`)
+  5. POST   /api/v1/turnos/publico/turno/{token}/confirmar -> «Confirmo que voy» (página del correo)
+
+Ninguna respuesta lleva el motivo de cancelación del agente: es interno (spec §5).
 
 El turno se saca desde el portal del vecino (`publico_turnos_vecino.py`): toda transacción empieza por
 el registro de la persona (César, 2026-11-23). `POST /reservar` responde 410.
@@ -39,6 +43,7 @@ from app.schemas.turnos import (
     SlotLibreOut,
     TurnoPublicoOut,
 )
+from app.services import confirmacion_turnos as conf
 from app.services.agenda import (
     disponibilidad_efectiva,
 )
@@ -57,6 +62,11 @@ DIAS_VENTANA_MAX = 30
 
 
 def _validate_uuid(token: str) -> None:
+    """Token basura -> 404 ANTES de la consulta (un CAST a uuid fallido daría 500, CLAUDE.md §5)."""
+    try:
+        uuid.UUID(token)
+    except (ValueError, AttributeError, TypeError):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Turno no encontrado")
     if not UUID_RE.match(token):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Turno no encontrado")
 
@@ -274,7 +284,9 @@ async def _turno_por_token(db: AsyncSession, token: str) -> Optional[dict[str, A
     await fijar_por_token(db, token, "turno")  # segunda barrera (IT-01 F6): municipio del token
     row = (await db.execute(text("""
         SELECT t.id_turno, CAST(t.token_turno AS TEXT) AS token_turno,
-               t.id_ocupacion, t.estado, t.fecha, t.hora_inicio, t.hora_fin, t.activo,
+               t.id_ocupacion, t.estado, t.fecha, t.hora_inicio, t.hora_fin, t.activo, t.id_municipio,
+               -- Confirmación (mig 149). Sin motivo_cancelacion: es interno.
+               t.confirmacion_pedida_en, t.confirmado_en, t.causa_cancelacion,
                tp.nombre AS prestacion_nombre,
                CASE WHEN t.id_espacio IS NOT NULL THEN e.nombre
                     ELSE COALESCE(a.apellido, '') || ', ' || COALESCE(a.nombre, '') END AS recurso_nombre,
@@ -288,7 +300,19 @@ async def _turno_por_token(db: AsyncSession, token: str) -> Optional[dict[str, A
         LEFT JOIN ciudadanos      c  ON c.id_ciudadano         = t.id_ciudadano
         WHERE t.token_turno = CAST(:t AS UUID)
     """), {"t": token})).mappings().first()
-    return dict(row) if row else None
+    if not row:
+        return None
+    d = dict(row)
+    d.update(conf.datos_confirmacion(d, datetime.combine(d["fecha"], d["hora_inicio"]),
+                                     vigente=d["estado"] in conf.ESTADOS_TURNO_CONFIRMABLES, con_motivo=False))
+    return d
+
+
+async def _turno_vigente_por_token(db: AsyncSession, token: str) -> dict[str, Any]:
+    t = await _turno_por_token(db, token)
+    if not t or not t["activo"]:
+        raise HTTPException(404, "Turno no encontrado")
+    return t
 
 
 @router.get("/turno/{token_turno}", response_model=TurnoPublicoOut)
@@ -296,10 +320,8 @@ async def obtener_turno_publico(
     token_turno: str,
     db: AsyncSession = Depends(get_db),
 ):
-    t = await _turno_por_token(db, token_turno)
-    if not t or not t["activo"]:
-        raise HTTPException(404, "Turno no encontrado")
-    return t
+    """Solo lee: NO confirma ni cancela (los antivirus de correo abren los links)."""
+    return await _turno_vigente_por_token(db, token_turno)
 
 
 @router.delete("/turno/{token_turno}", response_model=TurnoPublicoOut)
@@ -307,35 +329,37 @@ async def cancelar_turno_publico(
     token_turno: str,
     db: AsyncSession = Depends(get_db),
 ):
-    """Cancela el turno del ciudadano y libera la ocupacion espejo."""
-    t = await _turno_por_token(db, token_turno)
-    if not t or not t["activo"]:
-        raise HTTPException(404, "Turno no encontrado")
-    if t["estado"] == "cancelado":
-        return t  # idempotente
-    if t["estado"] != "reservado":
-        raise HTTPException(409, f"No se puede cancelar un turno '{t['estado']}'")
-
-    # CAS de estado (mig 95): no pisar un cumplir concurrente del backoffice.
-    res = await db.execute(text("""
-        UPDATE turnos SET estado = 'cancelado', fecha_modificacion = NOW()
-        WHERE id_turno = :id AND estado = 'reservado'
-    """), {"id": int(t["id_turno"])})
-    if res.rowcount == 0:
+    """«No voy a ir»: cancela el turno con causa `vecino` y libera la ocupacion espejo. Idempotente."""
+    t = await _turno_vigente_por_token(db, token_turno)
+    try:
+        # CAS de estado (mig 95) en el servicio: no pisa un cumplir concurrente del backoffice.
+        await conf.cancelar_turno(db, int(t["id_turno"]), causa="vecino", motivo=None, uid=None,
+                                  id_municipio=int(t["id_municipio"]))
+    except conf.EstadoInvalido as e:
         await db.rollback()
-        t2 = await _turno_por_token(db, token_turno)
-        if t2 and t2["estado"] == "cancelado":
-            return t2  # idempotente
-        raise HTTPException(409, f"No se puede cancelar un turno '{t2['estado'] if t2 else '?'}'")
-    if t["id_ocupacion"]:
-        await db.execute(text("""
-            UPDATE ocupaciones SET activo = FALSE, fecha_modificacion = NOW()
-            WHERE id_ocupacion = :io
-        """), {"io": int(t["id_ocupacion"])})
+        raise conf.error_estado("turno", e)
     await db.commit()
+    return await _turno_vigente_por_token(db, token_turno)
 
-    out = await _turno_por_token(db, token_turno)
-    return out  # type: ignore
+
+@router.post("/turno/{token_turno}/confirmar", response_model=TurnoPublicoOut,
+             responses={409: {"description": "Estado inválido"}})
+async def confirmar_turno_publico(
+    token_turno: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """«Confirmo que voy» desde la página del correo (sin sesión: el código alcanza). Idempotente;
+    cancelado, cerrado o pasado -> 409 con texto claro."""
+    check_rate_limit(f"confpub:{get_real_ip(request)}", max_requests=10, window_seconds=60)
+    t = await _turno_vigente_por_token(db, token_turno)
+    try:
+        await conf.confirmar_turno(db, int(t["id_turno"]), uid=None, id_municipio=int(t["id_municipio"]))
+    except conf.EstadoInvalido as e:
+        await db.rollback()
+        raise conf.error_estado("turno", e)
+    await db.commit()
+    return await _turno_vigente_por_token(db, token_turno)
 
 
 # =============================================================================
