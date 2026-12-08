@@ -13,7 +13,7 @@ import asyncio
 import os
 import random
 import sys
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import httpx
 
@@ -37,7 +37,7 @@ from app.core.sistema import SesionSistema  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import avisos_turnos as svc  # noqa: E402
 from app.services import email as svc_email  # noqa: E402
-from app.utils.fechas import hoy_local  # noqa: E402
+from app.utils.fechas import ahora_local, hoy_local  # noqa: E402
 
 MAILS: list[dict] = []
 PUSH: list[dict] = []
@@ -129,7 +129,9 @@ async def main() -> int:
         t = await crear(comun["id"], VECINO)
         idt = t["id_turno"]
         av = await avisos("turno", idt)
-        check("un aviso en la bandeja", len(av) == 1 and av[0]["titulo"] == "Turno confirmado", av)
+        check("un aviso en la bandeja, «Turno reservado»", len(av) == 1 and av[0]["titulo"] == "Turno reservado", av)
+        check("a más de 48 h y con la cuenta activada, anuncia el pedido de confirmación",
+              av and "48 h antes te vamos a pedir que lo confirmes." in av[0]["mensaje"], av)
         check("el aviso nombra prestación, lugar y abre /turnos",
               av and comun["nombre"] in av[0]["mensaje"] and comun["lugar"] in av[0]["mensaje"]
               and av[0]["url_destino"] == "/turnos", av)
@@ -175,8 +177,10 @@ async def main() -> int:
         print("5. Cuenta sin activar")
         limpiar()
         t = await crear(comun["id"], pend["id_ciudadano"])
-        check("queda en su bandeja y no le sale ningún correo",
-              len(await avisos("turno", t["id_turno"])) == 1 and not MAILS, MAILS)
+        av = await avisos("turno", t["id_turno"])
+        check("queda en su bandeja y no le sale ningún correo", len(av) == 1 and not MAILS, MAILS)
+        check("no le anuncia un pedido de confirmación (no se le va a pedir)",
+              av and "te vamos a pedir" not in av[0]["mensaje"], av)
         pendiente = t["id_turno"]
 
         print("6. Turno sacado y cancelado por el vecino")
@@ -238,8 +242,13 @@ async def main() -> int:
         await c.delete(f"/api/v1/agenda/eventos/{ev}", headers=HA)
         check("eliminar un evento ya cancelado no vuelve a avisar", not PUSH and not MAILS)
 
-        print("8. Recordatorio del día anterior")
-        # Primero se lleva lo que hubiera en la base: lo que se mide es lo que crea este smoke.
+        print("8. Recordatorio del día anterior (solo a lo confirmado)")
+        # El proceso solo actúa entre las 8 y las 22 h: fuera de esa franja la hora se acota a ella, así el
+        # smoke se puede correr a cualquier hora. Primero se lleva lo que hubiera en la base: lo que se mide
+        # es lo que crea este smoke.
+        real = ahora_local()
+        svc.ahora_local = lambda: min(max(real, datetime.combine(real.date(), time(8, 0))),
+                                      datetime.combine(real.date(), time(21, 59)))
         url = "/api/v1/avisos/mantenimiento/recordatorios"
         await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
         ev2 = (await c.post("/api/v1/agenda/eventos", headers=HA, json={**base, "nombre": "Smoke recordatorio",
@@ -250,10 +259,16 @@ async def main() -> int:
         viejo = (await crear(comun["id"], VECINO))["id_turno"]
         nuevo = (await crear(comun["id"], VECINO))["id_turno"]
         manana = hoy_local() + timedelta(days=1)
-        for i, (idx, dias) in enumerate(((viejo, 3), (nuevo, 0), (pendiente, 3))):
-            await sql("UPDATE turnos SET fecha = :f, hora_inicio = make_time(22, :m, 0), hora_fin = make_time(22, :m2, 0), "
-                      "fecha_alta = NOW() - make_interval(days => CAST(:d AS int)), recordado_en = NULL WHERE id_turno = :i",
-                      f=manana, m=random.randint(0, 9) + i * 15, m2=random.randint(10, 14) + i * 15, d=dias, i=idx)
+        sin_confirmar = (await crear(comun["id"], VECINO))["id_turno"]
+        for i, (idx, dias) in enumerate(((viejo, 3), (nuevo, 0), (pendiente, 3), (sin_confirmar, 3))):
+            await sql("UPDATE turnos SET fecha = :f, hora_inicio = make_time(:h, :m, 0), hora_fin = make_time(:h, :m2, 0), "
+                      "fecha_alta = NOW() - make_interval(days => CAST(:d AS int)), recordado_en = NULL, "
+                      "confirmado_en = CASE WHEN :conf THEN NOW() END, "
+                      # el sin confirmar ya recibió los dos pedidos: el proceso no le manda nada más hoy
+                      "confirmacion_pedida_en = CASE WHEN :conf THEN NULL ELSE NOW() END, "
+                      "confirmacion_reiterada_en = CASE WHEN :conf THEN NULL ELSE NOW() END WHERE id_turno = :i",
+                      f=manana, h=22 + i // 3, m=random.randint(0, 9) + (i % 3) * 15, m2=random.randint(10, 14) + (i % 3) * 15,
+                      d=dias, conf=idx != sin_confirmar, i=idx)
         await sql("UPDATE evento_reservas SET fecha_alta = NOW() - INTERVAL '3 days' WHERE id_evento_reserva = :i", i=rec_ent)
         r = await c.post(url, headers={"X-Dispatcher-Token": "otro"})
         check("sin el token de la tarea → 401", r.status_code == 401, r.status_code)
@@ -264,8 +279,11 @@ async def main() -> int:
               and not j.get("con_error"), r.text[:300])
         check("recuerda el turno viejo", (await avisos("turno", viejo))[-1]["titulo"] == "Mañana tenés un turno")
         check("recuerda la entrada", (await avisos("entrada", rec_ent))[-1]["titulo"] == "Mañana es tu evento")
-        check("no recuerda lo reservado hoy", (await avisos("turno", nuevo))[-1]["titulo"] == "Turno confirmado")
-        check("no recuerda a la cuenta sin activar", (await avisos("turno", pendiente))[-1]["titulo"] == "Turno confirmado")
+        check("no recuerda lo reservado hoy", (await avisos("turno", nuevo))[-1]["titulo"] == "Turno reservado")
+        check("no recuerda a la cuenta sin activar", (await avisos("turno", pendiente))[-1]["titulo"] == "Turno reservado")
+        check("no recuerda lo que no se confirmó", (await avisos("turno", sin_confirmar))[-1]["titulo"] == "Turno reservado")
+        check("la respuesta trae los totales del proceso",
+              {"pedidos", "segundos", "recordatorios", "desistidos", "fallidos"} <= set(j), j)
         mios = [m for m in MAILS if m["to"] == correo]
         check("dos correos al vecino (turno y entrada)", len(mios) == 2, [m["subject"] for m in MAILS])
         limpiar()
@@ -278,7 +296,8 @@ async def main() -> int:
         check("un correo que no sale deja el municipio con error", r.json()["fallidos"] == 1 and r.json()["con_error"],
               r.text[:300])
 
-        for i in (viejo, nuevo, pendiente):
+        svc.ahora_local = ahora_local
+        for i in (viejo, nuevo, pendiente, sin_confirmar):
             await c.patch(f"/api/v1/turnos/{i}/cancelar", headers=HA)
         await c.patch(f"/api/v1/agenda/eventos/{ev2}/cancelar", headers=HA)
         await c.delete(f"/api/v1/agenda/eventos/{ev2}", headers=HA)

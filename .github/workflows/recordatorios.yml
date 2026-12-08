@@ -1,15 +1,21 @@
-name: Recordatorios de turnos y entradas (cron diario)
+name: Confirmación y recordatorio de turnos y entradas (cron cada 30 min)
 
-# Recuerda a los vecinos con la cuenta activada sus turnos y entradas de MAÑANA (POST
-# /api/v1/avisos/mantenimiento/recordatorios, PLAN_AVISOS_TURNOS_ENTRADAS.md). Desde las 9:00 de
-# Argentina, cuatro pasadas: cada una manda hasta un tope por municipio y la siguiente sigue donde quedó.
-# Es idempotente (cada turno y cada entrada se recuerda una sola vez): una corrida tardía no repite nada.
+# POST /api/v1/avisos/mantenimiento/recordatorios (PLAN_AVISOS_TURNOS_ENTRADAS.md y spec
+# docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §6.4). Cada pasada, por municipio
+# y solo entre las 8 y las 22 h de Argentina (fuera de esa franja no hace nada):
+#   1. desiste lo que no se confirmó a tiempo (pedido hace 12 h o más, faltan 24 h o menos) y libera el lugar;
+#   2. pide la confirmación a las cuentas activadas cuando faltan entre 24 y 48 h;
+#   3. manda el «Último aviso» cuando faltan entre 24 y 36 h, a quien no confirmó;
+#   4. recuerda lo confirmado para mañana.
+# Cada paso manda hasta un tope por municipio y la pasada siguiente sigue donde quedó. Es idempotente
+# (cada pedido, último aviso y recordatorio sale una sola vez): una corrida demorada no repite nada, y un
+# pedido tardío lo cubre el margen de 12 h antes de desistir.
 #
 # Auth: header X-Dispatcher-Token (secret ENCUESTAS_DISPATCHER_TOKEN, el mismo de los otros crons).
 
 on:
   schedule:
-    - cron: '0,30 12,13 * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -26,7 +32,7 @@ jobs:
           sparse-checkout: tools/ci
           sparse-checkout-cone-mode: false
 
-      - name: Enviar recordatorios
+      - name: Confirmación y recordatorios
         env:
           API_URL: ${{ secrets.ZARIS_API_URL || 'https://zaris-api-production-bf0b.up.railway.app' }}
           TOKEN: ${{ secrets.ENCUESTAS_DISPATCHER_TOKEN }}

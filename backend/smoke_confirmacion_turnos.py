@@ -38,7 +38,7 @@ settings.RESEND_API_KEY = ""
 
 from app.api.routes import agenda_v2 as rutas_agenda  # noqa: E402
 from app.core.auth import create_access_token, crear_token_ciudadano  # noqa: E402
-from app.core.database import sesion_municipio  # noqa: E402
+from app.core.database import fijar_municipio, sesion_municipio  # noqa: E402
 from app.core.sistema import SesionSistema  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import avisos_turnos as svc_avisos  # noqa: E402
@@ -178,7 +178,7 @@ async def main() -> int:
                           "WHERE r.id_evento_reserva = :i", i=i))[0]
 
     async def avisos(tipo: str, recurso: int) -> list[dict]:
-        return await sql("SELECT titulo, mensaje FROM ciudadano_aviso WHERE tipo = :t AND recurso_id = :r "
+        return await sql("SELECT titulo, mensaje, url_destino FROM ciudadano_aviso WHERE tipo = :t AND recurso_id = :r "
                          "ORDER BY id_ciudadano_aviso", t=tipo, r=recurso)
 
     async def auditoria(ir: int, accion: str) -> list[dict]:
@@ -808,6 +808,162 @@ async def main() -> int:
                 r = await c.patch(f"/api/v1/agenda/reservas/{rp}/confirmar", headers=HS)
                 check("la de un evento de su gestión sí la confirma", r.status_code == 200
                       and (await reserva(rp))["confirmado_en"] is not None, (r.status_code, detalle(r)))
+
+            print("20. Proceso automático: pedido, último aviso, desistimiento y recordatorio")
+            # `ahora` inyectado en días lejanos (1000+), uno por escenario: las ventanas del proceso solo
+            # ven lo que crea esta sección (nuevo_turno usa 400-700 días) y los conteos son exactos.
+            correo = (await sql("SELECT email FROM ciudadanos WHERE id_ciudadano = :i", i=VECINO))[0]["email"]
+
+            async def correr(ahora: datetime) -> dict:
+                """Como el cron: `por_cada_municipio` fija el municipio de la sesión y del contexto (los avisos
+                abren su propia sesión y lo heredan de ahí)."""
+                async with sesion_municipio(MUN) as db:
+                    await fijar_municipio(db, MUN)
+                    return await svc_avisos.procesar_confirmaciones(db, MUN, ahora=ahora)
+
+            def base(dias: int, hora: time = time(10, 0)) -> datetime:
+                return datetime.combine(hoy_local() + timedelta(days=dias), hora)
+
+            async def turno_en(ini: datetime, **k) -> int:
+                SLOTS_USADOS.add((ini.date(), ini.time()))
+                return await nuevo_turno(slot=(ini.date(), ini.time()), **k)
+
+            async def pedido_hace(tabla: str, i: int, ahora: datetime, horas: float) -> None:
+                col = "id_turno" if tabla == "turnos" else "id_evento_reserva"
+                await sql(f"UPDATE {tabla} SET confirmacion_pedida_en = :p WHERE {col} = :i",
+                          p=(ahora - timedelta(hours=horas)).replace(tzinfo=TZ_MUNICIPIO), i=i)
+
+            async def evento_en(ini: datetime) -> int:
+                ie = (await sql("""
+                    INSERT INTO eventos (nombre, fecha, hora_inicio, hora_fin, capacidad_ciudadanos, id_estado_evento,
+                                         id_municipio, id_usuario_alta, id_espacio)
+                    VALUES ('Smoke confirmación', :f, :hi, :hf, 10, :ee, :m, :u, :e)
+                    RETURNING id_evento""", f=ini.date(), hi=ini.time(), hf=(ini + timedelta(hours=2)).time(),
+                                 ee=est_ev["activo"], m=MUN, u=admin, e=esp))[0]["id_evento"]
+                CREADOS["eventos"].append(ie)
+                return ie
+
+            def cta(tipo: str) -> list[str]:
+                """URLs de «Confirmar o cancelar» de los correos capturados."""
+                import re
+                return [u for m in MAILS for u in re.findall(r'href="([^"]+)"', m["html"])
+                        if f"/confirmar/{tipo}/" in u and "Confirmar o cancelar" in m["html"]]
+
+            claves = {"pedidos", "segundos", "recordatorios", "desistidos", "fallidos"}
+
+            A = base(1000)
+            MAILS.clear()
+            PUSH.clear()
+            t_ped = await turno_en(A + timedelta(hours=47))
+            t_sin = await turno_en(A + timedelta(hours=47, minutes=20), ciudadano=otro)
+            t_sin23 = await turno_en(A + timedelta(hours=23), ciudadano=otro)
+            r = await correr(A)
+            f = await turno(t_ped)
+            tok = str(f["token_turno"])
+            check("devuelve las cinco claves", claves <= set(r), r)
+            check("a 47 h con la cuenta activada: un pedido y queda marcado", r.get("pedidos") == 1
+                  and f["confirmacion_pedida_en"] is not None, (r, f["confirmacion_pedida_en"]))
+            urls = cta("turno")
+            check("un correo con «Confirmar o cancelar» que termina en /confirmar/turno/<token>",
+                  [m["to"] for m in MAILS] == [correo] and len(urls) == 1 and urls[0].endswith(f"/confirmar/turno/{tok}"),
+                  (urls, [m["subject"] for m in MAILS]))
+            av = await avisos("turno", t_ped)
+            check("un aviso «Confirmá tu turno» que abre /turnos y dice hasta cuándo", [a["titulo"] for a in av]
+                  == ["Confirmá tu turno"] and av[0]["url_destino"] == "/turnos"
+                  and "Confirmalo antes del" in av[0]["mensaje"] and "el turno se libera para otro vecino" in av[0]["mensaje"], av)
+            check("una notificación «Confirmá tu turno» que abre /turnos", [(p["titulo"], p["c"]) for p in PUSH]
+                  == [("Confirmá tu turno", VECINO)], PUSH)
+            check("cuenta sin activar: no se le pide", (await turno(t_sin))["confirmacion_pedida_en"] is None
+                  and not await avisos("turno", t_sin))
+            check("cuenta sin activar a 23 h: no se desiste", (await turno(t_sin23))["estado"] == "reservado")
+            MAILS.clear()
+            r = await correr(A)
+            check("repetir la corrida: ningún pedido nuevo (idempotente)", r.get("pedidos") == 0 and not MAILS
+                  and len(await avisos("turno", t_ped)) == 1, r)
+            if urls:
+                tok_link = urls[0].rsplit("/", 1)[-1]
+                rr = await c.post(f"/api/v1/turnos/publico/turno/{tok_link}/confirmar", headers=xff())
+                check("el código del link confirma el turno real (POST …/confirmar → 200)", rr.status_code == 200
+                      and (await turno(t_ped))["confirmado_en"] is not None, (rr.status_code, detalle(rr)))
+
+            B = base(1010)
+            MAILS.clear()
+            t_seg = await turno_en(B + timedelta(hours=35))
+            await pedido_hace("turnos", t_seg, B, 12)
+            t_seg_conf = await turno_en(B + timedelta(hours=35, minutes=15), confirmado=True)
+            await pedido_hace("turnos", t_seg_conf, B, 12)
+            t_tarde = await turno_en(B + timedelta(hours=30))
+            r = await correr(B)
+            check("a 35 h, con pedido y sin confirmar: un último aviso", r.get("segundos") == 1
+                  and (await turno(t_seg))["confirmacion_reiterada_en"] is not None, r)
+            check("titulado «Último aviso: confirmá tu turno»", [a["titulo"] for a in await avisos("turno", t_seg)]
+                  == ["Último aviso: confirmá tu turno"], await avisos("turno", t_seg))
+            # (es para mañana y está confirmado: sí recibe el recordatorio del día anterior)
+            check("el confirmado no recibe el último aviso", (await turno(t_seg_conf))["confirmacion_reiterada_en"] is None
+                  and not [a for a in await avisos("turno", t_seg_conf) if a["titulo"].startswith("Último aviso")],
+                  await avisos("turno", t_seg_conf))
+            f = await turno(t_tarde)
+            check("un pedido tardío (cuenta activada a 30 h) no recibe el último aviso en la misma pasada",
+                  r.get("pedidos") == 1 and f["confirmacion_pedida_en"] is not None
+                  and f["confirmacion_reiterada_en"] is None, (r, f["confirmacion_reiterada_en"]))
+            r = await correr(B)
+            check("repetir la corrida: ningún último aviso nuevo", r.get("segundos") == 0, r)
+
+            Cc = base(1020)
+            MAILS.clear()
+            t_des = await turno_en(Cc + timedelta(hours=23))
+            await pedido_hace("turnos", t_des, Cc, 13)
+            t_5h = await turno_en(Cc + timedelta(hours=23, minutes=15))
+            await pedido_hace("turnos", t_5h, Cc, 5)
+            ir_des = await nueva_reserva(await evento_en(Cc + timedelta(hours=23)))
+            await pedido_hace("evento_reservas", ir_des, Cc, 13)
+            r = await correr(Cc)
+            f = await turno(t_des)
+            check("pedido hace 13 h, a 23 h: desistido (turno y entrada)", r.get("desistidos") == 2
+                  and f["estado"] == "cancelado" and f["causa_cancelacion"] == "sin_confirmar", (r, f["estado"]))
+            check("libera la ocupación espejo", f["ocup_activa"] is False, f["ocup_activa"])
+            av = await avisos("turno", t_des)
+            check("aviso «Tu turno quedó sin efecto»", [a["titulo"] for a in av] == ["Tu turno quedó sin efecto"]
+                  and "No lo confirmaste a tiempo y el lugar se liberó." in av[0]["mensaje"], av)
+            fr = await reserva(ir_des)
+            check("la entrada: cancelada con causa sin_confirmar y aviso «Tu entrada quedó sin efecto»",
+                  fr["codigo"] == "cancelada" and fr["causa_cancelacion"] == "sin_confirmar"
+                  and [a["titulo"] for a in await avisos("entrada", ir_des)] == ["Tu entrada quedó sin efecto"], fr)
+            check("pedido hace 5 h: no se desiste", (await turno(t_5h))["estado"] == "reservado")
+
+            Dd = base(1030)
+            t_rec = await turno_en(Dd + timedelta(hours=23), confirmado=True)
+            t_norec = await turno_en(Dd + timedelta(hours=23, minutes=20))
+            r = await correr(Dd)
+            check("confirmado, mañana, reservado antes de hoy: un recordatorio", r.get("recordatorios") == 1
+                  and [a["titulo"] for a in await avisos("turno", t_rec)] == ["Mañana tenés un turno"]
+                  and (await turno(t_rec))["recordado_en"] is not None, r)
+            check("sin confirmar: sin recordatorio", not await avisos("turno", t_norec)
+                  and (await turno(t_norec))["recordado_en"] is None)
+
+            E = base(1040)
+            MAILS.clear()
+            ir_tok = await nueva_reserva(await evento_en(E + timedelta(hours=47)))
+            sin_token = (await reserva(ir_tok))["token_reserva"] is None
+            r = await correr(E)
+            fr = await reserva(ir_tok)
+            urls = cta("entrada")
+            check("reserva del backoffice sin código, a 47 h: pedido con código generado", sin_token
+                  and r.get("pedidos") == 1 and fr["token_reserva"] is not None
+                  and fr["confirmacion_pedida_en"] is not None, (sin_token, r, fr["token_reserva"]))
+            check("y el correo lleva a /confirmar/entrada/<código>", len(urls) == 1
+                  and urls[0].endswith(f"/confirmar/entrada/{fr['token_reserva']}"), urls)
+            check("aviso «Confirmá tu entrada» que abre /entradas",
+                  [(a["titulo"], a["url_destino"]) for a in await avisos("entrada", ir_tok)]
+                  == [("Confirmá tu entrada", "/entradas")], await avisos("entrada", ir_tok))
+
+            Fh = base(1050, time(23, 30))
+            MAILS.clear()
+            t_noche = await turno_en(Fh + timedelta(hours=47))
+            r = await correr(Fh)
+            check("a las 23:30: fuera de horario y nada cambia", r.get("fuera_de_horario") is True
+                  and all(r.get(k) == 0 for k in claves) and (await turno(t_noche))["confirmacion_pedida_en"] is None
+                  and not MAILS, r)
     finally:
         await sql("DELETE FROM ciudadano_aviso WHERE (tipo = 'turno' AND recurso_id = ANY(:t)) "
                   "OR (tipo = 'entrada' AND recurso_id = ANY(:r))", t=CREADOS["turnos"], r=CREADOS["reservas"])

@@ -1,11 +1,16 @@
 """
-ZARIS API — Avisos de turnos y entradas al vecino (PLAN_AVISOS_TURNOS_ENTRADAS.md, mig 144).
+ZARIS API — Avisos de turnos y entradas al vecino (PLAN_AVISOS_TURNOS_ENTRADAS.md, mig 144; confirmación,
+spec docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §7, mig 149).
 
-Momentos: `confirmado` (se reservó), `cambiado` (el municipio cambió fecha, hora, lugar o prestación),
-`cancelado` (por decisión del municipio), `cancelado_a_pedido` (el backoffice lo canceló porque lo pidió
-el vecino; mismo cuerpo que `cancelado`, spec §7) y `recordatorio` (el día anterior). Lo que cancela el
-propio vecino desde la app o la página del correo no avisa: la pantalla ya se lo confirma. El motivo
-interno del agente no va en ningún aviso.
+Momentos: `confirmado` (se reservó; se titula «reservado» para que el vecino no ignore el pedido
+posterior), `cambiado` (el municipio cambió fecha, hora, lugar o prestación), `cancelado` (por decisión
+del municipio), `cancelado_a_pedido` (el backoffice lo canceló porque lo pidió el vecino; mismo cuerpo que
+`cancelado`), `confirmar` y `confirmar_ultimo` (pedido de confirmación 48 h y 36 h antes), `desistido` (no
+confirmó a tiempo y el lugar se liberó) y `recordatorio` (el día anterior, solo a lo confirmado). Lo que
+cancela el propio vecino desde la app o la página del correo no avisa: la pantalla ya se lo confirma. El
+motivo interno del agente no va en ningún aviso.
+
+El proceso automático (`procesar_confirmaciones`, cron cada 30 min) pide, reitera, desiste y recuerda.
 
 Canales: bandeja «Alertas» siempre, notificación si la tiene activada en su teléfono, y correo SOLO a
 quien tiene la cuenta activada (correo confirmado). El recordatorio sale entero solo a cuentas
@@ -32,7 +37,7 @@ from app.core.database import AsyncSessionLocal
 from app.services import email as svc_email
 from app.services.avisos import registrar_aviso_ciudadano
 from app.services.push import enviar_push_ciudadano
-from app.utils.fechas import ahora_local, hoy_local
+from app.utils.fechas import TZ_MUNICIPIO, ahora_local, hoy_local
 
 logger = logging.getLogger("zaris.avisos_turnos")
 
@@ -41,24 +46,40 @@ _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agost
           "octubre", "noviembre", "diciembre")
 
 _TITULOS = {
-    "turno": {"confirmado": "Turno confirmado", "cambiado": "Cambió tu turno",
+    "turno": {"confirmado": "Turno reservado", "cambiado": "Cambió tu turno",
               "cancelado": "El municipio canceló tu turno",
               "cancelado_a_pedido": "Cancelamos tu turno, como pediste",
+              "confirmar": "Confirmá tu turno",
+              "confirmar_ultimo": "Último aviso: confirmá tu turno",
+              "desistido": "Tu turno quedó sin efecto",
               "recordatorio": "Mañana tenés un turno"},
-    "entrada": {"confirmado": "Entrada confirmada", "cambiado": "Cambió el evento de tu entrada",
+    "entrada": {"confirmado": "Entrada reservada", "cambiado": "Cambió el evento de tu entrada",
                 "cancelado": "El municipio canceló tu entrada",
                 "cancelado_a_pedido": "Cancelamos tu entrada, como pediste",
+                "confirmar": "Confirmá tu entrada",
+                "confirmar_ultimo": "Último aviso: confirmá tu entrada",
+                "desistido": "Tu entrada quedó sin efecto",
                 "recordatorio": "Mañana es tu evento"},
 }
 # Momentos de cancelación: mismo cuerpo y misma condición (el turno o la entrada ya no están vigentes).
 MOMENTOS_CANCELACION = ("cancelado", "cancelado_a_pedido")
-# Tope de recordatorios por corrida, municipio y circuito: la tarea corre varias veces y sigue donde quedó.
+# Momentos en los que el turno o la entrada ya no está vigente (el desistido es una cancelación con causa).
+MOMENTOS_BAJA = MOMENTOS_CANCELACION + ("desistido",)
+# Pedidos de confirmación: solo valen mientras siga reservado y sin confirmar.
+MOMENTOS_PEDIDO = ("confirmar", "confirmar_ultimo")
+# Tope por corrida, municipio, paso y circuito: la tarea corre cada 30 min y sigue donde quedó.
 TOPE_POR_CORRIDA = 150
+
+
+def _fecha_hora(momento: datetime) -> str:
+    """«jueves 26 de noviembre a las 10:30 h»."""
+    return (f"{_DIAS[momento.weekday()]} {momento.day} de {_MESES[momento.month - 1]} "
+            f"a las {momento.strftime('%H:%M')} h")
 
 
 def cuando(fecha: date, hora) -> str:
     """«el jueves 26 de noviembre a las 10:30 h»."""
-    return f"el {_DIAS[fecha.weekday()]} {fecha.day} de {_MESES[fecha.month - 1]} a las {hora.strftime('%H:%M')} h"
+    return f"el {_fecha_hora(datetime.combine(fecha, hora))}"
 
 
 def marca_recordatorio(fecha: date) -> Optional[datetime]:
@@ -69,22 +90,36 @@ def marca_recordatorio(fecha: date) -> Optional[datetime]:
 
 async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservado: Optional[str],
                   lugar: Optional[str], lugar_reservado: Optional[str], url: str, recurso_id: int,
-                  con_push: bool) -> Optional[bool]:
+                  con_push: bool, token: Optional[str] = None) -> Optional[bool]:
     """Manda un aviso por sus canales. Devuelve False si un correo que correspondía no salió."""
     activada = bool(fila["activada"])
-    if momento == "recordatorio" and not activada:
+    if momento in ("recordatorio",) + MOMENTOS_PEDIDO and not activada:
         return None
     titulo = _TITULOS[clase][momento]
     texto_cuando = cuando(fila["fecha"], fila["hora_inicio"])
+    inicio = datetime.combine(fila["fecha"], fila["hora_inicio"])
 
     def frase(nombre: Optional[str], sitio: Optional[str]) -> str:
         sujeto = f"{nombre}, " if nombre else ""
+        en_sitio = f", en {sitio}" if sitio else ""
         if momento in MOMENTOS_CANCELACION:
             final = ("Si todavía lo necesitás, podés reservar de nuevo." if clase == "turno"
                      else "La entrada ya no es válida.")
             cuerpo = f"{sujeto}{texto_cuando}. {final}"
+        elif momento == "desistido":
+            cuerpo = (f"{sujeto}{texto_cuando}. No lo confirmaste a tiempo y el lugar se liberó. "
+                      "Si todavía lo necesitás, podés reservar de nuevo.")
+        elif momento in MOMENTOS_PEDIDO:
+            from app.services.confirmacion_turnos import HORAS_VENCIMIENTO
+            vence = _fecha_hora(inicio - timedelta(hours=HORAS_VENCIMIENTO))
+            libera = "el turno se libera" if clase == "turno" else "la entrada se libera"
+            cuerpo = (f"{sujeto}{texto_cuando}{en_sitio}. Confirmalo antes del {vence}: "
+                      f"si no, {libera} para otro vecino.")
         else:
-            cuerpo = f"{sujeto}{texto_cuando}{f', en {sitio}' if sitio else ''}."
+            cuerpo = f"{sujeto}{texto_cuando}{en_sitio}."
+            if (momento == "confirmado" and activada and fila.get("confirmado_en") is None
+                    and fila.get("confirmacion_pedida_en") is None):
+                cuerpo += " 48 h antes te vamos a pedir que lo confirmes."
         return cuerpo[0].upper() + cuerpo[1:]
 
     await registrar_aviso_ciudadano(
@@ -105,15 +140,22 @@ async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservad
             return None
         nombre_mun, logo = await _municipio_branding(db, fila["id_municipio"])
     extra = "Podés ver el detalle y cancelarlo desde el Portal del Ciudadano."
-    if momento in MOMENTOS_CANCELACION:
+    cta_texto = "Ver mis turnos" if clase == "turno" else "Ver mis entradas"
+    cta_url = f"{portal}{url}"
+    if momento in MOMENTOS_BAJA:
         extra = "Podés ver tus reservas en el Portal del Ciudadano."
+    elif momento in MOMENTOS_PEDIDO and token:
+        # La página del correo (pública, por código) muestra el detalle y confirma o cancela con un
+        # botón: el link nunca confirma ni cancela solo (los antivirus de correo abren los links).
+        extra = "Con el botón vas a ver el detalle y podés confirmar que vas o avisar que no vas a ir."
+        cta_texto = "Confirmar o cancelar"
+        cta_url = f"{portal}/confirmar/{clase}/{token}"
     elif clase == "entrada":
         extra = "Para ingresar mostrá el código QR que está en «Mis entradas»."
     return await svc_email.enviar_mail_aviso_vecino(
         to=correo, nombre=fila["nombre"] or "", titulo=titulo, parrafo=html.escape(publica),
-        parrafo_extra=extra, cta_texto="Ver mis turnos" if clase == "turno" else "Ver mis entradas",
-        cta_url=f"{portal}{url}", municipio_nombre=nombre_mun, municipio_logo_url=logo,
-        id_municipio=fila["id_municipio"])
+        parrafo_extra=extra, cta_texto=cta_texto, cta_url=cta_url, municipio_nombre=nombre_mun,
+        municipio_logo_url=logo, id_municipio=fila["id_municipio"])
 
 
 async def avisar_turno(id_turno: int, momento: str, *, con_push: bool = True) -> Optional[bool]:
@@ -124,6 +166,7 @@ async def avisar_turno(id_turno: int, momento: str, *, con_push: bool = True) ->
         async with AsyncSessionLocal() as db:
             f = (await db.execute(text("""
                 SELECT t.id_turno, t.id_ciudadano, t.id_municipio, t.fecha, t.hora_inicio, t.estado,
+                       t.token_turno, t.confirmado_en, t.confirmacion_pedida_en,
                        t.id_espacio_ubicacion, tp.nombre AS prestacion, tp.id_subarea,
                        e.nombre AS lugar, e.direccion, c.nombre, c.email,
                        COALESCE(k.activado AND k.activo, FALSE) AS activada
@@ -136,8 +179,11 @@ async def avisar_turno(id_turno: int, momento: str, *, con_push: bool = True) ->
             """), {"i": id_turno})).mappings().first()
             if not f or datetime.combine(f["fecha"], f["hora_inicio"]) <= ahora_local():
                 return None
-            # El estado puede haber cambiado entre la acción y este aviso.
-            if f["estado"] != ("cancelado" if momento in MOMENTOS_CANCELACION else "reservado"):
+            # El estado puede haber cambiado entre la acción y este aviso (y un pedido de confirmación
+            # no sale si el vecino confirmó en el medio).
+            if f["estado"] != ("cancelado" if momento in MOMENTOS_BAJA else "reservado"):
+                return None
+            if momento in MOMENTOS_PEDIDO and f["confirmado_en"] is not None:
                 return None
             if not await modulo_esta_habilitado(db, f["id_municipio"], "turnos"):
                 return None
@@ -148,14 +194,16 @@ async def avisar_turno(id_turno: int, momento: str, *, con_push: bool = True) ->
             clase="turno", momento=momento, fila=f, que=f["prestacion"],
             que_reservado=None if salud else f["prestacion"], lugar=lugar,
             lugar_reservado=(f["direccion"] or None) if salud else lugar,
-            url="/turnos", recurso_id=id_turno, con_push=con_push)
+            url="/turnos", recurso_id=id_turno, con_push=con_push,
+            token=str(f["token_turno"]) if f["token_turno"] else None)
     except Exception as e:  # noqa: BLE001 — best-effort SIEMPRE
         logger.warning("avisar_turno(%s, %s) falló: %s", id_turno, momento, e)
         return False
 
 
 _SQL_ENTRADA = """
-    SELECT r.id_evento_reserva, r.id_ciudadano, r.id_municipio, ev.nombre AS evento, ev.fecha,
+    SELECT r.id_evento_reserva, r.id_ciudadano, r.id_municipio, r.token_reserva, r.confirmado_en,
+           r.confirmacion_pedida_en, ev.nombre AS evento, ev.fecha,
            ev.hora_inicio, ev.activo AS evento_activo, er.codigo AS estado, ee.codigo AS estado_evento,
            e.nombre AS lugar, e.direccion, c.nombre, c.email,
            COALESCE(k.activado AND k.activo, FALSE) AS activada
@@ -181,7 +229,9 @@ async def avisar_entrada(id_evento_reserva: int, momento: str, *, con_push: bool
                 return None
             evento_vigente = f["evento_activo"] and f["estado_evento"] != "cancelado"
             vigente = f["estado"] == "reservada" and evento_vigente
-            if vigente == (momento in MOMENTOS_CANCELACION):
+            if vigente == (momento in MOMENTOS_BAJA):
+                return None
+            if momento in MOMENTOS_PEDIDO and f["confirmado_en"] is not None:
                 return None
             if not await modulo_esta_habilitado(db, f["id_municipio"], "entradas"):
                 return None
@@ -189,7 +239,7 @@ async def avisar_entrada(id_evento_reserva: int, momento: str, *, con_push: bool
         return await _enviar(
             clase="entrada", momento=momento, fila=f, que=f["evento"], que_reservado=f["evento"],
             lugar=lugar, lugar_reservado=lugar, url="/entradas", recurso_id=id_evento_reserva,
-            con_push=con_push)
+            con_push=con_push, token=str(f["token_reserva"]) if f["token_reserva"] else None)
     except Exception as e:  # noqa: BLE001 — best-effort SIEMPRE
         logger.warning("avisar_entrada(%s, %s) falló: %s", id_evento_reserva, momento, e)
         return False
@@ -212,44 +262,157 @@ async def avisar_evento(id_evento: int, momento: str) -> None:
         await avisar_entrada(int(i), momento)
 
 
-async def enviar_recordatorios(db: AsyncSession, id_municipio: int) -> dict:
-    """Recordatorio del día anterior. Marca primero y manda después: uno solo aunque la tarea se repita.
-    Lo reservado hoy para mañana no se recuerda (recién recibió la confirmación)."""
-    from app.services.municipios.modulos import modulos_habilitados
-    modulos = set(await modulos_habilitados(db, id_municipio))
-    manana = hoy_local() + timedelta(days=1)
-    p = {"m": id_municipio, "f": manana, "hoy": hoy_local(), "tope": TOPE_POR_CORRIDA}
-    activada = """EXISTS (SELECT 1 FROM ciudadano_credencial k
-                           WHERE k.id_ciudadano = x.id_ciudadano AND k.activado AND k.activo)"""
-    antes_de_hoy = "CAST(x.fecha_alta AT TIME ZONE 'America/Argentina/Buenos_Aires' AS date) < :hoy"
+# Proceso automático de confirmación (spec §6.4). Expresiones SQL compartidas por los pasos.
+_ACTIVADA = """EXISTS (SELECT 1 FROM ciudadano_credencial k
+                       WHERE k.id_ciudadano = x.id_ciudadano AND k.activado AND k.activo)"""
+_INICIO_TURNO = "(x.fecha + x.hora_inicio)"
+_INICIO_EVENTO = "(ev.fecha + ev.hora_inicio)"
+# Reservas vigentes de un evento vigente (mismo criterio que desistir_reserva y confirmar_reserva).
+_RESERVA_VIGENTE = """
+      FROM evento_reservas x
+      JOIN eventos ev ON ev.id_evento = x.id_evento AND ev.activo
+      JOIN estado_reserva er ON er.id_estado_reserva = x.id_estado_reserva AND er.codigo = 'reservada'
+      LEFT JOIN estado_evento ee ON ee.id_estado_evento = ev.id_estado_evento
+     WHERE x.id_municipio = :m AND x.activo AND COALESCE(ee.codigo, '') NOT IN ('cancelado', 'finalizado')"""
+_TURNO_VIGENTE = """
+      FROM turnos x
+     WHERE x.id_municipio = :m AND x.activo AND x.estado = 'reservado'"""
+# El segundo pedido es para quien recibió el primero ANTES de las 36 h: a un pedido tardío (cuenta
+# activada a último momento, corrida demorada) no le sigue un «Último aviso» en la pasada siguiente.
+_PEDIDO_ANTES_DEL_SEGUNDO = ("x.confirmacion_pedida_en <= ({inicio} - INTERVAL '{h} hours') "
+                             "AT TIME ZONE 'America/Argentina/Buenos_Aires'")
+
+
+async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
+                                  ahora: Optional[datetime] = None) -> dict:
+    """Una pasada del proceso automático (spec §4 y §6.4) para un municipio, en este orden:
+
+    1. Desistir: con pedido hecho hace 12 h o más, sin confirmar, que empieza en las próximas 24 h
+       (y todavía no empezó) → cancelado con causa `sin_confirmar` y aviso «desistido».
+    2. Pedir: sin pedido ni confirmación, cuenta activada, inicio entre 24 h y 48 h → aviso «confirmar».
+       A una reserva sin código se le genera (el correo lleva a la página por código).
+    3. Reiterar: con pedido, sin confirmar ni segundo pedido, inicio entre 24 h y 36 h → «último aviso».
+    4. Recordar: confirmados, para mañana, reservados antes de hoy → «recordatorio».
+
+    Cada paso marca primero (FOR UPDATE SKIP LOCKED, tope por corrida), commitea y avisa después,
+    best-effort: un correo que no sale no deshace la marca, se cuenta en `fallidos`. Fuera de la
+    franja `VENTANA_AVISOS` no hace nada. `ahora` (hora local, naive) se inyecta en las pruebas.
+    """
+    # Import local: confirmacion_turnos importa `marca_recordatorio` de este módulo.
+    from app.services import confirmacion_turnos as conf
+    from app.services.municipios.modulos import modulo_esta_habilitado
+
+    ahora = ahora or ahora_local()
+    if ahora.tzinfo is not None:
+        ahora = ahora.astimezone(TZ_MUNICIPIO).replace(tzinfo=None)
+    salida: dict[str, Any] = {"pedidos": 0, "segundos": 0, "recordatorios": 0, "desistidos": 0, "fallidos": 0}
+    desde, hasta = conf.VENTANA_AVISOS
+    if not desde <= ahora.hour < hasta:
+        return {**salida, "fuera_de_horario": True}
+
+    con_turnos = await modulo_esta_habilitado(db, id_municipio, "turnos")
+    con_entradas = await modulo_esta_habilitado(db, id_municipio, "entradas")
+    ahora_z = ahora.replace(tzinfo=TZ_MUNICIPIO)
+    p = {"m": id_municipio, "tope": TOPE_POR_CORRIDA, "ahora": ahora, "ahora_z": ahora_z,
+         "vence": ahora + timedelta(hours=conf.HORAS_VENCIMIENTO),
+         "segundo": ahora + timedelta(hours=conf.HORAS_SEGUNDO_PEDIDO),
+         "pedido": ahora + timedelta(hours=conf.HORAS_PEDIDO),
+         "margen": ahora_z - timedelta(hours=conf.HORAS_MARGEN),
+         "manana": ahora.date() + timedelta(days=1), "hoy": ahora.date()}
+
+    def entre(inicio: str, desde_: str, hasta_: str) -> str:
+        return f"{inicio} > CAST(:{desde_} AS timestamp) AND {inicio} <= CAST(:{hasta_} AS timestamp)"
+
+    async def ids(sql: str) -> list[int]:
+        return [int(i) for i in (await db.execute(text(sql), p)).scalars().all()]
+
+    async def avisar(turnos: list[int], entradas: list[int], momento: str) -> None:
+        for i in turnos:
+            salida["fallidos"] += (await avisar_turno(i, momento)) is False
+        for i in entradas:
+            salida["fallidos"] += (await avisar_entrada(i, momento)) is False
+
+    # 1. Desistir. Se toman las filas y el servicio repite las condiciones en su UPDATE (CAS).
     turnos: list[int] = []
     entradas: list[int] = []
-    if "turnos" in modulos:
-        turnos = [int(i) for i in (await db.execute(text(f"""
-            UPDATE turnos SET recordado_en = NOW() WHERE id_turno IN (
-                SELECT x.id_turno FROM turnos x
-                 WHERE x.id_municipio = :m AND x.fecha = :f AND x.activo AND x.estado = 'reservado'
-                   AND x.recordado_en IS NULL AND {antes_de_hoy} AND {activada}
-                 ORDER BY x.hora_inicio, x.id_turno LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
-            RETURNING id_turno"""), p)).scalars().all()]
-    if "entradas" in modulos:
-        entradas = [int(i) for i in (await db.execute(text(f"""
-            UPDATE evento_reservas SET recordado_en = NOW() WHERE id_evento_reserva IN (
-                SELECT x.id_evento_reserva FROM evento_reservas x
-                  JOIN eventos ev ON ev.id_evento = x.id_evento AND ev.activo AND ev.fecha = :f
-                  JOIN estado_reserva er ON er.id_estado_reserva = x.id_estado_reserva AND er.codigo = 'reservada'
-                  LEFT JOIN estado_evento ee ON ee.id_estado_evento = ev.id_estado_evento
-                 WHERE x.id_municipio = :m AND x.activo AND x.recordado_en IS NULL
-                   AND COALESCE(ee.codigo, '') <> 'cancelado' AND {antes_de_hoy} AND {activada}
-                 ORDER BY x.id_evento_reserva LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
-            RETURNING id_evento_reserva"""), p)).scalars().all()]
+    sin_confirmar = ("x.confirmado_en IS NULL AND x.confirmacion_pedida_en IS NOT NULL "
+                     "AND x.confirmacion_pedida_en <= CAST(:margen AS timestamptz)")
+    if con_turnos:
+        for i in await ids(f"""
+                SELECT x.id_turno {_TURNO_VIGENTE} AND {sin_confirmar} AND {entre(_INICIO_TURNO, 'ahora', 'vence')}
+                 ORDER BY x.fecha, x.hora_inicio, x.id_turno LIMIT :tope FOR UPDATE OF x SKIP LOCKED"""):
+            if await conf.desistir_turno(db, i, id_municipio=id_municipio):
+                turnos.append(i)
+    if con_entradas:
+        for i in await ids(f"""
+                SELECT x.id_evento_reserva {_RESERVA_VIGENTE} AND {sin_confirmar}
+                   AND {entre(_INICIO_EVENTO, 'ahora', 'vence')}
+                 ORDER BY ev.fecha, ev.hora_inicio, x.id_evento_reserva LIMIT :tope FOR UPDATE OF x SKIP LOCKED"""):
+            if await conf.desistir_reserva(db, i, id_municipio=id_municipio):
+                entradas.append(i)
     await db.commit()
-    fallidos = 0
-    for i in turnos:
-        fallidos += (await avisar_turno(i, "recordatorio")) is False
-    for i in entradas:
-        fallidos += (await avisar_entrada(i, "recordatorio")) is False
-    salida: dict[str, Any] = {"turnos": len(turnos), "entradas": len(entradas), "fallidos": fallidos}
-    if fallidos:
-        salida["error"] = f"{fallidos} recordatorio(s) sin enviar"
+    salida["desistidos"] = len(turnos) + len(entradas)
+    await avisar(turnos, entradas, "desistido")
+
+    # 2. Pedir confirmación.
+    sin_pedido = f"x.confirmado_en IS NULL AND x.confirmacion_pedida_en IS NULL AND {_ACTIVADA}"
+    turnos = await ids(f"""
+        UPDATE turnos SET confirmacion_pedida_en = CAST(:ahora_z AS timestamptz) WHERE id_turno IN (
+            SELECT x.id_turno {_TURNO_VIGENTE} AND {sin_pedido} AND {entre(_INICIO_TURNO, 'vence', 'pedido')}
+             ORDER BY x.fecha, x.hora_inicio, x.id_turno LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
+        RETURNING id_turno""") if con_turnos else []
+    entradas = await ids(f"""
+        UPDATE evento_reservas SET confirmacion_pedida_en = CAST(:ahora_z AS timestamptz),
+                                   token_reserva = COALESCE(token_reserva, gen_random_uuid())
+         WHERE id_evento_reserva IN (
+            SELECT x.id_evento_reserva {_RESERVA_VIGENTE} AND {sin_pedido}
+               AND {entre(_INICIO_EVENTO, 'vence', 'pedido')}
+             ORDER BY ev.fecha, ev.hora_inicio, x.id_evento_reserva LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
+        RETURNING id_evento_reserva""") if con_entradas else []
+    await db.commit()
+    salida["pedidos"] = len(turnos) + len(entradas)
+    await avisar(turnos, entradas, "confirmar")
+
+    # 3. Último aviso, una sola vez.
+    def reiterable(inicio: str) -> str:
+        return ("x.confirmado_en IS NULL AND x.confirmacion_pedida_en IS NOT NULL "
+                "AND x.confirmacion_reiterada_en IS NULL AND "
+                + _PEDIDO_ANTES_DEL_SEGUNDO.format(inicio=inicio, h=conf.HORAS_SEGUNDO_PEDIDO))
+    turnos = await ids(f"""
+        UPDATE turnos SET confirmacion_reiterada_en = CAST(:ahora_z AS timestamptz) WHERE id_turno IN (
+            SELECT x.id_turno {_TURNO_VIGENTE} AND {reiterable(_INICIO_TURNO)}
+               AND {entre(_INICIO_TURNO, 'vence', 'segundo')}
+             ORDER BY x.fecha, x.hora_inicio, x.id_turno LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
+        RETURNING id_turno""") if con_turnos else []
+    entradas = await ids(f"""
+        UPDATE evento_reservas SET confirmacion_reiterada_en = CAST(:ahora_z AS timestamptz)
+         WHERE id_evento_reserva IN (
+            SELECT x.id_evento_reserva {_RESERVA_VIGENTE} AND {reiterable(_INICIO_EVENTO)}
+               AND {entre(_INICIO_EVENTO, 'vence', 'segundo')}
+             ORDER BY ev.fecha, ev.hora_inicio, x.id_evento_reserva LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
+        RETURNING id_evento_reserva""") if con_entradas else []
+    await db.commit()
+    salida["segundos"] = len(turnos) + len(entradas)
+    await avisar(turnos, entradas, "confirmar_ultimo")
+
+    # 4. Recordatorio del día anterior, solo a lo confirmado. Lo reservado hoy no se recuerda (recién
+    #    recibió el aviso de la reserva).
+    recordable = ("x.confirmado_en IS NOT NULL AND x.recordado_en IS NULL AND "
+                  "CAST(x.fecha_alta AT TIME ZONE 'America/Argentina/Buenos_Aires' AS date) < :hoy AND " + _ACTIVADA)
+    turnos = await ids(f"""
+        UPDATE turnos SET recordado_en = CAST(:ahora_z AS timestamptz) WHERE id_turno IN (
+            SELECT x.id_turno {_TURNO_VIGENTE} AND x.fecha = :manana AND {recordable}
+             ORDER BY x.hora_inicio, x.id_turno LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
+        RETURNING id_turno""") if con_turnos else []
+    entradas = await ids(f"""
+        UPDATE evento_reservas SET recordado_en = CAST(:ahora_z AS timestamptz) WHERE id_evento_reserva IN (
+            SELECT x.id_evento_reserva {_RESERVA_VIGENTE} AND ev.fecha = :manana AND {recordable}
+             ORDER BY ev.hora_inicio, x.id_evento_reserva LIMIT :tope FOR UPDATE OF x SKIP LOCKED)
+        RETURNING id_evento_reserva""") if con_entradas else []
+    await db.commit()
+    salida["recordatorios"] = len(turnos) + len(entradas)
+    await avisar(turnos, entradas, "recordatorio")
+
+    if salida["fallidos"]:
+        salida["error"] = f"{salida['fallidos']} aviso(s) sin enviar"
     return salida
