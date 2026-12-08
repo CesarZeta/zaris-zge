@@ -3,6 +3,8 @@ import { Download, X } from 'lucide-react'
 import { useTurnos, useAtencionesCiudadano, usePuedeHistoriaClinica } from '../hooks/useTurnos'
 import { CiudadanoSearch } from '../../agenda/components/CiudadanoSearch'
 import { TurnoDetalleModal } from '../components/TurnoDetalleModal'
+import { EstadoConfirmacion, PillDesistido } from '../components/EstadoConfirmacion'
+import { esDesistido, estadoVisibleTurno, inicioLocalMs } from '../lib/confirmacion'
 import { AtencionItem } from '../components/HistorialAtenciones'
 import { HistoriaClinicaPanel } from '../components/HistoriaClinica'
 import { useNotificationsStore } from '../../../stores/notifications'
@@ -11,7 +13,7 @@ import { VALORES_ORDEN_TURNOS } from '../lib/ordenTurnos'
 import { ThOrden, ordenarFilas, useOrden } from '../../../ui/orden'
 import { listarAtenciones } from '../api/turnosApi'
 import type { CiudadanoMinimo } from '../../agenda/types/agenda'
-import type { EstadoTurno, OrdenTurnos, Turno, TurnoAtencion } from '../types/turno'
+import type { CausaCancelacion, EstadoTurno, OrdenTurnos, Turno, TurnoAtencion } from '../types/turno'
 
 const ESTADO_COLOR: Record<EstadoTurno, { bg: string; fg: string }> = {
   reservado: { bg: 'rgba(245,127,23,0.14)', fg: '#b35900' },
@@ -89,7 +91,7 @@ export function Consultas() {
         dni: t.ciudadano_dni ?? '',
         atiende: t.recurso_nombre ?? t.agente_nombre ?? '',
         prestacion: t.prestacion_nombre ?? '',
-        estado: t.estado,
+        estado: estadoVisibleTurno(t),
         observaciones: esRealizadas
           ? (at ? `${at.intervencion}${at.recomendaciones ? ` | Recomendaciones: ${at.recomendaciones}` : ''}` : (t.observaciones ?? ''))
           : (t.observaciones ?? ''),
@@ -175,13 +177,14 @@ export function Consultas() {
                     <ThOrden campo="atiende" orden={orden} onOrdenar={alternar} style={th}>Atiende</ThOrden>
                     <ThOrden campo="prestacion" orden={orden} onOrdenar={alternar} style={th}>Prestación</ThOrden>
                     <ThOrden campo="estado" orden={orden} onOrdenar={alternar} style={th}>Estado</ThOrden>
+                    <th style={th}>Confirmación</th>
                     <th style={th}>Observaciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {turnosQ.isLoading && <tr><td colSpan={5} style={empty}>Cargando…</td></tr>}
+                  {turnosQ.isLoading && <tr><td colSpan={6} style={empty}>Cargando…</td></tr>}
                   {!turnosQ.isLoading && turnos.length === 0 && (
-                    <tr><td colSpan={5} style={empty}>El ciudadano no tiene turnos registrados (o están fuera de tu alcance de consulta).</td></tr>
+                    <tr><td colSpan={6} style={empty}>El ciudadano no tiene turnos registrados (o están fuera de tu alcance de consulta).</td></tr>
                   )}
                   {turnos.map((t) => (
                     <tr key={t.id_turno} onClick={() => setDetalle(t)} style={{ cursor: 'pointer' }} title="Ver detalle del turno">
@@ -198,7 +201,10 @@ export function Consultas() {
                         </div>
                       </td>
                       <td style={td}>{t.prestacion_nombre ?? '—'}</td>
-                      <td style={td}><EstadoBadge estado={t.estado} /></td>
+                      <td style={td}><EstadoBadge estado={t.estado} causa={t.causa_cancelacion} /></td>
+                      <td style={td}>
+                        <EstadoConfirmacion {...t} inicioMs={inicioLocalMs(t.fecha, t.hora_inicio)} />
+                      </td>
                       <td style={{ ...td, maxWidth: 240, color: 'var(--fg-3)', whiteSpace: 'pre-wrap' }}>{t.observaciones ?? ''}</td>
                     </tr>
                   ))}
@@ -223,7 +229,7 @@ export function Consultas() {
                       <span style={{ fontSize: 12, color: 'var(--fg-3)' }}>
                         {t.recurso_nombre ?? t.agente_nombre ?? '—'} · {t.id_espacio != null ? 'Lugar de atención' : 'Agente'}
                       </span>
-                      <span style={{ marginLeft: 'auto' }}><EstadoBadge estado={t.estado} /></span>
+                      <span style={{ marginLeft: 'auto' }}><EstadoBadge estado={t.estado} causa={t.causa_cancelacion} /></span>
                     </div>
                     {at ? (
                       <AtencionItem a={at} />
@@ -246,7 +252,8 @@ export function Consultas() {
   )
 }
 
-function EstadoBadge({ estado }: { estado: EstadoTurno }) {
+function EstadoBadge({ estado, causa }: { estado: EstadoTurno; causa: CausaCancelacion | null }) {
+  if (esDesistido(estado, causa)) return <PillDesistido />
   const c = ESTADO_COLOR[estado]
   return (
     <span style={{ background: c.bg, color: c.fg, fontSize: '0.72rem', fontWeight: 600, padding: '2px 9px', borderRadius: 999, textTransform: 'capitalize' }}>
@@ -293,7 +300,7 @@ const card: React.CSSProperties = {
   borderRadius: 12, overflowX: 'auto',
 }
 const table: React.CSSProperties = {
-  width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.84rem', minWidth: 720,
+  width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.84rem', minWidth: 840,
 }
 const th: React.CSSProperties = {
   textAlign: 'left', fontWeight: 600, fontSize: '0.72rem', textTransform: 'uppercase',

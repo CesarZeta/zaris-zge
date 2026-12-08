@@ -1,5 +1,6 @@
 import { api } from '../../../lib/api'
 import type {
+  CancelarConCausaBody,
   GuardiaAtencion,
   GuardiaAtenderBody,
   CrearTurnoBody,
@@ -66,8 +67,13 @@ export const obtenerHistoriaClinica = (id_ciudadano: number, contexto: HistoriaC
     params: { id_ciudadano, contexto, limit, offset, ...(motivo ? { motivo } : {}) },
   })
 
-export const cancelarTurno = (id_turno: number) =>
-  api.patch<Turno>(`/api/v1/turnos/${id_turno}/cancelar`)
+/** Siempre con la causa elegida en el backoffice (spec §4.5); el motivo es interno. */
+export const cancelarTurno = (id_turno: number, body: CancelarConCausaBody) =>
+  api.patch<Turno>(`/api/v1/turnos/${id_turno}/cancelar`, body)
+
+/** «Confirmó»: el vecino avisó por teléfono o en ventanilla (spec §4.6). 409 con texto si no se puede. */
+export const confirmarTurno = (id_turno: number) =>
+  api.patch<Turno>(`/api/v1/turnos/${id_turno}/confirmar`)
 
 // --- Colero (mig 105, F3 plan ATENCION) ---
 

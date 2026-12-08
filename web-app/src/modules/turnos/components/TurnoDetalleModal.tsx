@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../../agenda/components/Modal'
 import { Button } from '../../../ui'
-import { useAtencionesCiudadano, usePuedeHistoriaClinica } from '../hooks/useTurnos'
+import { useAtencionesCiudadano, useConfirmarTurno, usePuedeHistoriaClinica } from '../hooks/useTurnos'
 import { HistorialAtenciones, AtencionItem } from './HistorialAtenciones'
 import { HistoriaClinicaPanel } from './HistoriaClinica'
+import { EstadoConfirmacion, PillDesistido } from './EstadoConfirmacion'
+import { CAUSA_ETIQUETA, esDesistido, inicioLocalMs, puedeConfirmar } from '../lib/confirmacion'
+import { useNotificationsStore } from '../../../stores/notifications'
 import type { EstadoTurno, Turno } from '../types/turno'
 
 const ESTADO_LABEL: Record<EstadoTurno, string> = {
@@ -24,7 +27,8 @@ const ESTADO_COLOR: Record<EstadoTurno, { bg: string; fg: string }> = {
 type Solapa = 'turno' | 'historia' | 'clinica'
 
 /**
- * Detalle de un turno (solo lectura). Se abre al clickear un turno en la lista,
+ * Detalle de un turno. La única acción es «Confirmó» (spec §4.6): cierra el modal al confirmar y el
+ * resultado llega por toast (CLAUDE.md §23); el resto es de lectura. Se abre al clickear un turno en la lista,
  * la agenda o atendidos. Solapas: datos del turno (+ su atención registrada si
  * la tiene), historia de atenciones del ciudadano (mig 86) y — solo si el
  * backend lo permite (`/permiso`, F5) — la historia clínica unificada, que
@@ -33,6 +37,8 @@ type Solapa = 'turno' | 'historia' | 'clinica'
 export function TurnoDetalleModal({ turno, onClose }: { turno: Turno | null; onClose: () => void }) {
   const [solapa, setSolapa] = useState<Solapa>('turno')
   const puedeHC = usePuedeHistoriaClinica()
+  const push = useNotificationsStore((s) => s.push)
+  const confirmar = useConfirmarTurno()
 
   useEffect(() => {
     if (turno) setSolapa('turno')
@@ -45,6 +51,18 @@ export function TurnoDetalleModal({ turno, onClose }: { turno: Turno | null; onC
 
   if (!turno) return null
   const c = ESTADO_COLOR[turno.estado]
+  const inicioMs = inicioLocalMs(turno.fecha, turno.hora_inicio)
+  const ofrecerConfirmo = puedeConfirmar(turno.estado, turno.confirmado_en, inicioMs)
+
+  async function doConfirmar(t: Turno) {
+    onClose()
+    try {
+      await confirmar.mutateAsync(t.id_turno)
+      push({ kind: 'success', title: 'Turno confirmado', body: t.ciudadano_nombre ?? undefined })
+    } catch (e) {
+      push({ kind: 'error', title: 'No se pudo confirmar', body: (e as Error).message })
+    }
+  }
 
   return (
     <Modal
@@ -52,7 +70,17 @@ export function TurnoDetalleModal({ turno, onClose }: { turno: Turno | null; onC
       onClose={onClose}
       title={`Turno · ${turno.fecha} ${turno.hora_inicio.slice(0, 5)}`}
       width={solapa === 'clinica' ? 720 : 640}
-      footer={<Button variant="ghost" onClick={onClose}>Cerrar</Button>}
+      footer={
+        <>
+          {ofrecerConfirmo && (
+            <Button variant="accent" onClick={() => doConfirmar(turno)}
+                    title="El vecino avisó (por teléfono o en ventanilla) que va a ir">
+              Confirmó
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onClose}>Cerrar</Button>
+        </>
+      }
     >
       {/* Solapas */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
@@ -71,9 +99,11 @@ export function TurnoDetalleModal({ turno, onClose }: { turno: Turno | null; onC
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={grid2}>
             <Dato label="Estado">
-              <span style={{ background: c.bg, color: c.fg, fontSize: '0.74rem', fontWeight: 600, padding: '2px 10px', borderRadius: 999 }}>
-                {ESTADO_LABEL[turno.estado]}
-              </span>
+              {esDesistido(turno.estado, turno.causa_cancelacion) ? <PillDesistido /> : (
+                <span style={{ background: c.bg, color: c.fg, fontSize: '0.74rem', fontWeight: 600, padding: '2px 10px', borderRadius: 999 }}>
+                  {ESTADO_LABEL[turno.estado]}
+                </span>
+              )}
             </Dato>
             <Dato label="Fecha y hora">
               <span style={mono}>{turno.fecha} · {turno.hora_inicio.slice(0, 5)}–{turno.hora_fin.slice(0, 5)}</span>
@@ -87,6 +117,16 @@ export function TurnoDetalleModal({ turno, onClose }: { turno: Turno | null; onC
               <span style={meta}> · {turno.id_espacio != null ? 'Lugar de atención' : 'Agente'}</span>
             </Dato>
             <Dato label="Prestación">{turno.prestacion_nombre ?? '—'}</Dato>
+            {(turno.estado === 'reservado' || turno.estado === 'llamado') && (
+              <Dato label="Confirmación">
+                <EstadoConfirmacion {...turno} inicioMs={inicioMs} />
+              </Dato>
+            )}
+            {turno.estado === 'cancelado' && (
+              <Dato label="Cancelado">
+                {turno.causa_cancelacion ? CAUSA_ETIQUETA[turno.causa_cancelacion] : <span style={meta}>Sin dato de quién lo canceló</span>}
+              </Dato>
+            )}
             {turno.registra_atencion && (
               <Dato label="Tipo">
                 <span style={{ background: 'rgba(245,78,0,0.12)', color: 'var(--zaris-orange)', fontSize: '0.74rem', fontWeight: 600, padding: '2px 10px', borderRadius: 999 }}>
@@ -95,6 +135,13 @@ export function TurnoDetalleModal({ turno, onClose }: { turno: Turno | null; onC
               </Dato>
             )}
           </div>
+
+          {turno.estado === 'cancelado' && turno.motivo_cancelacion && (
+            <Dato label="Motivo de la cancelación">
+              <span style={{ whiteSpace: 'pre-wrap', color: 'var(--fg-2)', fontSize: 13 }}>{turno.motivo_cancelacion}</span>
+              <div style={meta}>Solo lo ve el personal del municipio.</div>
+            </Dato>
+          )}
 
           {turno.observaciones && (
             <Dato label="Observaciones">

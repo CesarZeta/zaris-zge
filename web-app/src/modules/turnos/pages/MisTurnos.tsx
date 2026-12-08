@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
-import { useTurnos, useCumplirTurno, useCancelarTurno } from '../hooks/useTurnos'
+import { useTurnos, useCumplirTurno, useCancelarTurno, useConfirmarTurno } from '../hooks/useTurnos'
 import { TurnoFormModal } from '../components/TurnoFormModal'
 import { CumplirTurnoModal } from '../components/CumplirTurnoModal'
 import { TurnoDetalleModal } from '../components/TurnoDetalleModal'
-import { ConfirmModal } from '../../agenda/components/ConfirmModal'
+import { CancelarConCausaModal } from '../components/CancelarConCausaModal'
+import { EstadoConfirmacion, PillDesistido } from '../components/EstadoConfirmacion'
+import { esDesistido, inicioLocalMs, puedeConfirmar } from '../lib/confirmacion'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { AvisoBuscar } from '../../../ui/busqueda'
 import { ThOrden, ordenarFilas, useOrden } from '../../../ui/orden'
 import { VALORES_ORDEN_TURNOS } from '../lib/ordenTurnos'
 import { LIMITE_TURNOS } from '../api/turnosApi'
-import type { CumplirTurnoBody, EstadoTurno, OrdenTurnos, Turno } from '../types/turno'
+import type {
+  CausaCancelacion, CausaCancelacionBackoffice, CumplirTurnoBody, EstadoTurno, OrdenTurnos, Turno,
+} from '../types/turno'
 
 // Fecha "hoy" en hora local del municipio (AR = UTC-3, sin DST). El
 // .toISOString() del navegador da UTC: entre las 21:00 y 00:00 locales adelanta
@@ -65,6 +69,7 @@ export function MisTurnos() {
   const { orden, alternar } = useOrden<OrdenTurnos>()
   const cumplir = useCumplirTurno()
   const cancelar = useCancelarTurno()
+  const confirmar = useConfirmarTurno()
 
   const turnos = data ?? []
   const hoy = hoy_local()
@@ -108,13 +113,22 @@ export function MisTurnos() {
     }
   }
 
-  async function doCancelar(t: Turno) {
+  async function doCancelar(t: Turno, causa: CausaCancelacionBackoffice, motivo: string | undefined) {
     setConfirmCancelar(null)
     try {
-      await cancelar.mutateAsync(t.id_turno)
+      await cancelar.mutateAsync({ id_turno: t.id_turno, causa, motivo })
       push({ kind: 'success', title: 'Turno cancelado' })
     } catch (e) {
       push({ kind: 'error', title: 'No se pudo cancelar', body: (e as Error).message })
+    }
+  }
+
+  async function doConfirmar(t: Turno) {
+    try {
+      await confirmar.mutateAsync(t.id_turno)
+      push({ kind: 'success', title: 'Turno confirmado', body: t.ciudadano_nombre ?? undefined })
+    } catch (e) {
+      push({ kind: 'error', title: 'No se pudo confirmar', body: (e as Error).message })
     }
   }
 
@@ -183,13 +197,14 @@ export function MisTurnos() {
               <ThOrden campo="atiende" orden={orden} onOrdenar={alternar} style={th}>Atiende</ThOrden>
               <ThOrden campo="prestacion" orden={orden} onOrdenar={alternar} style={th}>Prestación</ThOrden>
               <ThOrden campo="estado" orden={orden} onOrdenar={alternar} style={th}>Estado</ThOrden>
+              <th style={th}>Confirmación</th>
               <th style={{ ...th, textAlign: 'right' }}>Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={6} style={empty}>Cargando…</td></tr>}
+            {isLoading && <tr><td colSpan={7} style={empty}>Cargando…</td></tr>}
             {!isLoading && !isError && filtrados.length === 0 && (
-              <tr><td colSpan={6} style={empty}>
+              <tr><td colSpan={7} style={empty}>
                 {tiempo === 'pendientes' ? 'No tenés turnos pendientes. ¡Al día!' : 'No hay turnos para este filtro.'}
               </td></tr>
             )}
@@ -212,15 +227,26 @@ export function MisTurnos() {
                   </div>
                 </td>
                 <td style={td}>{t.prestacion_nombre ?? '—'}</td>
-                <td style={td}><EstadoBadge estado={t.estado} /></td>
+                <td style={td}><EstadoBadge estado={t.estado} causa={t.causa_cancelacion} /></td>
+                <td style={td}>
+                  <EstadoConfirmacion {...t} inicioMs={inicioLocalMs(t.fecha, t.hora_inicio)} />
+                </td>
                 <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                  {puedeConfirmar(t.estado, t.confirmado_en, inicioLocalMs(t.fecha, t.hora_inicio)) && (
+                    <button
+                      onClick={() => doConfirmar(t)}
+                      disabled={confirmar.isPending && confirmar.variables === t.id_turno}
+                      style={{ ...btnGhostSm, marginRight: 4 }}
+                      title="El vecino avisó (por teléfono o en ventanilla) que va a ir"
+                    >Confirmó</button>
+                  )}
                   {t.estado === 'reservado' ? (
                     <>
                       <button onClick={() => { setEditTurno(t) }} style={btnGhostSm}>Reprogramar</button>
                       <button onClick={() => setConfirmCumplir(t)} style={{ ...btnSuccessSm, marginLeft: 4 }}>Cumplir</button>
                       <button onClick={() => setConfirmCancelar(t)} style={{ ...btnDangerSm, marginLeft: 4 }}>Cancelar</button>
                     </>
-                  ) : (
+                  ) : !puedeConfirmar(t.estado, t.confirmado_en, inicioLocalMs(t.fecha, t.hora_inicio)) && (
                     <span style={{ color: 'var(--fg-3)', fontSize: '0.78rem' }}>—</span>
                   )}
                 </td>
@@ -237,13 +263,11 @@ export function MisTurnos() {
         onConfirm={(body) => confirmCumplir && doCumplir(confirmCumplir, body)}
         onCancel={() => setConfirmCumplir(null)}
       />
-      <ConfirmModal
+      <CancelarConCausaModal
         open={confirmCancelar != null}
-        title="Cancelar turno"
-        message={`Cancelar el turno de ${confirmCancelar?.ciudadano_nombre ?? ''}? Libera el bloque en la agenda.`}
-        confirmLabel="Cancelar turno"
-        danger
-        onConfirm={() => confirmCancelar && doCancelar(confirmCancelar)}
+        titulo="Cancelar turno"
+        mensaje={`¿Cancelar el turno de ${confirmCancelar?.ciudadano_nombre ?? ''}? Libera el bloque en la agenda.`}
+        onConfirm={(causa, motivo) => confirmCancelar && doCancelar(confirmCancelar, causa, motivo)}
         onCancel={() => setConfirmCancelar(null)}
       />
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -277,7 +301,8 @@ function Pill({ children }: { children: React.ReactNode }) {
   )
 }
 
-function EstadoBadge({ estado }: { estado: EstadoTurno }) {
+function EstadoBadge({ estado, causa }: { estado: EstadoTurno; causa: CausaCancelacion | null }) {
+  if (esDesistido(estado, causa)) return <PillDesistido />
   const c = ESTADO_COLOR[estado]
   return (
     <span style={{
@@ -340,7 +365,7 @@ const card: React.CSSProperties = {
 }
 
 const table: React.CSSProperties = {
-  width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.84rem', minWidth: 760,
+  width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: '0.84rem', minWidth: 880,
 }
 
 const th: React.CSSProperties = {

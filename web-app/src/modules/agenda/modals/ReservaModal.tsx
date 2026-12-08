@@ -1,12 +1,18 @@
 import { useState } from 'react'
 import { CheckCircle, X as XIcon, QrCode } from 'lucide-react'
 import { Modal } from '../components/Modal'
-import { ConfirmModal } from '../components/ConfirmModal'
+// Cancelar con causa y la marca de confirmación son los de Turnos: misma regla para las dos (spec §8.3).
+import { CancelarConCausaModal } from '../../turnos/components/CancelarConCausaModal'
+import { EstadoConfirmacion, PillDesistido } from '../../turnos/components/EstadoConfirmacion'
+import { CAUSA_ETIQUETA, esDesistido, inicioLocalMs, puedeConfirmar } from '../../turnos/lib/confirmacion'
+import type { CausaCancelacionBackoffice } from '../../turnos/types/turno'
 import { CiudadanoSearch } from '../components/CiudadanoSearch'
 import { QRDisplay } from '../components/QRDisplay'
 import { Button } from '../../../ui'
 import { useEventoDetalle } from '../hooks/useEventos'
-import { useReservas, useCrearReserva, useMarcarAsistio, useCancelarReserva, useAcreditarQR } from '../hooks/useReservas'
+import {
+  useReservas, useCrearReserva, useMarcarAsistio, useCancelarReserva, useConfirmarReserva, useAcreditarQR,
+} from '../hooks/useReservas'
 import { useNotificationsStore } from '../../../stores/notifications'
 import type { CiudadanoMinimo, OrigenReserva } from '../types/agenda'
 
@@ -23,6 +29,7 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
   const crear = useCrearReserva(idEvento ?? 0)
   const asistio = useMarcarAsistio()
   const cancelar = useCancelarReserva()
+  const confirmar = useConfirmarReserva()
   const acreditarQR = useAcreditarQR()
   const [cid, setCid] = useState<CiudadanoMinimo | null>(null)
   const [origen, setOrigen] = useState<OrigenReserva>('backoffice')
@@ -64,13 +71,23 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
     }
   }
 
-  async function doCancelar(id: number) {
+  async function doCancelar(id: number, causa: CausaCancelacionBackoffice, motivo: string | undefined) {
     setConfirmCancelId(null)
     try {
-      await cancelar.mutateAsync(id)
+      await cancelar.mutateAsync({ idReserva: id, causa, motivo })
       push({ kind: 'success', title: 'Reserva cancelada' })
     } catch (e) {
       push({ kind: 'error', title: 'No se pudo cancelar', body: (e as Error).message })
+    }
+  }
+
+  async function doConfirmar(id: number) {
+    try {
+      await confirmar.mutateAsync(id)
+      push({ kind: 'success', title: 'Reserva confirmada' })
+    } catch (e) {
+      // 403 (otra gestión) o 409 (cancelada, evento empezado…): el backend manda el texto.
+      push({ kind: 'error', title: 'No se pudo confirmar', body: (e as Error).message })
     }
   }
 
@@ -81,6 +98,8 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
   const cupoLleno = cupoDisponible !== null && cupoDisponible <= 0
   const usaQR = detalle.data ? detalle.data.tipo_qr !== 'ninguno' : false
   const puedeReservar = !!cid && !cupoLleno && !crear.isPending
+  // Inicio del evento: con menos de 24 h y sin pedido ya no se pide confirmación («No requiere»).
+  const inicioEventoMs = inicioLocalMs(detalle.data?.fecha, detalle.data?.hora_inicio)
 
   return (
     <Modal
@@ -173,15 +192,32 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
-                <div style={{ fontSize: 13 }}>
+                <div style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <strong>{r.ciudadano_apellido}, {r.ciudadano_nombre}</strong>
-                  <span style={{ color: 'var(--fg-3)', marginLeft: 6, fontFamily: 'var(--font-mono)', fontSize: 11 }}>· {r.estado_codigo}</span>
+                  {esDesistido(r.estado_codigo, r.causa_cancelacion) ? <PillDesistido femenino /> : (
+                    <span style={{ color: 'var(--fg-3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>· {r.estado_codigo}</span>
+                  )}
+                  <EstadoConfirmacion {...r} estado={r.estado_codigo} inicioMs={inicioEventoMs} femenino />
                 </div>
+                {r.estado_codigo === 'cancelada' && (r.causa_cancelacion || r.motivo_cancelacion) && (
+                  <div style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+                    {r.causa_cancelacion ? CAUSA_ETIQUETA[r.causa_cancelacion] : 'Sin dato de quién la canceló'}
+                    {r.motivo_cancelacion && <> · {r.motivo_cancelacion}</>}
+                  </div>
+                )}
                 {r.qr_codigo && (
                   <div style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}>{r.qr_codigo}</div>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {puedeConfirmar(r.estado_codigo, r.confirmado_en, inicioEventoMs) && (
+                  <button
+                    onClick={() => doConfirmar(r.id_evento_reserva)}
+                    disabled={confirmar.isPending && confirmar.variables === r.id_evento_reserva}
+                    style={btnConfirmo}
+                    title="El vecino avisó (por teléfono o en ventanilla) que va a ir"
+                  >Confirmó</button>
+                )}
                 {r.qr_codigo && r.estado_codigo !== 'cancelada' && (
                   <button
                     onClick={() => setQrExpandedId((cur) => cur === r.id_evento_reserva ? null : r.id_evento_reserva)}
@@ -211,13 +247,12 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
           </div>
         ))}
       </div>
-      <ConfirmModal
+      <CancelarConCausaModal
         open={confirmCancelId != null}
-        title="Cancelar reserva"
-        message="Cancelar esta reserva? Libera el cupo del evento."
-        confirmLabel="Cancelar reserva"
-        danger
-        onConfirm={() => confirmCancelId != null && doCancelar(confirmCancelId)}
+        titulo="Cancelar reserva"
+        mensaje="¿Cancelar esta reserva? Libera el cupo del evento."
+        etiquetaConfirmar="Cancelar reserva"
+        onConfirm={(causa, motivo) => confirmCancelId != null && doCancelar(confirmCancelId, causa, motivo)}
         onCancel={() => setConfirmCancelId(null)}
       />
     </Modal>
@@ -228,6 +263,12 @@ const inp: React.CSSProperties = {
   fontFamily: 'var(--font-display)', fontSize: 13,
   padding: '6px 10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)',
   background: 'var(--surface-100)', outline: 'none',
+}
+
+const btnConfirmo: React.CSSProperties = {
+  fontFamily: 'var(--font-display)', fontSize: '0.76rem', fontWeight: 500, cursor: 'pointer',
+  padding: '4px 9px', borderRadius: 8, background: 'transparent', color: 'var(--fg-2)',
+  border: '1px solid var(--border-medium)',
 }
 
 const iconBtn: React.CSSProperties = {

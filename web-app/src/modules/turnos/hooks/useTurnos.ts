@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelarTurno,
+  confirmarTurno,
   llamarTurno,
   marcarAusente,
   crearPrestacion,
@@ -23,6 +24,7 @@ import {
 } from '../api/turnosApi'
 import { useAuthStore } from '../../../stores/auth'
 import type {
+  CancelarConCausaBody,
   CrearTurnoBody,
   GuardiaAtenderBody,
   CumplirTurnoBody,
@@ -219,7 +221,17 @@ export function useHistoriaClinica(
 export function useCancelarTurno() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id_turno: number) => cancelarTurno(id_turno),
+    mutationFn: ({ id_turno, ...body }: { id_turno: number } & CancelarConCausaBody) =>
+      cancelarTurno(id_turno, body),
+    onSuccess: () => invalidar(qc),
+  })
+}
+
+/** «Confirmó» (spec §4.6): invalida lo mismo que cancelar (listado, mesa y contadores). */
+export function useConfirmarTurno() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id_turno: number) => confirmarTurno(id_turno),
     onSuccess: () => invalidar(qc),
   })
 }

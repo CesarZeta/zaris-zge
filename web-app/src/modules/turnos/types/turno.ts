@@ -1,5 +1,30 @@
 // mig 105 (colero): reservado -> llamado -> cumplido | ausente; y -> cancelado
 export type EstadoTurno = 'reservado' | 'llamado' | 'cumplido' | 'ausente' | 'cancelado'
+/** Quién canceló (mig 149). `sin_confirmar` = «Desistido»: la pone el proceso automático. */
+export type CausaCancelacion = 'vecino' | 'municipio' | 'sin_confirmar'
+/** Lo único que elige el backoffice al cancelar (spec §4.5). */
+export type CausaCancelacionBackoffice = 'vecino' | 'municipio'
+
+/** Body de PATCH /turnos/{id}/cancelar y /agenda/reservas/{id}/cancelar. El
+ *  motivo es interno: nunca sale al vecino (≤ 500 caracteres). */
+export interface CancelarConCausaBody {
+  causa: CausaCancelacionBackoffice
+  motivo?: string
+}
+
+/** Campos de confirmación que trae cada turno, reserva y fila de la Mesa (mig 149). */
+export interface CamposConfirmacion {
+  confirmacion_pedida_en: string | null
+  confirmado_en: string | null
+  /** Inicio − 24 h: solo si se pidió y no confirmó. */
+  vence_confirmacion: string | null
+  causa_cancelacion: CausaCancelacion | null
+  /** Interno: solo el backoffice lo ve. */
+  motivo_cancelacion: string | null
+  /** La cuenta del vecino está activada: se le pide confirmación. false = «No requiere». */
+  pide_confirmacion: boolean | null
+}
+
 export type ClasePrestacion = 'atencion' | 'reserva_espacio'
 export type TipoRecurso = 'agente' | 'espacio'
 
@@ -39,7 +64,7 @@ export interface PrestacionInput {
   registra_atencion?: boolean
 }
 
-export interface Turno {
+export interface Turno extends CamposConfirmacion {
   id_turno: number
   id_ciudadano: number
   ciudadano_nombre: string | null
@@ -148,7 +173,8 @@ export interface MesaRango {
   hora_fin: string
 }
 
-export interface MesaOcupacion {
+/** Los campos de confirmación solo llegan en un turno de ESTA ubicación (si no, null). */
+export interface MesaOcupacion extends CamposConfirmacion {
   id_ocupacion: number
   tipo: string // 'turno' | 'evento' | 'ot' | 'bloqueo'
   hora_inicio: string

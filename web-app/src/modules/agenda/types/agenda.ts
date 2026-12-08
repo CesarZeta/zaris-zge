@@ -1,5 +1,7 @@
 // Tipos del modulo Agenda - matchean los schemas Pydantic v2 del backend.
 
+import type { CamposConfirmacion } from '../../turnos/types/turno'
+
 export type TipoRecurso = 'agente' | 'equipo' | 'espacio'
 export type TipoOcupacion = 'ot' | 'evento' | 'turno' | 'bloqueo'
 export type TipoQR = 'nominal' | 'generico' | 'ninguno'
@@ -73,7 +75,9 @@ export interface EncargadoCreateResponse {
   mensaje: string | null
 }
 
-export interface Reserva {
+/** Campos de confirmación (mig 149): los mismos que un turno. `causa_cancelacion = 'sin_confirmar'` →
+ *  «Desistida». */
+export interface Reserva extends CamposConfirmacion {
   id_evento_reserva: number
   id_evento: number
   id_ciudadano: number

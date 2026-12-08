@@ -8,6 +8,8 @@ import { TurnoDetalleModal } from '../components/TurnoDetalleModal'
 import { TurnoFormModal } from '../components/TurnoFormModal'
 import { PanelAtencion } from '../components/PanelAtencion'
 import { PanelGuardia } from '../components/PanelGuardia'
+import { EstadoConfirmacion, PillDesistido } from '../components/EstadoConfirmacion'
+import { esDesistido, inicioLocalMs } from '../lib/confirmacion'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { toIsoDate, hoy, sumarDias, etiquetaFechaLarga, mismaFecha, timeToMinutes } from '../../../lib/dates'
 import type { MesaOcupacion, MesaRecurso, Turno } from '../types/turno'
@@ -89,7 +91,7 @@ export function MesaUbicacion() {
         <h1 style={titulo}>{data?.nombre ?? ubicacion.nombre}</h1>
         <p style={{ margin: '6px 0 0', color: 'var(--fg-3)', fontSize: 'var(--size-btn)' }}>
           {data?.direccion ? `${data.direccion} · ` : ''}mesa del día: disponibilidad y ocupación de
-          cada recurso de la ubicación. Clic en un turno para verlo.
+          cada recurso de la ubicación. Clic en un turno para verlo o marcar que el vecino confirmó.
         </p>
       </div>
 
@@ -159,7 +161,7 @@ export function MesaUbicacion() {
             </div>
             <div style={{ display: 'flex', flex: 1, minWidth: Math.max(320, (data?.recursos.length ?? 1) * 180) }}>
               {(data?.recursos ?? []).map((r) => (
-                <ColumnaRecurso key={`${r.tipo}:${r.id_recurso}`} recurso={r} horas={horas} onOcupacionClick={abrirTurno} />
+                <ColumnaRecurso key={`${r.tipo}:${r.id_recurso}`} recurso={r} horas={horas} fecha={fecha} onOcupacionClick={abrirTurno} />
               ))}
               {(data?.recursos.length ?? 0) === 0 && (
                 <p style={vacio}>La ubicación no tiene recursos con agenda (ni agentes vinculados ni prestaciones).</p>
@@ -176,9 +178,11 @@ export function MesaUbicacion() {
   )
 }
 
-function ColumnaRecurso({ recurso, horas, onOcupacionClick }: {
+function ColumnaRecurso({ recurso, horas, fecha, onOcupacionClick }: {
   recurso: MesaRecurso
   horas: number[]
+  /** Día de la mesa (YYYY-MM-DD): con la hora de cada turno da su inicio para la marca de confirmación. */
+  fecha: string
   onOcupacionClick: (o: MesaOcupacion) => void
 }) {
   return (
@@ -230,7 +234,16 @@ function ColumnaRecurso({ recurso, horas, onOcupacionClick }: {
                 color: c.fg, cursor: esTurno ? 'pointer' : 'default',
               }}
             >
-              <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{horaTxt}</div>
+              {/* Hora + marca de confirmación (spec §8.3) en la primera línea: en un turno corto el bloque
+                  muestra dos líneas y una tercera quedaría cortada. Solo en los turnos de esta ubicación. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{horaTxt}</span>
+                {esTurno && !o.de_otra_ubicacion && (
+                  esDesistido(o.turno_estado, o.causa_cancelacion) ? <PillDesistido /> : (
+                    <EstadoConfirmacion {...o} estado={o.turno_estado} inicioMs={inicioLocalMs(fecha, o.hora_inicio)} />
+                  )
+                )}
+              </div>
               <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--fg-1)' }}>{linea2}</div>
               {esTurno && o.prestacion_nombre && (
                 <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.prestacion_nombre}</div>

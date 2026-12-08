@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CalendarDays, Download, Plus, RefreshCw, Search } from 'lucide-react'
-import { useTurnos, useCumplirTurno, useCancelarTurno } from '../hooks/useTurnos'
+import { useTurnos, useCumplirTurno, useCancelarTurno, useConfirmarTurno } from '../hooks/useTurnos'
 import { TurnoFormModal } from '../components/TurnoFormModal'
 import { CumplirTurnoModal } from '../components/CumplirTurnoModal'
 import { TurnoDetalleModal } from '../components/TurnoDetalleModal'
-import { ConfirmModal } from '../../agenda/components/ConfirmModal'
+import { CancelarConCausaModal } from '../components/CancelarConCausaModal'
+import { EstadoConfirmacion, PillDesistido } from '../components/EstadoConfirmacion'
+import { COLOR_DESISTIDO, esDesistido, estadoVisibleTurno, inicioLocalMs, puedeConfirmar } from '../lib/confirmacion'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { useTurnoFiltros, TurnoFiltrosBar } from '../lib/turnoFiltros'
 import { AvisoBuscar, useBusquedaDiferida } from '../../../ui/busqueda'
@@ -13,9 +15,13 @@ import { ThOrden, useOrden } from '../../../ui/orden'
 import { exportarTurnosPdf, type TurnoPdfRow } from '../lib/exportPdf'
 import { useUbicacionTurnosStore } from '../stores/ubicacionTurnos'
 import { LIMITE_TURNOS } from '../api/turnosApi'
-import type { CumplirTurnoBody, EstadoTurno, OrdenTurnos, Turno } from '../types/turno'
+import type {
+  CausaCancelacion, CausaCancelacionBackoffice, CumplirTurnoBody, EstadoTurno, OrdenTurnos, Turno,
+} from '../types/turno'
 
-type FiltroEstado = EstadoTurno | ''
+/** «desistido» no es un estado del backend: es `cancelado` con causa `sin_confirmar`. `GET /turnos` no
+ *  filtra por causa, así que viaja `estado=cancelado` y la distinción se hace sobre lo cargado (§23). */
+type FiltroEstado = EstadoTurno | 'desistido' | ''
 
 const ESTADO_COLOR: Record<EstadoTurno, { bg: string; fg: string }> = {
   reservado: { bg: 'rgba(245,127,23,0.14)', fg: '#b35900' },
@@ -50,8 +56,9 @@ export function Overview() {
   // Orden por columna (§23): lo resuelve el backend (el listado tiene tope);
   // tras la primera búsqueda, cambiarlo vuelve a pedir.
   const { orden, alternar } = useOrden<OrdenTurnos>()
+  const estadoAplicado: FiltroEstado = busqueda.aplicado?.estado ?? ''
   const { data, isLoading, isError, error, refetch, isFetching } = useTurnos({
-    estado: busqueda.aplicado?.estado || undefined,
+    estado: estadoAplicado === 'desistido' ? 'cancelado' : (estadoAplicado || undefined),
     fecha_desde: busqueda.aplicado?.desde || undefined,
     fecha_hasta: busqueda.aplicado?.hasta || undefined,
     id_espacio_ubicacion: ubicacion?.id_espacio,
@@ -60,12 +67,15 @@ export function Overview() {
   }, { enabled: busqueda.buscado, version: busqueda.version, mantenerPrevio: true })
   const cumplir = useCumplirTurno()
   const cancelar = useCancelarTurno()
+  const confirmar = useConfirmarTurno()
 
   const turnos = data ?? []
   const { filtros, setFiltros, opciones, filtrar, hayActivos, limpiar } = useTurnoFiltros(turnos)
 
   const filtrados = useMemo(() => {
     let res = filtrar(turnos)
+    if (estadoAplicado === 'desistido') res = res.filter((t) => esDesistido(t.estado, t.causa_cancelacion))
+    else if (estadoAplicado === 'cancelado') res = res.filter((t) => !esDesistido(t.estado, t.causa_cancelacion))
     const txt = fTexto.trim().toLowerCase()
     if (txt) {
       res = res.filter((t) =>
@@ -77,11 +87,14 @@ export function Overview() {
       )
     }
     return res
-  }, [turnos, fTexto, filtrar])
+  }, [turnos, fTexto, filtrar, estadoAplicado])
 
   const counts = useMemo(() => {
-    const c = { reservado: 0, llamado: 0, cumplido: 0, ausente: 0, cancelado: 0 }
-    turnos.forEach((t) => { c[t.estado] += 1 })
+    const c = { reservado: 0, llamado: 0, cumplido: 0, ausente: 0, cancelado: 0, desistido: 0 }
+    turnos.forEach((t) => {
+      if (esDesistido(t.estado, t.causa_cancelacion)) c.desistido += 1
+      else c[t.estado] += 1
+    })
     return c
   }, [turnos])
 
@@ -110,19 +123,28 @@ export function Overview() {
       dni: t.ciudadano_dni ?? '',
       atiende: t.recurso_nombre ?? t.agente_nombre ?? '',
       prestacion: t.prestacion_nombre ?? '',
-      estado: t.estado,
+      estado: estadoVisibleTurno(t),
       observaciones: t.observaciones ?? '',
     }))
     exportarTurnosPdf(rows, { titulo: 'Turnos', conEstado: true, desde: fDesde, hasta: fHasta })
   }
 
-  async function doCancelar(t: Turno) {
+  async function doCancelar(t: Turno, causa: CausaCancelacionBackoffice, motivo: string | undefined) {
     setConfirmCancelar(null)
     try {
-      await cancelar.mutateAsync(t.id_turno)
+      await cancelar.mutateAsync({ id_turno: t.id_turno, causa, motivo })
       push({ kind: 'success', title: 'Turno cancelado' })
     } catch (e) {
       push({ kind: 'error', title: 'No se pudo cancelar', body: (e as Error).message })
+    }
+  }
+
+  async function doConfirmar(t: Turno) {
+    try {
+      await confirmar.mutateAsync(t.id_turno)
+      push({ kind: 'success', title: 'Turno confirmado', body: t.ciudadano_nombre ?? undefined })
+    } catch (e) {
+      push({ kind: 'error', title: 'No se pudo confirmar', body: (e as Error).message })
     }
   }
 
@@ -156,6 +178,7 @@ export function Overview() {
             <option value="cumplido">Cumplido</option>
             <option value="ausente">Ausente</option>
             <option value="cancelado">Cancelado</option>
+            <option value="desistido">Desistido</option>
           </select>
         </div>
         <div style={field}>
@@ -199,6 +222,7 @@ export function Overview() {
           <Chip label="Cumplidos" value={counts.cumplido} color={ESTADO_COLOR.cumplido} />
           <Chip label="Ausentes" value={counts.ausente} color={ESTADO_COLOR.ausente} />
           <Chip label="Cancelados" value={counts.cancelado} color={ESTADO_COLOR.cancelado} />
+          <Chip label="Desistidos" value={counts.desistido} color={COLOR_DESISTIDO} />
         </div>
       )}
       {busqueda.buscado && turnos.length >= LIMITE_TURNOS && (
@@ -227,14 +251,15 @@ export function Overview() {
               <ThOrden campo="atiende" orden={orden} onOrdenar={alternar} style={th}>Atiende</ThOrden>
               <ThOrden campo="prestacion" orden={orden} onOrdenar={alternar} style={th}>Prestación</ThOrden>
               <ThOrden campo="estado" orden={orden} onOrdenar={alternar} style={th}>Estado</ThOrden>
+              <th style={th}>Confirmación</th>
               <th style={th}>Observaciones</th>
               <th style={{ ...th, textAlign: 'right' }}>Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={7} style={empty}>Cargando…</td></tr>}
+            {isLoading && <tr><td colSpan={8} style={empty}>Cargando…</td></tr>}
             {!isLoading && !isError && filtrados.length === 0 && (
-              <tr><td colSpan={7} style={empty}>No hay turnos para los filtros seleccionados.</td></tr>
+              <tr><td colSpan={8} style={empty}>No hay turnos para los filtros seleccionados.</td></tr>
             )}
             {filtrados.map((t) => (
               <tr
@@ -260,16 +285,27 @@ export function Overview() {
                   </div>
                 </td>
                 <td style={td}>{t.prestacion_nombre ?? '—'}</td>
-                <td style={td}><EstadoBadge estado={t.estado} /></td>
+                <td style={td}><EstadoBadge estado={t.estado} causa={t.causa_cancelacion} /></td>
+                <td style={td}>
+                  <EstadoConfirmacion {...t} inicioMs={inicioLocalMs(t.fecha, t.hora_inicio)} />
+                </td>
                 <td style={{ ...td, maxWidth: 200, color: 'var(--fg-3)' }}>{t.observaciones ?? ''}</td>
                 <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                  {puedeConfirmar(t.estado, t.confirmado_en, inicioLocalMs(t.fecha, t.hora_inicio)) && (
+                    <button
+                      onClick={() => doConfirmar(t)}
+                      disabled={confirmar.isPending && confirmar.variables === t.id_turno}
+                      style={{ ...btnGhostSm, marginRight: 4 }}
+                      title="El vecino avisó (por teléfono o en ventanilla) que va a ir"
+                    >Confirmó</button>
+                  )}
                   {t.estado === 'reservado' ? (
                     <>
                       <button onClick={() => { setEditTurno(t); setModalOpen(true) }} style={btnGhostSm}>Reprogramar</button>
                       <button onClick={() => setConfirmCumplir(t)} style={{ ...btnSuccessSm, marginLeft: 4 }}>Cumplir</button>
                       <button onClick={() => setConfirmCancelar(t)} style={{ ...btnDangerSm, marginLeft: 4 }}>Cancelar</button>
                     </>
-                  ) : (
+                  ) : !puedeConfirmar(t.estado, t.confirmado_en, inicioLocalMs(t.fecha, t.hora_inicio)) && (
                     <span style={{ color: 'var(--fg-3)', fontSize: '0.78rem' }}>—</span>
                   )}
                 </td>
@@ -286,13 +322,11 @@ export function Overview() {
         onConfirm={(body) => confirmCumplir && doCumplir(confirmCumplir, body)}
         onCancel={() => setConfirmCumplir(null)}
       />
-      <ConfirmModal
+      <CancelarConCausaModal
         open={confirmCancelar != null}
-        title="Cancelar turno"
-        message={`Cancelar el turno de ${confirmCancelar?.ciudadano_nombre ?? ''}? Libera el bloque en la agenda del agente.`}
-        confirmLabel="Cancelar turno"
-        danger
-        onConfirm={() => confirmCancelar && doCancelar(confirmCancelar)}
+        titulo="Cancelar turno"
+        mensaje={`¿Cancelar el turno de ${confirmCancelar?.ciudadano_nombre ?? ''}? Libera el bloque en la agenda del agente.`}
+        onConfirm={(causa, motivo) => confirmCancelar && doCancelar(confirmCancelar, causa, motivo)}
         onCancel={() => setConfirmCancelar(null)}
       />
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -339,7 +373,8 @@ function LinkAutoservicio() {
   )
 }
 
-function EstadoBadge({ estado }: { estado: EstadoTurno }) {
+function EstadoBadge({ estado, causa }: { estado: EstadoTurno; causa: CausaCancelacion | null }) {
+  if (esDesistido(estado, causa)) return <PillDesistido />
   const c = ESTADO_COLOR[estado]
   return (
     <span style={{
@@ -421,7 +456,7 @@ const card: React.CSSProperties = {
 
 const table: React.CSSProperties = {
   width: '100%', borderCollapse: 'separate', borderSpacing: 0,
-  fontSize: '0.84rem', minWidth: 880,
+  fontSize: '0.84rem', minWidth: 1000,
 }
 
 const th: React.CSSProperties = {

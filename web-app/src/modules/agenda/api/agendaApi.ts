@@ -34,6 +34,7 @@ import type {
   TipoRecurso,
   UbicacionAtencionItem,
 } from '../types/agenda'
+import type { CancelarConCausaBody } from '../../turnos/types/turno'
 
 const BASE = '/api/v1/agenda'
 
@@ -99,8 +100,13 @@ export function crearReserva(idEvento: number, payload: ReservaCreatePayload) {
 export function marcarAsistio(idReserva: number) {
   return api.patch<Reserva>(`${BASE}/reservas/${idReserva}/asistio`)
 }
-export function cancelarReserva(idReserva: number) {
-  return api.patch<Reserva>(`${BASE}/reservas/${idReserva}/cancelar`)
+/** Siempre con la causa elegida en el backoffice (spec §4.5); el motivo es interno. */
+export function cancelarReserva(idReserva: number, body: CancelarConCausaBody) {
+  return api.patch<Reserva>(`${BASE}/reservas/${idReserva}/cancelar`, body)
+}
+/** «Confirmó» (spec §4.6). Mismo guard de gestión que cancelar: 403/409 con texto para el toast. */
+export function confirmarReserva(idReserva: number) {
+  return api.patch<Reserva>(`${BASE}/reservas/${idReserva}/confirmar`)
 }
 export function acreditarReservaQR(qrCodigo: string) {
   return api.post<Reserva>(`${BASE}/reservas/acreditar-qr`, { qr_codigo: qrCodigo })
