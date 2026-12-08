@@ -37,7 +37,7 @@ from app.core.sistema import SesionSistema  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import avisos_turnos as svc  # noqa: E402
 from app.services import email as svc_email  # noqa: E402
-from app.utils.fechas import ahora_local, hoy_local  # noqa: E402
+from app.utils.fechas import TZ_MUNICIPIO, ahora_local, hoy_local  # noqa: E402
 
 MAILS: list[dict] = []
 PUSH: list[dict] = []
@@ -216,6 +216,9 @@ async def main() -> int:
               and (await avisos("entrada", idr))[0]["url_destino"] == "/entradas", (r.status_code, r.text[:150]))
         check("el nombre del evento va escapado en el correo", MAILS and "<b>entradas</b>" not in MAILS[0]["html"]
               and "&lt;b&gt;" in MAILS[0]["html"])
+        check("a más de 48 h anuncia el pedido, en femenino («que la confirmes»)",
+              "48 h antes te vamos a pedir que la confirmes." in (await avisos("entrada", idr))[0]["mensaje"],
+              await avisos("entrada", idr))
         await c.post(f"/api/v1/agenda/eventos/{ev}/reservas", headers=HA,
                      json={"id_ciudadano": pend["id_ciudadano"], "origen": "backoffice"})
         limpiar()
@@ -243,60 +246,66 @@ async def main() -> int:
         check("eliminar un evento ya cancelado no vuelve a avisar", not PUSH and not MAILS)
 
         print("8. Recordatorio del día anterior (solo a lo confirmado)")
-        # El proceso solo actúa entre las 8 y las 22 h: fuera de esa franja la hora se acota a ella, así el
-        # smoke se puede correr a cualquier hora. Primero se lleva lo que hubiera en la base: lo que se mide
-        # es lo que crea este smoke.
-        real = ahora_local()
-        svc.ahora_local = lambda: min(max(real, datetime.combine(real.date(), time(8, 0))),
-                                      datetime.combine(real.date(), time(21, 59)))
+        # El reloj del proceso se fija en un día lejano (12:00, dentro de la franja de 8 a 22 h) y los datos
+        # de esta sección se mudan a su día siguiente: la tarea recorre toda la base, pero en esa ventana
+        # solo encuentra lo que crea el smoke (nunca marca ni desiste turnos o entradas reales).
+        dia = hoy_local() + timedelta(days=1100)
+        reloj = datetime.combine(dia, time(12, 0))
+        manana = dia + timedelta(days=1)
         url = "/api/v1/avisos/mantenimiento/recordatorios"
-        await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
         ev2 = (await c.post("/api/v1/agenda/eventos", headers=HA, json={**base, "nombre": "Smoke recordatorio",
                "fecha": str(hoy_local() + timedelta(days=1))})).json()["id_evento"]
         r = await c.post(f"/api/v1/agenda/eventos/{ev2}/reservas", headers=HA,
                          json={"id_ciudadano": VECINO, "origen": "backoffice"})
         rec_ent = r.json()["id_evento_reserva"]
+        # reservada a menos de 48 h: ya quedó confirmada; el evento se muda al día siguiente del reloj
+        await sql("UPDATE eventos SET fecha = :f WHERE id_evento = :e", f=manana, e=ev2)
         viejo = (await crear(comun["id"], VECINO))["id_turno"]
         nuevo = (await crear(comun["id"], VECINO))["id_turno"]
-        manana = hoy_local() + timedelta(days=1)
         sin_confirmar = (await crear(comun["id"], VECINO))["id_turno"]
-        for i, (idx, dias) in enumerate(((viejo, 3), (nuevo, 0), (pendiente, 3), (sin_confirmar, 3))):
+        for i, idx in enumerate((viejo, nuevo, pendiente, sin_confirmar)):
+            # «nuevo» se reservó el mismo día del reloj; el resto, antes (su alta real es anterior)
             await sql("UPDATE turnos SET fecha = :f, hora_inicio = make_time(:h, :m, 0), hora_fin = make_time(:h, :m2, 0), "
-                      "fecha_alta = NOW() - make_interval(days => CAST(:d AS int)), recordado_en = NULL, "
+                      "fecha_alta = COALESCE(CAST(:alta AS timestamptz), fecha_alta), recordado_en = NULL, "
                       "confirmado_en = CASE WHEN :conf THEN NOW() END, "
-                      # el sin confirmar ya recibió los dos pedidos: el proceso no le manda nada más hoy
+                      # el sin confirmar ya recibió los dos pedidos: el proceso no le manda nada más
                       "confirmacion_pedida_en = CASE WHEN :conf THEN NULL ELSE NOW() END, "
                       "confirmacion_reiterada_en = CASE WHEN :conf THEN NULL ELSE NOW() END WHERE id_turno = :i",
                       f=manana, h=22 + i // 3, m=random.randint(0, 9) + (i % 3) * 15, m2=random.randint(10, 14) + (i % 3) * 15,
-                      d=dias, conf=idx != sin_confirmar, i=idx)
-        await sql("UPDATE evento_reservas SET fecha_alta = NOW() - INTERVAL '3 days' WHERE id_evento_reserva = :i", i=rec_ent)
-        r = await c.post(url, headers={"X-Dispatcher-Token": "otro"})
-        check("sin el token de la tarea → 401", r.status_code == 401, r.status_code)
-        limpiar()
-        r = await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
-        j = r.json()
-        check("la tarea responde con el resumen por municipio", r.status_code == 200 and j.get("municipios")
-              and not j.get("con_error"), r.text[:300])
-        check("recuerda el turno viejo", (await avisos("turno", viejo))[-1]["titulo"] == "Mañana tenés un turno")
-        check("recuerda la entrada", (await avisos("entrada", rec_ent))[-1]["titulo"] == "Mañana es tu evento")
-        check("no recuerda lo reservado hoy", (await avisos("turno", nuevo))[-1]["titulo"] == "Turno reservado")
-        check("no recuerda a la cuenta sin activar", (await avisos("turno", pendiente))[-1]["titulo"] == "Turno reservado")
-        check("no recuerda lo que no se confirmó", (await avisos("turno", sin_confirmar))[-1]["titulo"] == "Turno reservado")
-        check("la respuesta trae los totales del proceso",
-              {"pedidos", "segundos", "recordatorios", "desistidos", "fallidos"} <= set(j), j)
-        mios = [m for m in MAILS if m["to"] == correo]
-        check("dos correos al vecino (turno y entrada)", len(mios) == 2, [m["subject"] for m in MAILS])
-        limpiar()
-        r = await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
-        check("repetir la tarea no recuerda dos veces", not MAILS and not PUSH, MAILS)
-        await sql("UPDATE turnos SET recordado_en = NULL WHERE id_turno = :i", i=viejo)
-        FALLAR_MAIL = True
-        r = await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
-        FALLAR_MAIL = False
-        check("un correo que no sale deja el municipio con error", r.json()["fallidos"] == 1 and r.json()["con_error"],
-              r.text[:300])
+                      alta=reloj.replace(hour=9).replace(tzinfo=TZ_MUNICIPIO) if idx == nuevo else None,
+                      conf=idx != sin_confirmar, i=idx)
+        svc.ahora_local = lambda: reloj
+        try:
+            r = await c.post(url, headers={"X-Dispatcher-Token": "otro"})
+            check("sin el token de la tarea → 401", r.status_code == 401, r.status_code)
+            limpiar()
+            r = await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
+            j = r.json()
+            check("la tarea responde con el resumen por municipio", r.status_code == 200 and j.get("municipios")
+                  and not j.get("con_error"), r.text[:300])
+            check("en la ventana del reloj solo hay lo del smoke: dos recordatorios y nada más",
+                  (j.get("pedidos"), j.get("segundos"), j.get("recordatorios"), j.get("desistidos")) == (0, 0, 2, 0), j)
+            check("recuerda el turno viejo", (await avisos("turno", viejo))[-1]["titulo"] == "Mañana tenés un turno")
+            check("recuerda la entrada", (await avisos("entrada", rec_ent))[-1]["titulo"] == "Mañana es tu evento")
+            check("no recuerda lo reservado hoy", (await avisos("turno", nuevo))[-1]["titulo"] == "Turno reservado")
+            check("no recuerda a la cuenta sin activar", (await avisos("turno", pendiente))[-1]["titulo"] == "Turno reservado")
+            check("no recuerda lo que no se confirmó", (await avisos("turno", sin_confirmar))[-1]["titulo"] == "Turno reservado")
+            check("la respuesta trae los totales del proceso",
+                  {"pedidos", "segundos", "recordatorios", "desistidos", "fallidos"} <= set(j), j)
+            mios = [m for m in MAILS if m["to"] == correo]
+            check("dos correos al vecino (turno y entrada)", len(mios) == 2, [m["subject"] for m in MAILS])
+            limpiar()
+            r = await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
+            check("repetir la tarea no recuerda dos veces", not MAILS and not PUSH, MAILS)
+            await sql("UPDATE turnos SET recordado_en = NULL WHERE id_turno = :i", i=viejo)
+            FALLAR_MAIL = True
+            r = await c.post(url, headers={"X-Dispatcher-Token": settings.DISPATCHER_TOKEN})
+            check("un correo que no sale deja el municipio con error", r.json()["fallidos"] == 1 and r.json()["con_error"],
+                  r.text[:300])
+        finally:
+            FALLAR_MAIL = False
+            svc.ahora_local = ahora_local
 
-        svc.ahora_local = ahora_local
         for i in (viejo, nuevo, pendiente, sin_confirmar):
             await c.patch(f"/api/v1/turnos/{i}/cancelar", headers=HA)
         await c.patch(f"/api/v1/agenda/eventos/{ev2}/cancelar", headers=HA)

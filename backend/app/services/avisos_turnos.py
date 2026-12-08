@@ -99,6 +99,9 @@ async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservad
     texto_cuando = cuando(fila["fecha"], fila["hora_inicio"])
     inicio = datetime.combine(fila["fecha"], fila["hora_inicio"])
 
+    # Concordancia: el turno → «lo»; la entrada → «la».
+    pron = "lo" if clase == "turno" else "la"
+
     def frase(nombre: Optional[str], sitio: Optional[str]) -> str:
         sujeto = f"{nombre}, " if nombre else ""
         en_sitio = f", en {sitio}" if sitio else ""
@@ -107,19 +110,19 @@ async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservad
                      else "La entrada ya no es válida.")
             cuerpo = f"{sujeto}{texto_cuando}. {final}"
         elif momento == "desistido":
-            cuerpo = (f"{sujeto}{texto_cuando}. No lo confirmaste a tiempo y el lugar se liberó. "
-                      "Si todavía lo necesitás, podés reservar de nuevo.")
+            cuerpo = (f"{sujeto}{texto_cuando}. No {pron} confirmaste a tiempo y el lugar se liberó. "
+                      f"Si todavía {pron} necesitás, podés reservar de nuevo.")
         elif momento in MOMENTOS_PEDIDO:
             from app.services.confirmacion_turnos import HORAS_VENCIMIENTO
             vence = _fecha_hora(inicio - timedelta(hours=HORAS_VENCIMIENTO))
             libera = "el turno se libera" if clase == "turno" else "la entrada se libera"
-            cuerpo = (f"{sujeto}{texto_cuando}{en_sitio}. Confirmalo antes del {vence}: "
+            cuerpo = (f"{sujeto}{texto_cuando}{en_sitio}. Confirma{pron} antes del {vence}: "
                       f"si no, {libera} para otro vecino.")
         else:
             cuerpo = f"{sujeto}{texto_cuando}{en_sitio}."
             if (momento == "confirmado" and activada and fila.get("confirmado_en") is None
                     and fila.get("confirmacion_pedida_en") is None):
-                cuerpo += " 48 h antes te vamos a pedir que lo confirmes."
+                cuerpo += f" 48 h antes te vamos a pedir que {pron} confirmes."
         return cuerpo[0].upper() + cuerpo[1:]
 
     await registrar_aviso_ciudadano(
@@ -144,12 +147,19 @@ async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservad
     cta_url = f"{portal}{url}"
     if momento in MOMENTOS_BAJA:
         extra = "Podés ver tus reservas en el Portal del Ciudadano."
-    elif momento in MOMENTOS_PEDIDO and token:
-        # La página del correo (pública, por código) muestra el detalle y confirma o cancela con un
-        # botón: el link nunca confirma ni cancela solo (los antivirus de correo abren los links).
-        extra = "Con el botón vas a ver el detalle y podés confirmar que vas o avisar que no vas a ir."
-        cta_texto = "Confirmar o cancelar"
-        cta_url = f"{portal}/confirmar/{clase}/{token}"
+    elif momento in MOMENTOS_PEDIDO:
+        if token:
+            # La página del correo (pública, por código) muestra el detalle y confirma o cancela con un
+            # botón: el link nunca confirma ni cancela solo (los antivirus de correo abren los links).
+            extra = "Con el botón vas a ver el detalle y podés confirmar que vas o avisar que no vas a ir."
+            cta_texto = "Confirmar o cancelar"
+            cta_url = f"{portal}/confirmar/{clase}/{token}"
+        else:
+            # No debería pasar (el turno nace con código y el paso de pedidos se lo genera a la reserva):
+            # el correo lleva a «Mis turnos» / «Mis entradas», donde también se confirma o se cancela.
+            logger.warning("Pedido de confirmación sin código (%s %s): link a la lista", clase, recurso_id)
+            extra = (f"Podés confirmar{pron} o cancelar{pron} desde "
+                     f"{'«Mis turnos»' if clase == 'turno' else '«Mis entradas»'} del Portal del Ciudadano.")
     elif clase == "entrada":
         extra = "Para ingresar mostrá el código QR que está en «Mis entradas»."
     return await svc_email.enviar_mail_aviso_vecino(
@@ -295,7 +305,8 @@ async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
     4. Recordar: confirmados, para mañana, reservados antes de hoy → «recordatorio».
 
     Cada paso marca primero (FOR UPDATE SKIP LOCKED, tope por corrida), commitea y avisa después,
-    best-effort: un correo que no sale no deshace la marca, se cuenta en `fallidos`. Fuera de la
+    best-effort: un correo que no sale no deshace la marca, se cuenta en `fallidos` (igual que una fila
+    que no se pudo desistir, que se aísla en su savepoint). Fuera de la
     franja `VENTANA_AVISOS` no hace nada. `ahora` (hora local, naive) se inyecta en las pruebas.
     """
     # Import local: confirmacion_turnos importa `marca_recordatorio` de este módulo.
@@ -332,6 +343,18 @@ async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
         for i in entradas:
             salida["fallidos"] += (await avisar_entrada(i, momento)) is False
 
+    async def desistir(fn, i: int) -> bool:
+        """Una fila por vez, en su savepoint: si una falla, se revierte solo lo suyo, cuenta en
+        `fallidos` y el paso (y los siguientes) siguen. Sin esto, una fila rota trabaría al municipio
+        entero en cada corrida."""
+        try:
+            async with db.begin_nested():
+                return await fn(db, i, id_municipio=id_municipio)
+        except Exception:  # noqa: BLE001 — una fila no frena el proceso
+            logger.exception("procesar_confirmaciones: no se pudo desistir %s(%s)", fn.__name__, i)
+            salida["fallidos"] += 1
+            return False
+
     # 1. Desistir. Se toman las filas y el servicio repite las condiciones en su UPDATE (CAS).
     turnos: list[int] = []
     entradas: list[int] = []
@@ -341,14 +364,14 @@ async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
         for i in await ids(f"""
                 SELECT x.id_turno {_TURNO_VIGENTE} AND {sin_confirmar} AND {entre(_INICIO_TURNO, 'ahora', 'vence')}
                  ORDER BY x.fecha, x.hora_inicio, x.id_turno LIMIT :tope FOR UPDATE OF x SKIP LOCKED"""):
-            if await conf.desistir_turno(db, i, id_municipio=id_municipio):
+            if await desistir(conf.desistir_turno, i):
                 turnos.append(i)
     if con_entradas:
         for i in await ids(f"""
                 SELECT x.id_evento_reserva {_RESERVA_VIGENTE} AND {sin_confirmar}
                    AND {entre(_INICIO_EVENTO, 'ahora', 'vence')}
                  ORDER BY ev.fecha, ev.hora_inicio, x.id_evento_reserva LIMIT :tope FOR UPDATE OF x SKIP LOCKED"""):
-            if await conf.desistir_reserva(db, i, id_municipio=id_municipio):
+            if await desistir(conf.desistir_reserva, i):
                 entradas.append(i)
     await db.commit()
     salida["desistidos"] = len(turnos) + len(entradas)
@@ -414,5 +437,5 @@ async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
     await avisar(turnos, entradas, "recordatorio")
 
     if salida["fallidos"]:
-        salida["error"] = f"{salida['fallidos']} aviso(s) sin enviar"
+        salida["error"] = f"{salida['fallidos']} aviso(s) sin enviar o desistimiento(s) sin hacer"
     return salida

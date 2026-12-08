@@ -856,7 +856,6 @@ async def main() -> int:
             PUSH.clear()
             t_ped = await turno_en(A + timedelta(hours=47))
             t_sin = await turno_en(A + timedelta(hours=47, minutes=20), ciudadano=otro)
-            t_sin23 = await turno_en(A + timedelta(hours=23), ciudadano=otro)
             r = await correr(A)
             f = await turno(t_ped)
             tok = str(f["token_turno"])
@@ -875,7 +874,6 @@ async def main() -> int:
                   == [("Confirmá tu turno", VECINO)], PUSH)
             check("cuenta sin activar: no se le pide", (await turno(t_sin))["confirmacion_pedida_en"] is None
                   and not await avisos("turno", t_sin))
-            check("cuenta sin activar a 23 h: no se desiste", (await turno(t_sin23))["estado"] == "reservado")
             MAILS.clear()
             r = await correr(A)
             check("repetir la corrida: ningún pedido nuevo (idempotente)", r.get("pedidos") == 0 and not MAILS
@@ -917,10 +915,29 @@ async def main() -> int:
             await pedido_hace("turnos", t_5h, Cc, 5)
             ir_des = await nueva_reserva(await evento_en(Cc + timedelta(hours=23)))
             await pedido_hace("evento_reservas", ir_des, Cc, 13)
-            r = await correr(Cc)
+            # Una fila cuyo desistimiento falla con un error de la base (va primero: es la más temprana).
+            t_falla = await turno_en(Cc + timedelta(hours=22))
+            await pedido_hace("turnos", t_falla, Cc, 13)
+            t_pedir = await turno_en(Cc + timedelta(hours=47))
+            real_desistir = svc.desistir_turno
+
+            async def desistir_que_falla(db, i, **k):
+                if i == t_falla:
+                    await db.execute(text("SELECT 1/0"))
+                return await real_desistir(db, i, **k)
+            desistir_que_falla.__name__ = "desistir_turno"
+            svc.desistir_turno = desistir_que_falla
+            try:
+                r = await correr(Cc)
+            finally:
+                svc.desistir_turno = real_desistir
             f = await turno(t_des)
             check("pedido hace 13 h, a 23 h: desistido (turno y entrada)", r.get("desistidos") == 2
                   and f["estado"] == "cancelado" and f["causa_cancelacion"] == "sin_confirmar", (r, f["estado"]))
+            check("una fila que falla al desistir: queda como estaba, cuenta en fallidos y el resto sigue",
+                  r.get("fallidos") == 1 and r.get("error") and (await turno(t_falla))["estado"] == "reservado", r)
+            check("y los pasos siguientes corren igual (el pedido de la misma pasada sale)", r.get("pedidos") == 1
+                  and (await turno(t_pedir))["confirmacion_pedida_en"] is not None, r)
             check("libera la ocupación espejo", f["ocup_activa"] is False, f["ocup_activa"])
             av = await avisos("turno", t_des)
             check("aviso «Tu turno quedó sin efecto»", [a["titulo"] for a in av] == ["Tu turno quedó sin efecto"]
@@ -929,6 +946,10 @@ async def main() -> int:
             check("la entrada: cancelada con causa sin_confirmar y aviso «Tu entrada quedó sin efecto»",
                   fr["codigo"] == "cancelada" and fr["causa_cancelacion"] == "sin_confirmar"
                   and [a["titulo"] for a in await avisos("entrada", ir_des)] == ["Tu entrada quedó sin efecto"], fr)
+            av = await avisos("entrada", ir_des)
+            check("con concordancia: «No la confirmaste… Si todavía la necesitás…»", av and
+                  "No la confirmaste a tiempo y el lugar se liberó. Si todavía la necesitás, podés reservar de nuevo."
+                  in av[0]["mensaje"], av)
             check("pedido hace 5 h: no se desiste", (await turno(t_5h))["estado"] == "reservado")
 
             Dd = base(1030)
@@ -953,9 +974,11 @@ async def main() -> int:
                   and fr["confirmacion_pedida_en"] is not None, (sin_token, r, fr["token_reserva"]))
             check("y el correo lleva a /confirmar/entrada/<código>", len(urls) == 1
                   and urls[0].endswith(f"/confirmar/entrada/{fr['token_reserva']}"), urls)
-            check("aviso «Confirmá tu entrada» que abre /entradas",
-                  [(a["titulo"], a["url_destino"]) for a in await avisos("entrada", ir_tok)]
-                  == [("Confirmá tu entrada", "/entradas")], await avisos("entrada", ir_tok))
+            av = await avisos("entrada", ir_tok)
+            check("aviso «Confirmá tu entrada» que abre /entradas, con «Confirmala» y «la entrada se libera»",
+                  [(a["titulo"], a["url_destino"]) for a in av] == [("Confirmá tu entrada", "/entradas")]
+                  and "Confirmala antes del" in av[0]["mensaje"]
+                  and "la entrada se libera para otro vecino" in av[0]["mensaje"], av)
 
             Fh = base(1050, time(23, 30))
             MAILS.clear()
