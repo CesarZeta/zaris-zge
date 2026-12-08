@@ -197,6 +197,8 @@ class TurnoOut(BaseModel):
     vence_confirmacion: Optional[datetime] = None
     causa_cancelacion: Optional[CausaCancelacion] = None
     motivo_cancelacion: Optional[str] = None
+    # Cuenta del vecino activada: se le pide confirmación. False = «No requiere» (spec §4.2, §8.3).
+    pide_confirmacion: Optional[bool] = None
     activo: bool
     id_municipio: int
     id_subarea: Optional[int] = None
@@ -393,6 +395,13 @@ class MesaOcupacionOut(BaseModel):
     ciudadano_nombre: Optional[str] = None
     prestacion_nombre: Optional[str] = None
     de_otra_ubicacion: bool = False
+    # Confirmación del turno (mig 149, spec §8.3): solo en un turno de ESTA ubicación; si no, NULL.
+    confirmacion_pedida_en: Optional[datetime] = None
+    confirmado_en: Optional[datetime] = None
+    vence_confirmacion: Optional[datetime] = None
+    causa_cancelacion: Optional[CausaCancelacion] = None
+    motivo_cancelacion: Optional[str] = None
+    pide_confirmacion: Optional[bool] = None
 
 
 class MesaRecursoOut(BaseModel):

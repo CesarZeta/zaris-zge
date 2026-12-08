@@ -138,10 +138,10 @@ async def main() -> int:
             RETURNING id_ocupacion""", e=esp, f=fecha, hi=hi, hf=hf, c=ciudadano, m=MUN, u=admin))[0]["id_ocupacion"]
         CREADOS["ocupaciones"].append(io)
         it = (await sql("""
-            INSERT INTO turnos (id_ciudadano, id_espacio, id_tipo_prestacion, id_ocupacion, fecha, hora_inicio,
-                                hora_fin, estado, observaciones, id_municipio, id_usuario_alta, id_usuario_modificacion,
-                                confirmado_en, confirmacion_pedida_en, causa_cancelacion)
-            VALUES (:c, :e, :p, :io, :f, :hi, :hf, :est, 'Smoke confirmación', :m, :u, :u,
+            INSERT INTO turnos (id_ciudadano, id_espacio, id_espacio_ubicacion, id_tipo_prestacion, id_ocupacion, fecha,
+                                hora_inicio, hora_fin, estado, observaciones, id_municipio, id_usuario_alta,
+                                id_usuario_modificacion, confirmado_en, confirmacion_pedida_en, causa_cancelacion)
+            VALUES (:c, :e, :e, :p, :io, :f, :hi, :hf, :est, 'Smoke confirmación', :m, :u, :u,
                     CASE WHEN :conf THEN NOW() END, CASE WHEN :ped THEN NOW() END, :causa)
             RETURNING id_turno""", c=ciudadano, e=esp, p=prest, io=io, f=fecha, hi=hi, hf=hf, est=estado, m=MUN,
                          u=admin, conf=confirmado, ped=pedido, causa=causa))[0]["id_turno"]
@@ -402,6 +402,9 @@ async def main() -> int:
         f = await reserva(ir)
         check("vuelve a reservada con causa, motivo y momento en NULL", f["codigo"] == "reservada"
               and f["causa_cancelacion"] is None and f["motivo_cancelacion"] is None and f["cancelado_en"] is None, f)
+        aud = await auditoria(ir, "modificar")
+        check("la auditoría del revivir registra que se limpió la causa", len(aud) == 1
+              and "causa" in aud[0]["datos_nuevos"] and aud[0]["datos_nuevos"]["causa"] is None, aud)
 
         HA = {"Authorization": "Bearer " + create_access_token({"sub": str(admin), "mun": MUN, "sf": True})}
         HV = {"Authorization": "Bearer " + crear_token_ciudadano(VECINO, MUN)}
@@ -742,8 +745,69 @@ async def main() -> int:
             it_e = next((x for x in items if x["tipo"] == "entrada" and x["id"] == rd), {})
             check("el turno desistido aparece «Desistido», con color", it_t.get("estado") == "Desistido"
                   and it_t.get("color"), (r.status_code, it_t))
-            check("la entrada desistida aparece «Desistido», con color", it_e.get("estado") == "Desistido"
+            check("la entrada desistida aparece «Desistida», con color", it_e.get("estado") == "Desistida"
                   and it_e.get("color"), it_e)
+
+            print("18. Pantallas del backoffice: confirmación y «No requiere» (pide_confirmacion)")
+            tp = await nuevo_turno(pedido=True)
+            tn = await nuevo_turno(ciudadano=otro)
+            ft = await turno(tp)
+            r = await c.get(f"/api/v1/turnos/{tp}", headers=HA)
+            check("detalle: pide_confirmacion True con la cuenta activada", r.status_code == 200
+                  and r.json().get("pide_confirmacion") is True, r.text[:200])
+            r = await c.get(f"/api/v1/turnos/{tn}", headers=HA)
+            check("detalle: pide_confirmacion False con la cuenta sin activar («No requiere»)", r.status_code == 200
+                  and r.json().get("pide_confirmacion") is False, r.text[:200])
+            r = await c.get("/api/v1/turnos", headers=HA, params={"id_ciudadano": VECINO, "fecha_desde": str(ft["fecha"]),
+                                                                 "fecha_hasta": str(ft["fecha"])})
+            item = next((x for x in r.json() if x["id_turno"] == tp), {}) if r.status_code == 200 else {}
+            check("listado (Overview, Mis turnos, Consultas): confirmación, vencimiento y pide_confirmacion",
+                  item.get("pide_confirmacion") is True and item.get("vence_confirmacion")
+                  and "motivo_cancelacion" in item, item)
+            r = await c.get(f"/api/v1/turnos/ubicaciones/{esp}/mesa", headers=HA, params={"fecha": str(ft["fecha"])})
+            ocups = [o for rec in (r.json().get("recursos", []) if r.status_code == 200 else []) for o in rec["ocupaciones"]]
+            oc = next((o for o in ocups if o.get("id_turno") == tp), {})
+            check("Mesa del día: el turno trae su confirmación, vencimiento y pide_confirmacion",
+                  oc.get("pide_confirmacion") is True and oc.get("confirmacion_pedida_en")
+                  and instante(oc.get("vence_confirmacion")) == inicio_z(ft["fecha"], ft["hora_inicio"]) - timedelta(hours=24)
+                  and "causa_cancelacion" in oc, (r.status_code, oc))
+            ev = await nuevo_evento()
+            ra = await nueva_reserva(ev, pedido=True)
+            rn = await nueva_reserva(ev, ciudadano=otro)
+            r = await c.get(f"/api/v1/agenda/eventos/{ev}/reservas", headers=HA)
+            por_id = {x["id_evento_reserva"]: x for x in r.json()} if r.status_code == 200 else {}
+            check("reservas del evento (ReservaModal): pide_confirmacion True / False",
+                  por_id.get(ra, {}).get("pide_confirmacion") is True and por_id.get(rn, {}).get("pide_confirmacion") is False
+                  and por_id.get(ra, {}).get("vence_confirmacion"), por_id.get(ra))
+
+            print("19. Guard de subárea de Agenda en cancelar y confirmar reservas")
+            sup = (await sql("""
+                SELECT u.id_usuario, a.id_subarea FROM usuarios u
+                  JOIN agentes a ON a.id_usuario = u.id_usuario AND a.activo AND a.id_subarea IS NOT NULL
+                 WHERE u.id_municipio = :m AND u.nivel_acceso = 2 AND u.activo
+                   AND NOT COALESCE(u.debe_cambiar_password, FALSE)
+                 ORDER BY u.id_usuario LIMIT 1""", m=MUN))
+            otra_sub = (await sql("SELECT s.id_subarea FROM subarea s JOIN area a ON a.id_area = s.id_area "
+                                  "WHERE s.activo AND a.id_municipio = :m AND s.id_subarea <> :s "
+                                  "ORDER BY s.id_subarea LIMIT 1", m=MUN, s=sup[0]["id_subarea"] if sup else -1))
+            check("hay un supervisor con gestión para probar", bool(sup) and bool(otra_sub), (sup, otra_sub))
+            if sup and otra_sub:
+                HS = {"Authorization": "Bearer " + create_access_token({"sub": str(sup[0]["id_usuario"]), "mun": MUN})}
+                ev_ajeno = await nuevo_evento()
+                await sql("UPDATE eventos SET id_subarea = :s WHERE id_evento = :e", s=otra_sub[0]["id_subarea"], e=ev_ajeno)
+                rj = await nueva_reserva(ev_ajeno)
+                r = await c.patch(f"/api/v1/agenda/reservas/{rj}/confirmar", headers=HS)
+                check("confirmar una reserva de un evento de otra gestión → 403 y no confirma", r.status_code == 403
+                      and (await reserva(rj))["confirmado_en"] is None, (r.status_code, detalle(r)))
+                r = await c.patch(f"/api/v1/agenda/reservas/{rj}/cancelar", headers=HS)
+                check("cancelarla → 403 y sigue reservada", r.status_code == 403
+                      and (await reserva(rj))["codigo"] == "reservada", (r.status_code, detalle(r)))
+                ev_propio = await nuevo_evento()
+                await sql("UPDATE eventos SET id_subarea = :s WHERE id_evento = :e", s=sup[0]["id_subarea"], e=ev_propio)
+                rp = await nueva_reserva(ev_propio)
+                r = await c.patch(f"/api/v1/agenda/reservas/{rp}/confirmar", headers=HS)
+                check("la de un evento de su gestión sí la confirma", r.status_code == 200
+                      and (await reserva(rp))["confirmado_en"] is not None, (r.status_code, detalle(r)))
     finally:
         await sql("DELETE FROM ciudadano_aviso WHERE (tipo = 'turno' AND recurso_id = ANY(:t)) "
                   "OR (tipo = 'entrada' AND recurso_id = ANY(:r))", t=CREADOS["turnos"], r=CREADOS["reservas"])

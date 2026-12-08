@@ -44,6 +44,7 @@ from app.schemas.turnos import (
     TurnoPublicoOut,
 )
 from app.services import confirmacion_turnos as conf
+from app.api.routes._confirmacion_http import error_estado
 from app.services.agenda import (
     disponibilidad_efectiva,
 )
@@ -63,6 +64,8 @@ DIAS_VENTANA_MAX = 30
 
 def _validate_uuid(token: str) -> None:
     """Token basura -> 404 ANTES de la consulta (un CAST a uuid fallido daría 500, CLAUDE.md §5)."""
+    # uuid.UUID es la validación de la regla del proyecto; el regex se conserva porque es más estricto
+    # (uuid.UUID acepta también llaves, «urn:uuid:» o sin guiones) y es el formato que emite la base.
     try:
         uuid.UUID(token)
     except (ValueError, AttributeError, TypeError):
@@ -303,8 +306,7 @@ async def _turno_por_token(db: AsyncSession, token: str) -> Optional[dict[str, A
     if not row:
         return None
     d = dict(row)
-    d.update(conf.datos_confirmacion(d, datetime.combine(d["fecha"], d["hora_inicio"]),
-                                     vigente=d["estado"] in conf.ESTADOS_TURNO_CONFIRMABLES, con_motivo=False))
+    d.update(conf.confirmacion_turno(d, backoffice=False))
     return d
 
 
@@ -337,7 +339,7 @@ async def cancelar_turno_publico(
                                   id_municipio=int(t["id_municipio"]))
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("turno", e)
+        raise error_estado("turno", e)
     await db.commit()
     return await _turno_vigente_por_token(db, token_turno)
 
@@ -357,7 +359,7 @@ async def confirmar_turno_publico(
         await conf.confirmar_turno(db, int(t["id_turno"]), uid=None, id_municipio=int(t["id_municipio"]))
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("turno", e)
+        raise error_estado("turno", e)
     await db.commit()
     return await _turno_vigente_por_token(db, token_turno)
 

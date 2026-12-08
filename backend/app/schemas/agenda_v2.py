@@ -160,6 +160,8 @@ class ReservaOut(BaseModel):
     vence_confirmacion: Optional[datetime] = None
     causa_cancelacion: Optional[Literal["vecino", "municipio", "sin_confirmar"]] = None
     motivo_cancelacion: Optional[str] = None
+    # Cuenta del vecino activada: se le pide confirmación. False = «No requiere» (spec §4.2, §8.3).
+    pide_confirmacion: Optional[bool] = None
     activo: bool
     fecha_alta: datetime
 

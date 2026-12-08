@@ -38,6 +38,7 @@ from app.core.database import get_db
 from app.middleware.rate_limit import check_rate_limit
 from app.utils.request_helpers import get_real_ip
 from app.services import confirmacion_turnos as conf
+from app.api.routes._confirmacion_http import error_estado
 from app.services.avisos_turnos import avisar_entrada
 from app.services.agenda import (
     cupo_disponible,
@@ -54,9 +55,6 @@ logger = logging.getLogger("zaris.publico_entradas")
 
 def _to_dict(row) -> dict:
     d = dict(row._mapping) if hasattr(row, "_mapping") else dict(row)
-    if "confirmado_en" in d:
-        d.update(conf.datos_confirmacion(d, datetime.combine(d["fecha"], d["hora_inicio"]),
-                                         vigente=d["estado_codigo"] == "reservada", con_motivo=False))
     for k, v in d.items():
         if hasattr(v, "isoformat"):
             d[k] = v.isoformat()
@@ -88,7 +86,9 @@ async def listar_mis_entradas(
         ORDER BY e.fecha DESC, e.hora_inicio DESC
         LIMIT 100
     """), {"c": current["id_ciudadano"]})).mappings().all()
-    return [_to_dict(r) for r in rows]
+    # Confirmación (helper único del servicio), sin el motivo interno.
+    return [_to_dict({**r, **conf.confirmacion_reserva(r, r["fecha"], r["hora_inicio"], backoffice=False)})
+            for r in rows]
 
 
 # ─── GET /publico/entradas/eventos — cartelera ───────────────────────────────
@@ -264,7 +264,7 @@ async def cancelar_mi_entrada(
                                                 origen="app_vecinos", id_municipio=current["id_municipio"])
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("entrada", e)
+        raise error_estado("entrada", e)
     await db.commit()
     if not cancelada:
         return {"id_evento_reserva": id_evento_reserva, "estado_codigo": "cancelada", "ya_cancelada": True}
@@ -287,6 +287,6 @@ async def confirmar_mi_entrada(
                                                   id_municipio=current["id_municipio"])
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("entrada", e)
+        raise error_estado("entrada", e)
     await db.commit()
     return {"id_evento_reserva": id_evento_reserva, "confirmado": True, "ya_confirmado": not confirmada}

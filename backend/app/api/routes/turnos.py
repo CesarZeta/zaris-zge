@@ -88,6 +88,7 @@ from app.utils.request_helpers import get_real_ip
 from app.services import encuestas_service
 from app.services.avisos_turnos import avisar_turno
 from app.services import confirmacion_turnos as conf
+from app.api.routes._confirmacion_http import error_estado
 from app.services.cuenta_vecino import exigir_cuenta_vecino
 from app.services.accesos_super import registrar_acceso_super
 
@@ -388,15 +389,15 @@ async def _turno_to_out(db: AsyncSession, id_turno: int, id_municipio: int) -> O
     return _con_confirmacion(dict(row)) if row else None
 
 
-# Confirmación (mig 149): columnas que leen las salidas del backoffice (el motivo es interno, solo acá).
+# Confirmación (mig 149): columnas que leen las salidas del backoffice (el motivo es interno, solo acá)
+# y si al vecino se le pide confirmación (cuenta activada; si no, «No requiere»).
 _COLUMNAS_CONFIRMACION = ("t.confirmacion_pedida_en, t.confirmado_en, t.causa_cancelacion, "
-                          "t.motivo_cancelacion")
+                          "t.motivo_cancelacion, " + conf.sql_pide_confirmacion("t.id_ciudadano"))
 
 
 def _con_confirmacion(d: dict[str, Any]) -> dict[str, Any]:
     """Suma los campos de confirmación (vencimiento incluido) con el helper único del servicio."""
-    d.update(conf.datos_confirmacion(d, datetime.combine(d["fecha"], d["hora_inicio"]),
-                                     vigente=d["estado"] in conf.ESTADOS_TURNO_CONFIRMABLES, con_motivo=True))
+    d.update(conf.confirmacion_turno(d, backoffice=True))
     return d
 
 
@@ -768,6 +769,10 @@ async def listar_ubicaciones_atencion(
     return [dict(r) for r in rows]
 
 
+_CAMPOS_CONFIRMACION = ("confirmacion_pedida_en", "confirmado_en", "vence_confirmacion", "causa_cancelacion",
+                        "motivo_cancelacion", "pide_confirmacion")
+
+
 @router.get("/ubicaciones/{id_espacio}/mesa", response_model=MesaUbicacionOut)
 async def mesa_ubicacion(
     id_espacio: int,
@@ -821,13 +826,15 @@ async def mesa_ubicacion(
     recursos_batch += [("agente", aid, None) for aid in ids_agentes]
     disp = await disponibilidad_efectiva_batch(db, recursos_batch, [f], id_municipio=id_municipio)
 
-    ocup_rows = (await db.execute(text("""
+    ocup_rows = (await db.execute(text(f"""
         SELECT o.id_ocupacion, o.tipo, o.tipo_recurso, o.id_recurso,
                o.hora_inicio, o.hora_fin, o.motivo,
                t.id_turno, t.estado AS turno_estado, t.id_espacio_ubicacion,
                CASE WHEN t.id_turno IS NOT NULL
                     THEN COALESCE(c.apellido, '') || ', ' || COALESCE(c.nombre, '') END AS ciudadano_nombre,
-               tp.nombre AS prestacion_nombre
+               tp.nombre AS prestacion_nombre,
+               t.fecha, t.hora_inicio AS turno_hora_inicio, t.estado,
+               {_COLUMNAS_CONFIRMACION}
         FROM ocupaciones o
         LEFT JOIN turnos t ON t.id_ocupacion = o.id_ocupacion AND t.activo = TRUE
         LEFT JOIN ciudadanos c ON c.id_ciudadano = t.id_ciudadano
@@ -841,6 +848,14 @@ async def mesa_ubicacion(
     ocup_por_recurso: dict[tuple[str, int], list[dict[str, Any]]] = {}
     for row in ocup_rows:
         o = dict(row)
+        fecha_t, hora_t, estado_t = o.pop("fecha"), o.pop("turno_hora_inicio"), o.pop("estado")
+        if o["id_turno"] is not None:
+            # Confirmación del turno (mig 149, spec §8.3), con el helper único del servicio.
+            o.update(conf.confirmacion_turno({**o, "fecha": fecha_t, "hora_inicio": hora_t, "estado": estado_t},
+                                             backoffice=True))
+        else:
+            for k in _CAMPOS_CONFIRMACION:
+                o[k] = None
         # Turno de OTRA ubicacion (el agente atiende en varios lugares): el
         # bloque horario importa para la disponibilidad, pero el detalle
         # (ciudadano, prestacion, estado, id) pertenece a la otra mesa — se
@@ -851,6 +866,8 @@ async def mesa_ubicacion(
             o["turno_estado"] = None
             o["ciudadano_nombre"] = None
             o["prestacion_nombre"] = None
+            for k in _CAMPOS_CONFIRMACION:
+                o[k] = None
             o["motivo"] = "Ocupado en otra ubicación"
         o.pop("id_espacio_ubicacion", None)
         ocup_por_recurso.setdefault((o["tipo_recurso"], int(o["id_recurso"])), []).append(o)
@@ -1724,7 +1741,7 @@ async def cancelar_turno(
             desde_estados=("reservado", "llamado"), id_municipio=id_municipio)
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("turno", e)
+        raise error_estado("turno", e)
     await db.commit()
     if cancelado:
         background_tasks.add_task(avisar_turno, id_turno,
@@ -1749,7 +1766,7 @@ async def confirmar_turno(
         await conf.confirmar_turno(db, id_turno, uid=user["id_usuario"], id_municipio=id_municipio)
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("turno", e)
+        raise error_estado("turno", e)
     await db.commit()
     out = await _turno_to_out(db, id_turno, id_municipio)
     return out  # type: ignore

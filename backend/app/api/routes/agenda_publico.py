@@ -31,6 +31,7 @@ from app.schemas.agenda_v2 import (
 )
 from app.middleware.rate_limit import check_rate_limit
 from app.services import confirmacion_turnos as conf
+from app.api.routes._confirmacion_http import error_estado
 from app.services.agenda import cupo_disponible
 from app.utils.request_helpers import get_real_ip
 
@@ -43,6 +44,8 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 def _validate_uuid(token: str, label: str) -> None:
     """Token basura -> 404 ANTES de la consulta (un CAST a uuid fallido daría 500, CLAUDE.md §5)."""
+    # uuid.UUID es la validación de la regla del proyecto; el regex se conserva porque es más estricto
+    # (uuid.UUID acepta también llaves, «urn:uuid:» o sin guiones) y es el formato que emite la base.
     try:
         uuid.UUID(token)
     except (ValueError, AttributeError, TypeError):
@@ -155,9 +158,8 @@ async def _reserva_publica_out(db: AsyncSession, token_reserva: str) -> ReservaP
     if not ev_row:
         raise HTTPException(404, "Evento no encontrado")
     evento_dict = dict(ev_row)
-    confirmacion = conf.datos_confirmacion(
-        rsv, datetime.combine(evento_dict["fecha"], evento_dict["hora_inicio"]),
-        vigente=rsv["estado_codigo"] == "reservada", con_motivo=False)
+    confirmacion = conf.confirmacion_reserva(rsv, evento_dict["fecha"], evento_dict["hora_inicio"],
+                                             backoffice=False)
     return ReservaPublicaOut(
         id_evento_reserva=int(rsv["id_evento_reserva"]),
         token_reserva=str(rsv["token_reserva"]),
@@ -205,7 +207,7 @@ async def cancelar_reserva_publica(
                                     origen="autoservicio_publico", id_municipio=int(rsv["id_municipio"]))
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("entrada", e)
+        raise error_estado("entrada", e)
     await db.commit()
     return await _reserva_publica_out(db, token_reserva)
 
@@ -226,6 +228,6 @@ async def confirmar_reserva_publica(
                                      id_municipio=int(rsv["id_municipio"]))
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("entrada", e)
+        raise error_estado("entrada", e)
     await db.commit()
     return await _reserva_publica_out(db, token_reserva)

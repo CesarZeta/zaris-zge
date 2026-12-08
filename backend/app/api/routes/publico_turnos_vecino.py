@@ -38,6 +38,7 @@ from app.middleware.rate_limit import check_rate_limit
 from app.utils.request_helpers import get_real_ip
 from app.api.routes.turnos_publico import _resolver_prestacion
 from app.services import confirmacion_turnos as conf
+from app.api.routes._confirmacion_http import error_estado
 from app.services.avisos_turnos import avisar_turno
 from app.services.agenda import (
     advisory_lock_tx,
@@ -59,9 +60,6 @@ class TurnoVecinoCreate(BaseModel):
 
 def _to_dict(row) -> dict:
     d = dict(row._mapping) if hasattr(row, "_mapping") else dict(row)
-    if "confirmado_en" in d:
-        d.update(conf.datos_confirmacion(d, datetime.combine(d["fecha"], d["hora_inicio"]),
-                                         vigente=d["estado"] in conf.ESTADOS_TURNO_CONFIRMABLES, con_motivo=False))
     for k, v in d.items():
         if hasattr(v, "isoformat"):
             d[k] = v.isoformat()
@@ -93,7 +91,8 @@ async def listar_mis_turnos(
         ORDER BY t.fecha DESC, t.hora_inicio DESC
         LIMIT 100
     """), {"c": current["id_ciudadano"]})).mappings().all()
-    return [_to_dict(r) for r in rows]
+    # Confirmación (helper único del servicio), sin el motivo interno.
+    return [_to_dict({**r, **conf.confirmacion_turno(r, backoffice=False)}) for r in rows]
 
 
 # ─── POST /publico/turnos/reservar ───────────────────────────────────────────
@@ -247,7 +246,7 @@ async def cancelar_mi_turno(
                                               id_municipio=current["id_municipio"])
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("turno", e)
+        raise error_estado("turno", e)
     await db.commit()
     if not cancelado:
         return {"id_turno": id_turno, "estado": "cancelado", "ya_cancelado": True}
@@ -268,6 +267,6 @@ async def confirmar_mi_turno(
         confirmado = await conf.confirmar_turno(db, id_turno, uid=None, id_municipio=current["id_municipio"])
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("turno", e)
+        raise error_estado("turno", e)
     await db.commit()
     return {"id_turno": id_turno, "confirmado": True, "ya_confirmado": not confirmado}

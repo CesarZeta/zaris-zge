@@ -25,8 +25,9 @@ _ESTADO_RECLAMO_VECINO = "CASE WHEN r.estado IN ('En auditoría', 'Auditado') TH
 
 # Colores por estado que ya usa la app del vecino (zaris-vecinos src/lib/turnos.ts y entradas.ts) y,
 # en emergencias, el módulo del COM (ESTADO_COLOR). Sin color la chapa cae en un gris ilegible.
-# «Desistido» (mig 149): cancelado con causa `sin_confirmar` (no lo confirmó a tiempo). Se muestra distinto
-# de «Cancelado», con su propio color (el gris azulado del «Desistido» de trámites, ResultadoChip.tsx).
+# «Desistido» / «Desistida» (mig 149; turnos / entradas, como «Cancelado» / «Cancelada»): cancelado con
+# causa `sin_confirmar` (no lo confirmó a tiempo). Se muestra distinto de lo cancelado, con su propio
+# color (el gris azulado del «Desistido» de trámites, ResultadoChip.tsx).
 _COLOR_DESISTIDO = "'#78909c'"
 _DESISTIDO_TURNO = "t.causa_cancelacion = 'sin_confirmar'"
 _DESISTIDO_ENTRADA = "er.causa_cancelacion = 'sin_confirmar'"
@@ -157,14 +158,14 @@ def fuente_entrada(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
     vencida = "es.codigo = 'reservada' AND ev.fecha < :hoy"
     if alcance.vista == "vecino":
         # Como lo muestra hoy la app (zaris-vecinos src/lib/entradas.ts): sin «Sin registrar».
-        estado = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN 'Desistido' "
+        estado = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN 'Desistida' "
                   "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Utilizada' "
                   "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
         vencida = "FALSE"
         color_entrada = _COLOR_ENTRADA_VECINO
     else:
         color_entrada = f"CASE WHEN {_DESISTIDO_ENTRADA} THEN {_COLOR_DESISTIDO} END"
-        estado = (f"CASE WHEN {vencida} THEN 'Sin registrar' WHEN {_DESISTIDO_ENTRADA} THEN 'Desistido' "
+        estado = (f"CASE WHEN {vencida} THEN 'Sin registrar' WHEN {_DESISTIDO_ENTRADA} THEN 'Desistida' "
                   "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Asistió' "
                   "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
     sql = f"""

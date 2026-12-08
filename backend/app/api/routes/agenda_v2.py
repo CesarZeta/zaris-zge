@@ -59,6 +59,7 @@ from app.schemas.agenda_v2 import (
 )
 from app.schemas.turnos import CancelarIn
 from app.services import confirmacion_turnos as conf
+from app.api.routes._confirmacion_http import error_estado
 from app.services import encuestas_service
 from app.services.avisos_turnos import avisar_entrada, avisar_evento
 from app.services.cuenta_vecino import exigir_cuenta_vecino
@@ -1025,17 +1026,17 @@ async def crear_reserva(
     return out  # type: ignore[return-value]
 
 
-# Confirmación (mig 149): columnas que leen las salidas del backoffice (el motivo es interno, solo acá) y
-# el inicio del evento, para el vencimiento.
+# Confirmación (mig 149): columnas que leen las salidas del backoffice (el motivo es interno, solo acá),
+# si al vecino se le pide confirmación (cuenta activada; si no, «No requiere») y el inicio del evento,
+# para el vencimiento.
 _COLUMNAS_CONFIRMACION = ("r.confirmacion_pedida_en, r.confirmado_en, r.causa_cancelacion, "
-                          "r.motivo_cancelacion, ev.fecha AS evento_fecha, ev.hora_inicio AS evento_hora_inicio")
+                          "r.motivo_cancelacion, ev.fecha AS evento_fecha, ev.hora_inicio AS evento_hora_inicio, "
+                          + conf.sql_pide_confirmacion("r.id_ciudadano"))
 
 
 def _reserva_con_confirmacion(d: dict[str, Any]) -> dict[str, Any]:
     """Suma los campos de confirmación (vencimiento incluido) con el helper único del servicio."""
-    d.update(conf.datos_confirmacion(
-        d, datetime.combine(d.pop("evento_fecha"), d.pop("evento_hora_inicio")),
-        vigente=d.get("estado_codigo") == "reservada", con_motivo=True))
+    d.update(conf.confirmacion_reserva(d, d.pop("evento_fecha"), d.pop("evento_hora_inicio"), backoffice=True))
     return d
 
 
@@ -1097,6 +1098,7 @@ async def _patch_reserva_estado(
         # asi un cancelar/acreditar concurrente no queda pisado (last-write-wins).
         # Revivir una cancelada (a proposito, mig 95) limpia la causa, el motivo y el momento de la
         # cancelacion en el mismo UPDATE (mig 149): una reserva vigente no tiene causa.
+        revive = actual["estado_codigo"] == "cancelada" and nuevo_codigo != "cancelada"
         res = await db.execute(text("""
             UPDATE evento_reservas SET id_estado_reserva = :er,
                 fecha_modificacion = NOW(), id_usuario_modificacion = :uid,
@@ -1105,17 +1107,19 @@ async def _patch_reserva_estado(
                 cancelado_en       = CASE WHEN :revive THEN NULL ELSE cancelado_en END
             WHERE id_evento_reserva = :i AND id_estado_reserva = :er_prev
         """), {"er": id_nuevo, "uid": id_usuario, "i": id_evento_reserva,
-               "er_prev": actual["id_estado_reserva"],
-               "revive": actual["estado_codigo"] == "cancelada" and nuevo_codigo != "cancelada"})
+               "er_prev": actual["id_estado_reserva"], "revive": revive})
         if res.rowcount == 0:
             await db.rollback()
             raise HTTPException(409, "La reserva cambio de estado; actualiza la lista")
         nueva = await _reserva_to_out(db, id_evento_reserva, id_municipio)
         accion = "modificar" if nuevo_codigo != "cancelada" else "cancelar"
+        datos_nuevos: dict[str, Any] = {"estado_codigo": nuevo_codigo}
+        if revive:
+            datos_nuevos["causa"] = None  # se limpió la causa de la cancelación (mig 149)
         await registrar_audit(
             db, id_usuario, "reserva", id_evento_reserva, accion,
-            {"estado_codigo": actual["estado_codigo"]},
-            {"estado_codigo": nuevo_codigo},
+            {"estado_codigo": actual["estado_codigo"], **({"causa": actual.get("causa_cancelacion")} if revive else {})},
+            datos_nuevos,
             id_municipio=actual["id_municipio"],
         )
         await db.commit()
@@ -1295,13 +1299,15 @@ async def reserva_cancelar(
     previa = await _reserva_to_out(db, id_evento_reserva, id_municipio)
     if not previa or not previa["activo"]:
         raise HTTPException(404, "Reserva no encontrada")
+    # Scope-subarea (CLAUDE.md §3): solo reservas de eventos del alcance del usuario.
+    await _validar_scope_evento(db, current_user, int(previa["id_evento"]))
     try:
         cancelada = await conf.cancelar_reserva(
             db, id_evento_reserva, causa=datos.causa, motivo=datos.motivo, uid=current_user["id_usuario"],
             desde_codigos=("reservada", "asistio"), id_municipio=id_municipio)
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("entrada", e)
+        raise error_estado("entrada", e)
     await db.commit()
     # Solo si estaba vigente: repetir la cancelación o corregir una ya usada no avisa.
     if cancelada and previa["estado_codigo"] == "reservada":
@@ -1323,12 +1329,14 @@ async def reserva_confirmar(
     previa = await _reserva_to_out(db, id_evento_reserva, id_municipio)
     if not previa or not previa["activo"]:
         raise HTTPException(404, "Reserva no encontrada")
+    # Scope-subarea (CLAUDE.md §3): mismo guard que cancelar.
+    await _validar_scope_evento(db, current_user, int(previa["id_evento"]))
     try:
         await conf.confirmar_reserva(db, id_evento_reserva, uid=current_user["id_usuario"],
                                      id_municipio=id_municipio)
     except conf.EstadoInvalido as e:
         await db.rollback()
-        raise conf.error_estado("entrada", e)
+        raise error_estado("entrada", e)
     await db.commit()
     return await _reserva_to_out(db, id_evento_reserva, id_municipio)
 

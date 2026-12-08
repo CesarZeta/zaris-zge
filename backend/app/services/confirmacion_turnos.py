@@ -26,7 +26,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Mapping, Optional
 
-from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -94,11 +93,18 @@ def vence_confirmacion(inicio: datetime, confirmacion_pedida_en: Optional[dateti
     return _con_zona(inicio) - timedelta(hours=HORAS_VENCIMIENTO)
 
 
+def sql_pide_confirmacion(col_ciudadano: str) -> str:
+    """Expresión SQL (va en el mismo SELECT, sin N+1): el vecino tiene la cuenta activada, así que se le
+    pide confirmación (spec §4.2). Si es FALSE, el turno o la entrada «No requiere» confirmación."""
+    return (f"EXISTS (SELECT 1 FROM ciudadano_credencial k WHERE k.id_ciudadano = {col_ciudadano} "
+            f"AND k.activado AND k.activo) AS pide_confirmacion")
+
+
 def datos_confirmacion(fila: Mapping[str, Any], inicio: datetime, *, vigente: bool,
-                       con_motivo: bool) -> dict[str, Any]:
+                       backoffice: bool) -> dict[str, Any]:
     """Campos de confirmación de las salidas (backoffice, portal y página del correo), calculados en un
-    solo lugar. `con_motivo` solo en el backoffice: el motivo es interno (spec §5) y NUNCA sale por el
-    portal ni por las rutas públicas por código."""
+    solo lugar. `backoffice` suma `motivo_cancelacion` (interno, spec §5: NUNCA sale por el portal ni por
+    las rutas públicas por código) y `pide_confirmacion` (la fila lo trae de `sql_pide_confirmacion`)."""
     out: dict[str, Any] = {
         "confirmacion_pedida_en": fila.get("confirmacion_pedida_en"),
         "confirmado_en": fila.get("confirmado_en"),
@@ -106,39 +112,23 @@ def datos_confirmacion(fila: Mapping[str, Any], inicio: datetime, *, vigente: bo
                                                  fila.get("confirmado_en"), vigente=vigente),
         "causa_cancelacion": fila.get("causa_cancelacion"),
     }
-    if con_motivo:
+    if backoffice:
         out["motivo_cancelacion"] = fila.get("motivo_cancelacion")
+        out["pide_confirmacion"] = bool(fila.get("pide_confirmacion"))
     return out
 
 
-# Texto para personas de cada `EstadoInvalido` (spec §6.3: «Este turno ya fue cancelado»).
-_TEXTOS_ESTADO = {
-    "turno": {
-        "cancelado": "Este turno ya fue cancelado",
-        "cumplido": "Este turno ya fue atendido",
-        "ausente": "Este turno quedó registrado como ausente",
-        "llamado": "Ya te llamaron para este turno: no se puede cancelar desde acá",
-        "pasado": "Este turno ya pasó",
-    },
-    "entrada": {
-        "cancelada": "Esta entrada ya fue cancelada",
-        "asistio": "Esta entrada ya fue utilizada",
-        "pasado": "Este evento ya empezó",
-        "evento_cancelado": "El evento fue suspendido",
-        "evento_finalizado": "El evento ya terminó",
-    },
-}
+def confirmacion_turno(fila: Mapping[str, Any], *, backoffice: bool) -> dict[str, Any]:
+    """`datos_confirmacion` de un turno: la fila trae `fecha`, `hora_inicio` y `estado`."""
+    return datos_confirmacion(fila, datetime.combine(fila["fecha"], fila["hora_inicio"]),
+                              vigente=fila["estado"] in ESTADOS_TURNO_CONFIRMABLES, backoffice=backoffice)
 
 
-def error_estado(clase: str, e: EstadoInvalido) -> HTTPException:
-    """`EstadoInvalido` → HTTP: 404 si no existe (o es de otro municipio), si no 409 con texto claro."""
-    if e.estado_actual == "inexistente":
-        return HTTPException(404, "Turno no encontrado" if clase == "turno" else "Reserva no encontrada")
-    texto = _TEXTOS_ESTADO.get(clase, {}).get(e.estado_actual)
-    if texto is None:
-        texto = (f"No se puede hacer esto con el turno en estado «{e.estado_actual}»" if clase == "turno"
-                 else f"No se puede hacer esto con la entrada en estado «{e.estado_actual}»")
-    return HTTPException(409, texto)
+def confirmacion_reserva(fila: Mapping[str, Any], fecha_evento, hora_inicio_evento, *,
+                         backoffice: bool) -> dict[str, Any]:
+    """`datos_confirmacion` de una reserva: la fila trae `estado_codigo`; el inicio es el del evento."""
+    return datos_confirmacion(fila, datetime.combine(fecha_evento, hora_inicio_evento),
+                              vigente=fila.get("estado_codigo") == "reservada", backoffice=backoffice)
 
 
 # ─── Validaciones ────────────────────────────────────────────────────────────
