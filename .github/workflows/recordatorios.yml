@@ -1,5 +1,10 @@
-name: Confirmación y recordatorio de turnos y entradas (cron cada 30 min)
+name: Confirmación y recordatorio de turnos y entradas (a mano)
 
+# EL DISPARO CADA 30 MIN LO HACE CLOUDFLARE (desde 2026-12-09): Worker «zaris-cron-recordatorios»,
+# código en tools/cloudflare/cron_recordatorios/worker.js, publicado con tools/cloudflare/publicar_cron_worker.py.
+# GitHub postergaba este cron: programado cada 30 min, corría una vez por día. Este workflow queda para
+# dispararlo a mano (Actions → Run workflow) y ver el resumen por municipio.
+#
 # POST /api/v1/avisos/mantenimiento/recordatorios (planes/PLAN_AVISOS_TURNOS_ENTRADAS.md y spec
 # planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §6.4). Cada pasada, por municipio
 # y solo entre las 8 y las 22 h de Argentina (fuera de esa franja no hace nada):
@@ -14,8 +19,6 @@ name: Confirmación y recordatorio de turnos y entradas (cron cada 30 min)
 # Auth: header X-Dispatcher-Token (secret ENCUESTAS_DISPATCHER_TOKEN, el mismo de los otros crons).
 
 on:
-  schedule:
-    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 concurrency:

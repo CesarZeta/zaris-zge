@@ -25,7 +25,7 @@
    - Resuelto por César (no replantear): el KPI de un área o del municipio es el promedio de sus gestiones según su volumen.
 0. **Confirmación de turnos y entradas (en prod desde el 2026-12-09), sin recorrer con cuentas reales:**
    - **a)** Backoffice → Turnos (cancelar con causa, «Confirmó», filtro «Desistido»), Entradas y Vecino 360; portal → Mis turnos / Mis entradas.
-   - **b)** El cron «Confirmación y recordatorio» (cada 30 min) figura activo en GitHub, pero hasta las 17:23 del 9/12 no había corrido ninguna vez por horario (horario nuevo desde las 15:05; el disparo a mano de las 15:10 salió bien). En este repo GitHub ya demoraba los crons diarios entre 7 y 10 h. Si mañana sigue sin correr: recomendación, dispararlo desde fuera de GitHub (un cron de Railway o un servicio externo que llame al mismo endpoint).
+   - Resuelto el 2026-12-09 (no replantear): GitHub corría el cron «cada 30 min» una vez por día. Desde las 18:30 de ese día lo dispara un Worker de Cloudflare (`zaris-cron-recordatorios`, `tools/cloudflare/`); primera corrida automática verificada en sus registros (HTTP 200, 0 errores). `recordatorios.yml` queda para dispararlo a mano.
 01. **Pendientes chicos cerrados el 2026-12-09 (tarde) — decisiones de Claude para revisar:**
    - **a)** Datos → Atención → Eventos: dona nueva «Niveles de satisfacción» de las entradas; para que entre, el histograma pasó a todo el ancho y las dos donas quedaron juntas debajo.
    - **b)** La lectura del QR en la puerta desde la app de agentes **no** controla la gestión del evento (quien controla la entrada puede ser de otra gestión); las tres vías del backoffice sí. Recomendación: dejarla así.
