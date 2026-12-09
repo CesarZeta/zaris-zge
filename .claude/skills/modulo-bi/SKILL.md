@@ -12,7 +12,7 @@ Tableros analíticos sobre `reclamos`. Módulo React `web-app/src/modules/bi/` (
 **Alcance por gestión (César 2026-12-05, mig 147/147b, spec Vecino 360 §8.1b):** Datos es desde el nivel 2. El administrador y el supervisor jerárquico (`usuarios.es_jerarquico`) ven todo el municipio; cualquier otra cuenta con el módulo, **solo su gestión** (la de su ficha de agente), y sin gestión, 403 «Tu cuenta no tiene una gestión asignada…». Lo calcula `services/alcance_datos.py` y lo aplica la dependencia de router `alcance_bi` (ContextVar, como `clase_bi`): `cond_alcance_reclamo` (por el tipo del reclamo) en `_aplicar_extras` y `_where_ej`, `cond_alcance_subarea("s.id_subarea")` en los `_where_*` de Atención y en sus catálogos. `/bi/mi-area` devuelve además `todo_municipio`, `id_subarea` y `subarea`, y las tres páginas usan `todo_municipio` (no el nivel) para ofrecer «Todas las áreas» y mostrar «solo tu gestión: X»; si `/mi-area` da 403, muestran el motivo (`AvisoAcceso`). **Consulta nueva fuera de esos armados ⇒ sumar la condición**; `backend/smoke_alcance_datos.py` recorre todas las rutas de `/bi` con un supervisor de una gestión vacía y falla si alguna trae datos.
 
 ### Estructura
-- **Landing DATOS** (`/bi`, `pages/DatosLanding.tsx`): 6 tarjetas → **Operativo** (`/bi/operativo`), **Ejecutivo** (`/bi/ejecutivo`), **Trámites — Operativo** (`/bi/tramites/operativo`), **Trámites — Ejecutivo** (`/bi/tramites/ejecutivo`), **Atención** (`/bi/atencion`) y **Vecino 360** (`/bi/vecino360`). No hay tablero de OT ni de Emergencias (César, 2026-11-23: emergencias y relevamientos quedan fuera del modelo de análisis).
+- **Landing DATOS** (`/bi`, `pages/DatosLanding.tsx`): 7 tarjetas → **Operativo** (`/bi/operativo`), **Ejecutivo** (`/bi/ejecutivo`), **Trámites — Operativo** (`/bi/tramites/operativo`), **Trámites — Ejecutivo** (`/bi/tramites/ejecutivo`), **Atención** (`/bi/atencion`), **Vecino 360** (`/bi/vecino360`) y **KPI de gestión** (`/bi/kpi`). No hay tablero de OT ni de Emergencias (César, 2026-11-23: emergencias y relevamientos quedan fuera del modelo de análisis).
 - **Operativo = UNA PÁGINA** (`/bi/operativo`, `pages/OperativoPage.tsx`, desde 2026-08-30 — reemplazó los 4 tabs, decisión de César al revisar los tableros Power BI de referencia): barra **fija** arriba con índice de secciones (anclas `#resumen` / `#respuesta` / `#pendientes` / `#subreclamos`, `scrollIntoView`) + **filtros globales**, y las 4 secciones (`sections/*Section.tsx`) apiladas verticalmente con `Seccion` (`components/SeccionHeader.tsx`). Las rutas viejas `/bi/operativo/{resueltos|pendientes|subreclamos}` siguen existiendo y desplazan a la sección (compat). `BiLayout` quedó solo breadcrumb + título.
 - **Filtros globales** (`components/FiltrosGlobales.tsx`): UNA barra gobierna todas las visualizaciones y las exportaciones. **El área de servicio es el selector principal y arranca con una por defecto** ("estas vistas son para cada área", César): Supervisor → la de su agente (`GET /bi/mi-area`, `agentes.id_subarea → subarea.id_area`, regla §3, solo áreas activas); **Admin → "Todas las áreas" SIEMPRE al abrir** (César 2026-09-01, mismo default que el Ejecutivo — el `localStorage['zaris_bi_area']` ya NO se restaura al boot). Cualquier candidata que no esté en el catálogo de áreas activas se descarta (cazado en local: agente vinculado a un área inactiva). **El período también arranca preseleccionado**: año en curso + mes anterior tildado (`periodoEjecutivoDefault()`), y "Limpiar" restaura el default COMPLETO (área + período; `hayFiltros` compara contra él). Además: atajos de **año/mes** (chips que setean `desde/hasta`; el activo se deriva del rango), rango manual, **estado**, **prioridad**, **canal** (`sin_dato` = NULL) y **tipo de reclamo** (`components/TipoSearch.tsx`, buscador contra `/reclamos/catalogo/tipos?q=&id_area=`, patrón skipNextRef §29). En el backend los 3 filtros nuevos viajan como `estado` / `id_tipo_reclamo` / `canal` y los aplica `_aplicar_extras` en TODOS los endpoints (vía los 4 helpers `_filtros_*`); una sección cuyo universo choca con el filtro queda vacía (Pendientes con estado=Resuelto), como en Power BI. **Filtro nuevo ⇒ sumarlo a `BiFiltros`, `qp()` de `lib/api.ts`, `filtrosKey()` de `hooks/useBi.ts` y `_aplicar_extras`** — si falta en uno, esa vista muestra datos viejos en silencio.
 - **Sin tablas de detalle**: cada sección tiene "Exportar tickets filtrados" (Resumen → `/bi/reclamos-detalle`, universo completo; Respuesta → `/resueltos-detalle`; Pendientes → `/pendientes-detalle`; Subreclamos → `/subreclamos-detalle`), todos con `limit=10000` y los filtros globales.
@@ -31,6 +31,51 @@ Tableros analíticos sobre `reclamos`. Módulo React `web-app/src/modules/bi/` (
 - **Cuenta recortada sin trámites en su gestión:** el catálogo de gestiones no la trae; la página la suma desde `/bi/mi-area` para nombrarla (`useDefectoTramites`).
 - **CSV:** detalle de expedientes sin nombre, documento, contacto ni `datos_jsonb`.
 - Prueba: `backend/smoke_bi_tramites.py` (63 casos con y sin barrera: cuadre contra un universo escrito aparte, Operativo = Ejecutivo, tipo sin plazo, alcance con gestión vacía); `smoke_alcance_datos.py` barre sus rutas.
+
+## Tablero KPI DE GESTIÓN (planes/PLAN_KPI_GESTION_DISENO.md, 2026-12-09)
+
+Un número de 0 a 100 por gestión para compararlas (César, 2026-12-07 y 2026-12-09). Backend `backend/app/api/routes/bi_kpi.py` (`/api/v1/bi/kpi/{resumen,evolucion,gestiones,catalogo/gestiones}`, `require_modulo("bi")` + `alcance_bi`); fórmulas puras en `backend/app/services/kpi_gestion.py`; frontend `pages/KpiPage.tsx`, `sections/KpiSections.tsx`, `lib/kpi.ts`. Sin migración.
+
+- **Dos KPI:**
+  - Eventuales (reclamos + trámites): satisfacción 45, cierre 35, plazo 20.
+  - Programados (turnos + entradas): satisfacción 45, cumplimiento del municipio 35, puntualidad 20. Las entradas no tienen puntualidad: 56,25 / 43,75.
+  - Pesos solo en `kpi_gestion.py`.
+- **Conteos reusan los armados de cada tablero, nunca una definición copiada:**
+  - reclamos: `_where_ej`/`_agregado`/`_encuestas` del Ejecutivo; sin relevamientos, porque el router no lleva `clase_bi`;
+  - trámites: `base_tr`;
+  - turnos: `_JOIN_TURNOS`/`_where_turnos` de Atención;
+  - entradas: `_JOIN_EVENTOS`/`_where_eventos`, una fila por reserva.
+  - Cambiar una definición en esos tableros cambia el KPI. `smoke_kpi_gestion.py` exige que eventuales = Ejecutivo.
+- **Programados:**
+  - Solo lo ya ocurrido (`fecha < hoy_local()`).
+  - Lo comprometido excluye las cancelaciones `vecino`, `sin_confirmar` y `NULL`, y los turnos pasados sin desenlace.
+  - La falla es la cancelación `municipio`, más (en entradas) la reserva vigente de un evento con `estado_evento = 'cancelado'`: cancelar un evento no cancela sus reservas.
+  - Las ausencias cuentan como cumplido.
+  - Puntualidad = `TOLERANCIA_MIN` de Atención.
+- **Combinación:**
+  - Cada fuente calcula su KPI con sus conteos y la familia promedia sus fuentes por volumen (eventuales: ingresados; programados: comprometidos).
+  - Un componente sin datos reparte su peso y la fuente queda `parcial`.
+  - Menos de 20 casos: `muestra_chica`, que se muestra en gris.
+  - **El resumen de un área o del municipio junta los casos de todas sus gestiones por fuente**, como el score de los Ejecutivos; no promedia los KPI de la tabla. Con encuestas escasas, una sola respuesta pesa mucho.
+- **Catálogo de gestiones:** activas con alguna fuente, más las dadas de baja que tienen datos (en Datos nada desaparece).
+- **Evolución:** 12 meses que ignoran el período y respetan área y gestión.
+- **Pantalla:**
+  - Gestiones = barras con toggle de familia + tabla ordenable de 3 columnas (KPI y casos en la misma celda, área bajo el nombre), sin scroll horizontal a 733 px.
+  - CSV con los componentes por fuente.
+- **Pruebas:**
+  - `backend/smoke_kpi_gestion.py` (64 casos: fórmulas, cuadre contra SQL escrito aparte y contra los Ejecutivos, casos sembrados de cancelación y evento cancelado, permisos y supervisor con gestión vacía).
+  - `smoke_alcance_datos.py` recorre sus rutas.
+
+**Encuestas de turnos demo (2026-12-09):** desde el cron diario (2026-10-21) los turnos demo se completaban el mismo día y quedaban sin encuesta. Ahora las decide **solo** `demo_atencion.completar_encuestas_turnos`:
+- `_desenlace` ya no las arma; solo consume el mismo `rnd`, así las corridas con semilla se reproducen;
+- la llaman la generación y `avanzar_pendientes_atencion`;
+- toma los cumplidos demo sin encuesta desde `DESDE_ENCUESTA_POR_ID` (2026-10-21), con la atención terminada hace más de un día;
+- sortea con `random.Random("turno-encuesta:{id}")`, como las entradas: es idempotente y nunca hay un segundo sorteo;
+- nunca crea encuestas en `pendiente`.
+
+Lo anterior al 21/10 ya tuvo su sorteo y no se toca. Un rango viejo regenerado queda sin encuestas de turnos.
+
+Prueba: `backend/smoke_demo_encuestas_turnos.py`.
 
 ## Tablero VECINO 360 (spec Vecino 360 §8.2, fase 4b, 2026-12-05)
 

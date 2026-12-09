@@ -1,6 +1,6 @@
 # KPI de gestión — diseño del tablero
 
-**Fecha:** 2026-12-09 · **Estado:** diseño aprobado en la conversación; las decisiones de Claude están marcadas como tales.
+**Fecha:** 2026-12-09 · **Estado:** implementado el 2026-12-09 (plan en `planes/PLAN_KPI_GESTION.md`). Las decisiones de Claude están marcadas como tales.
 
 ## 1. Para qué
 
@@ -105,7 +105,11 @@ Reglas de visualización de Datos: etiqueta de total en toda viz, pastilla oscur
 Desde el 2026-10-21 el generador no crea encuestas para los turnos. El cron diario reserva por adelantado y después `avanzar_pendientes_atencion` completa el turno el mismo día. En ese momento la encuesta «todavía no salió» (`_desenlace` espera 24 h) y ninguna corrida posterior la crea.
 
 - **Datos en prod:** 237 envíos en octubre, 37 en noviembre y 5 en diciembre. Hasta septiembre había ~330 por mes.
-- **Arreglo:** `avanzar_pendientes_atencion` suma un paso que busca los turnos demo cumplidos sin encuesta, con la atención terminada hace más de un día y dentro de los últimos 60 días (ventana corta a propósito: el 15 % de los turnos viejos que no recibió encuesta no se vuelve a sortear; el hueco empezó el 21/10), y les crea la encuesta. La decisión de si la reciben y la respuesta salen de un sorteo con semilla en el id del turno, así es idempotente (re-correrlo no suma más). Nunca nace `pendiente`.
+- **Arreglo (revisado en la revisión final):** las encuestas de turnos demo las decide solo `completar_encuestas_turnos`. La generación deja de crearlas, porque al decidirlas todavía no conoce el id del turno.
+  - Toma los turnos cumplidos desde el 21/10 sin encuesta, con la atención terminada hace más de un día.
+  - El sorteo usa una semilla con el id del turno (`turno-encuesta:{id}`, como las entradas), así es idempotente y nunca hay un segundo sorteo.
+  - Lo anterior al 21/10 ya tuvo su sorteo en la generación y no se toca: el 15 % que quedó sin encuesta sigue sin ella.
+  - Nunca nace `pendiente`.
 - **Relleno del hueco:** la primera corrida del cron después del deploy rellena el hueco desde el 21/10.
 - **Antes de construir el tablero:** verificar las otras tres fuentes. Al 2026-12-09, reclamos, trámites y entradas tienen encuestas todos los meses.
 

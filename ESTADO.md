@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-09 (Cesar). **Confirmación de turnos y entradas en producción** (mig 149/149b por MCP; pedido 48 h, último aviso 36 h, desistimiento 24 h, solo 8-22 h y solo cuentas activadas; quién canceló; página del correo `/confirmar/…` en el portal; pasada demo aplicada). Próximo: tablero del KPI de gestión.
+**Última actualización:** 2026-12-09 (Cesar). **Tablero «KPI de gestión» en Datos** (`/bi/kpi`, sin migración; diseño y plan en `planes/PLAN_KPI_GESTION*.md`) y arreglo de las encuestas de turnos demo que el cron diario dejaba sin crear desde el 21/10. Antes, ese mismo día: confirmación de turnos y entradas en producción.
 
 ---
 
@@ -18,6 +18,11 @@
 
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
+00. **KPI de gestión: publicado el 2026-12-09, sin recorrer con cuentas reales.** `https://zge.zaris.com.ar` → Datos → «KPI de gestión». Decisiones de Claude para revisar (detalle en `planes/PLAN_KPI_GESTION_DISENO.md`):
+   - **a)** El KPI de un área o del municipio junta los casos de todas sus gestiones (como el score de los Ejecutivos), no promedia la tabla. Con encuestas escasas, una sola respuesta pesa mucho. Alternativa: promedio de las gestiones según su volumen.
+   - **b)** La tabla de gestiones muestra el KPI de cada familia con sus casos; los componentes (satisfacción, cierre, plazo…) quedan en las tarjetas del resumen y en el CSV, porque en pantallas angostas no entraban.
+   - **c)** Las entradas de un evento que el municipio canceló cuentan como falla del municipio (cancelar un evento no cancela sus reservas).
+   - **d)** En «Evolución», el selector muestra el KPI de cada fuente, no los componentes por mes.
 0. **Confirmación de turnos y entradas: en producción desde el 2026-12-09, sin recorrer con cuentas reales.** Para César:
    - **a) Recorrido en prod:** backoffice `https://zge.zaris.com.ar` → Turnos (cancelar eligiendo la causa, «Confirmó», filtro «Desistido»), Entradas (modal de reservas) y Vecino 360; portal `https://vecinos.zaris.com.ar` → Mis turnos / Mis entradas. Recomendación: recorrerlo.
    - **b) PWA vieja ya instalada:** el link del correo muestra «No encontramos esta página» hasta tocar «Actualizar». Recomendación: que la página 404 del portal se actualice sola cuando hay una versión nueva esperando (cambio chico en `zaris-vecinos`).
@@ -47,10 +52,7 @@
 ## 🟠 Pendientes (backoffice / backend)
 
 **Aprobado por César el 2026-11-23, sin empezar**
-- 🟠 **KPI de gestión — tablero (**próximo trabajo**).** Definido por César el 2026-12-07: dos KPI, con tarjeta grande, evolución y comparación entre gestiones en un tablero propio.
-  - **Eventuales (reclamos y trámites):** 45 % satisfacción + 35 % tasa de cierre + 20 % cumplimiento del SLA.
-  - **Programados (turnos y entradas, sin SLA):** fórmula a cerrar con César sobre los datos de la confirmación. Propuesta de Claude: satisfacción, cumplimiento del municipio (sin contar lo cancelado por el vecino) y puntualidad. Falta sumar la satisfacción de entradas a Datos (la encuesta existe, no se muestra).
-  - **Emergencias, relevamientos y la Guardia quedan afuera** del modelo de análisis y sin encuesta.
+- 🟢 **KPI de gestión — menores diferidos de la revisión final (2026-12-09):** el catálogo de gestiones dadas de baja usa otra regla que los conteos (puede faltar una en el selector) · `/resumen` y `/gestiones` cuentan dos veces (actual y anterior) · el smoke no cuadra `ant` ni `/evolucion` · la satisfacción de entradas todavía no tiene su propia vista en Datos (sí entra en el KPI).
 - La agenda en la app de agentes no se promete.
 
 **Decisiones de negocio pendientes (César)**
@@ -88,6 +90,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-09:** **KPI de gestión** en Datos (`bi_kpi.py`, `services/kpi_gestion.py`, `KpiPage`): eventuales 45/35/20 y programados 45/35/20 (entradas 56,25/43,75 sin puntualidad), evolución y comparación entre gestiones; `smoke_kpi_gestion.py` 65/65. Arreglo del generador demo: las encuestas de turnos las decide un sorteo por id desde el 21/10 (`completar_encuestas_turnos`).
 - **2026-12-09:** **Confirmación de turnos y entradas en producción** (migs 149/149b, `9fd58c6`, `4eb8b32`; portal `zaris-vecinos` `391a10c`): pedido a 48 h, desistimiento automático, causa de cancelación, «Confirmó» en el backoffice y página pública del correo; el proceso corre cada 30 min (`recordatorios.yml`). Spec y plan en `docs/superpowers/`.
 - **2026-12-09:** Los 26 `PLAN_*.md` de la raíz pasaron a `planes/` y lo histórico (prompt de la etapa 1 de la PWA, 2 reportes de QA) a `planes/archivo/` (`cedf6f9`; referencias en los tres repos y en las memorias). En la raíz quedan `CLAUDE.md`, `ESTADO.md`, `HISTORIAL_MIGRACIONES.md`, `CONTRIBUTING.md` y `ONBOARDING.md`; regla nueva al inicio de CLAUDE.md: los planes nunca en `docs/`, que se publica.
 - **2026-12-06/07:** Tableros de trámites en Datos (Operativo y Ejecutivo; `bi_tramites.py`), aprobados por César.
