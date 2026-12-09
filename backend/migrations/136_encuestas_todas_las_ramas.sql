@@ -1,5 +1,5 @@
 -- Migración 136 — Encuestas: todas las ramas en los cuatro circuitos.
--- Textos aprobados por César el 2026-11-03 (PLAN_MULTI_MUNICIPIO_F4_F5.md → «Encuestas: textos aprobados»).
+-- Textos aprobados por César el 2026-11-03 (planes/PLAN_MULTI_MUNICIPIO_F4_F5.md → «Encuestas: textos aprobados»).
 -- Turnos no tenía preguntas para los neutrales; trámites y entradas no tenían ninguna rama, así que el
 -- insatisfecho no podía pedir contacto. Los cuatro circuitos usan los MISMOS VALORES de respuesta que
 -- reclamos para que los resultados se integren; solo cambia el texto visible.

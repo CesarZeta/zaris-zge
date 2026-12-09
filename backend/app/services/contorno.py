@@ -1,5 +1,5 @@
 """
-Contorno del municipio (PLAN_CONTORNO_MUNICIPIO_DISENO.md, aprobado por César el 2026-10-28).
+Contorno del municipio (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md, aprobado por César el 2026-10-28).
 
 Todo contorno que se guarde pasa por `normalizar_contorno`: el del IGN, el archivo que sube el
 usuario y el del alta. El cliente nunca manda un contorno «ya depurado» que se guarde sin repasar.

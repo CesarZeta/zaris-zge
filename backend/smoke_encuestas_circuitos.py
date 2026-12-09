@@ -7,7 +7,7 @@ Smoke in-process - Encuestas: todas las ramas en los cuatro circuitos (mig 136, 
 
 SOLO LOCAL: aborta si la DB no es zaris_dev. El mail va en MOCK y el aviso al area se captura.
 
-Cubre lo aprobado por Cesar en PLAN_MULTI_MUNICIPIO_F4_F5.md -> "Encuestas: textos aprobados":
+Cubre lo aprobado por Cesar en planes/PLAN_MULTI_MUNICIPIO_F4_F5.md -> "Encuestas: textos aprobados":
   1. Plantillas: los textos de cada circuito y los mismos valores que reclamos, en el municipio
      de direccion_base y en el modelo.
   2. Formulario publico de cada circuito en cada rama (GET + POST como lo hace encuesta.html).

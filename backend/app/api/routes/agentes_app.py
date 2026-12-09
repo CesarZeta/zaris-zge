@@ -1,6 +1,6 @@
 """App de agentes: relevamientos (mig 141) y control de entradas por QR.
 
-Plan: PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md (decisiones de César del 2026-10-12 y 2026-11-22).
+Plan: planes/PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md (decisiones de César del 2026-10-12 y 2026-11-22).
 
 - **Relevamiento**: incidente que lleva a cabo un agente municipal. Mismo catálogo de tipos y mismo
   circuito que el reclamo (OT, asignación automática, auditoría), en la tabla `reclamos` con

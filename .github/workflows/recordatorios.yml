@@ -1,6 +1,6 @@
 name: Confirmación y recordatorio de turnos y entradas (cron cada 30 min)
 
-# POST /api/v1/avisos/mantenimiento/recordatorios (PLAN_AVISOS_TURNOS_ENTRADAS.md y spec
+# POST /api/v1/avisos/mantenimiento/recordatorios (planes/PLAN_AVISOS_TURNOS_ENTRADAS.md y spec
 # docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §6.4). Cada pasada, por municipio
 # y solo entre las 8 y las 22 h de Argentina (fuera de esa franja no hace nada):
 #   1. desiste lo que no se confirmó a tiempo (pedido hace 12 h o más, faltan 24 h o menos) y libera el lugar;

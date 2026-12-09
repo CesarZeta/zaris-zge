@@ -30,7 +30,7 @@ Tres bugs distintos en este módulo, todos de **navegación**, ninguno detectabl
 
 La tabla `configuracion_general` tiene columna `descripcion` con texto útil por parámetro, pero la vista previa de `admin_tablas.html` mostraba solo `clave` + `valor` (vía `composeLabel`/`composeMeta` genéricos). El admin veía claves crudas sin saber qué hacen. **Fix** (commit `fbda282`): caso especial en `renderVistaPrevia` para `tablaActual === 'configuracion_general'` que renderiza clave + descripción en gris debajo + valor a la derecha. `configuracion_general` **no tiene columna `activo`** (sin baja lógica) — borrar registros de basura es DELETE físico, no soft-delete.
 
-### Super administrador (IT-01 F3, PLAN_MULTI_MUNICIPIO_F3.md)
+### Super administrador (IT-01 F3, planes/PLAN_MULTI_MUNICIPIO_F3.md)
 
 - **Sistema:** el super administrador ve dos solapas, «Del municipio» (el elegido en el selector «Operando en») y «Parámetros globales» (`ParametrosGlobalesView`, `GET`/`PUT /api/v1/super/config-global`).
   - Las globales son las filas sin municipio, salvo las `vapid_*`. Hoy es `password_renovacion_dias`, que ningún municipio sobrescribe.

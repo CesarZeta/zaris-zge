@@ -14,7 +14,7 @@ Super administrador (IT-01 F3): nivel 0 sin municipio, token con `sa=True` y sin
 resto del código se presenta como administrador (`nivel_acceso` efectivo 1) con la marca
 `es_super_admin`; `nivel_real` guarda el 0. Solo lo distinguen a propósito la historia clínica y
 lo exclusivo del super administrador. Su municipio sale del header X-Municipio, en
-`municipio_actual` (app/core/municipio.py). Plan: PLAN_MULTI_MUNICIPIO_F3.md.
+`municipio_actual` (app/core/municipio.py). Plan: planes/PLAN_MULTI_MUNICIPIO_F3.md.
 """
 from datetime import datetime, timedelta, timezone
 from typing import Optional

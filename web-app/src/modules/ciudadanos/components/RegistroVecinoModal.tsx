@@ -20,7 +20,7 @@ interface Props {
 }
 
 /**
- * Registro del vecino sin salir de lo que se está cargando (PLAN_REGISTRO_PREVIO.md, F2).
+ * Registro del vecino sin salir de lo que se está cargando (planes/PLAN_REGISTRO_PREVIO.md, F2).
  *
  * Va en un portal sobre `document.body` y con su propio overlay: se abre desde formularios que
  * ya son un `Modal` de Agenda, y dos `Modal` apilados se cierran juntos con Escape. No se cierra

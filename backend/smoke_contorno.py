@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Smoke in-process — contorno del municipio y catálogo de gobiernos locales
-(PLAN_CONTORNO_MUNICIPIO.md). Crece tarea a tarea.
+(planes/PLAN_CONTORNO_MUNICIPIO.md). Crece tarea a tarea.
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_contorno.py [prueba ...]

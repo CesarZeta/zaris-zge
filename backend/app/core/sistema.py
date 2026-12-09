@@ -1,5 +1,5 @@
 """
-ZARIS API — Lo único que corre SIN la segunda barrera (IT-01 F6, PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.4).
+ZARIS API — Lo único que corre SIN la segunda barrera (IT-01 F6, planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.4).
 
 Cinco excepciones, todas de autenticación o exclusivas del super administrador:
   1. Cuentas del super por identificador (login, emails reservados).

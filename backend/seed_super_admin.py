@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Alta de un super administrador (IT-01 F3, PLAN_MULTI_MUNICIPIO_F3.md, Tarea 1).
+Alta de un super administrador (IT-01 F3, planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 1).
 
     cd backend
     # local (con clave de desarrollo, solo zaris_dev):

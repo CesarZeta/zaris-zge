@@ -8,7 +8,7 @@ municipio ve las filas de su municipio; las globales (id_municipio NULL) no las 
 El INSERT va en una sesión propia y se confirma antes de seguir: la fila queda aunque el
 handler falle o sea un GET que no hace commit. Si no se puede registrar, el acceso se niega
 (503): sin registro no hay acceso, como en la historia clínica.
-Plan: PLAN_MULTI_MUNICIPIO_F3.md, Tarea 2.
+Plan: planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 2.
 """
 import logging
 from typing import Optional

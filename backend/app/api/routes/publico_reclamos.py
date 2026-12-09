@@ -118,7 +118,7 @@ async def geo_reverse_vecino(
 # Estado que ve el vecino (mig 112): la auditoría posterior al cierre es interna.
 _ESTADO_VECINO = "CASE WHEN r.estado IN ('En auditoría','Auditado') THEN 'Resuelto' ELSE r.estado END"
 
-# Retrabajo de una auditoría observada (F4, PLAN_AUDITORIA_RECLAMOS.md): el vecino lo
+# Retrabajo de una auditoría observada (F4, planes/PLAN_AUDITORIA_RECLAMOS.md): el vecino lo
 # ve, pero su descripción guarda la observación del auditor (la necesita la cuadrilla)
 # y esa observación es interna. El vecino ve la descripción de SU reclamo original.
 # Requiere `LEFT JOIN reclamos ro ON ro.id_reclamo = r.id_reclamo_origen_auditoria`.

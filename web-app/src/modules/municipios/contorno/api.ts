@@ -1,7 +1,7 @@
 import { api, ApiError } from '../../../lib/api'
 import type { LimiteMunicipio } from '../../dashboard/hooks/useDashboardData'
 
-// Contorno del municipio (PLAN_CONTORNO_MUNICIPIO_DISENO.md). La depuración la hace el backend
+// Contorno del municipio (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md). La depuración la hace el backend
 // (services/contorno.py); acá solo se piden y se guardan las vistas.
 
 export interface OrigenContorno {

@@ -3,7 +3,7 @@ ZARIS API — Lectura y guardado de configuracion_general por municipio (IT-01, 
 
 Cada clave puede tener una fila del municipio y/o una global (`id_municipio IS NULL`): se lee la
 del municipio y, si no hay, la global. Las claves VAPID son solo globales. Toda lectura de
-configuracion_general pasa por acá (regla R9 de PLAN_MULTI_MUNICIPIO_F1_F2.md).
+configuracion_general pasa por acá (regla R9 de planes/PLAN_MULTI_MUNICIPIO_F1_F2.md).
 
 Mientras exista el índice viejo UNIQUE (clave) (hasta el lote de limpieza), una clave no puede
 estar a la vez como global y como del municipio, ni en dos municipios: guardar_config solo

@@ -7,7 +7,7 @@ Smoke in-process — app de agentes, F1 backend: relevamientos (mig 141) y contr
 
 SOLO LOCAL (aborta si la DB no es zaris_dev). App FastAPI real con httpx.ASGITransport. Los datos
 de partida los inserta el dueño de la base (SesionSistema) y cada caso borra lo que crea. Mails en
-MOCK y Storage simulado: nada sale a la red. Plan: PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md.
+MOCK y Storage simulado: nada sale a la red. Plan: planes/PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md.
 """
 import asyncio
 import os

@@ -1,6 +1,6 @@
 -- Migracion 112 — Auditoria de reclamos POSTERIOR al cierre (2026-10-20)
 --
--- PLAN_AUDITORIA_RECLAMOS.md. Hasta hoy la auditoria estaba ANTES del cierre: al
+-- planes/PLAN_AUDITORIA_RECLAMOS.md. Hasta hoy la auditoria estaba ANTES del cierre: al
 -- terminar la OT operativa de un tipo con audit=true el reclamo pasaba a
 -- 'En auditoria' y recien al aprobarla a 'Resuelto' (ahi se fijaba fecha_cierre).
 -- Cesar (2026-10-19): la gestion se mide desde el alta hasta el PRIMER cierre;

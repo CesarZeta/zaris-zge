@@ -1,4 +1,4 @@
--- Migración 145b — Datos del catálogo de emergencias del vecino (PLAN_CATALOGO_EMERGENCIAS_VECINO.md).
+-- Migración 145b — Datos del catálogo de emergencias del vecino (planes/PLAN_CATALOGO_EMERGENCIAS_VECINO.md).
 --
 -- En cada municipio que tiene el catálogo del COM completo (el modelo y los que ya lo copiaron):
 --   1. Dos tipos nuevos del COM, P1 y con aviso al 911, en la gestión y con el organismo de «Robo»:

@@ -251,7 +251,7 @@ async def alta_cuenta(
     plausible, nacionalidad existente, DNI/CUIL/email sin duplicar contra activos.
     La credencial nace sin contraseña y con el token del correo; activado=FALSE. El link
     del correo confirma la casilla (alta) y recién ahí el vecino genera su usuario y elige
-    la contraseña (PLAN_REGISTRO_PREVIO.md §6). ficha_completa=TRUE desde el origen.
+    la contraseña (planes/PLAN_REGISTRO_PREVIO.md §6). ficha_completa=TRUE desde el origen.
     """
     check_rate_limit(get_real_ip(request), max_requests=RATE_MAX, window_seconds=RATE_WINDOW)
 

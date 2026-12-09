@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI + SQLAlchemy async (backend), HTML vanilla (`frontend/login.html`), React + Vite (`web-app`, `zaris-agentes`).
 
-**Spec:** [`PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.9.
+**Spec:** [`planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.9.
 
 ## Global Constraints
 

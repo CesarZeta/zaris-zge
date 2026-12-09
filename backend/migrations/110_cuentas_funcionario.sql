@@ -1,6 +1,6 @@
 -- Migracion 110 — Circuito de alta de cuentas ZARIS desde la ficha del ciudadano (2026-10-12)
 --
--- PLAN_CUENTAS_FUNCIONARIO.md. Un funcionario municipal existe PRIMERO como persona en la
+-- planes/PLAN_CUENTAS_FUNCIONARIO.md. Un funcionario municipal existe PRIMERO como persona en la
 -- BUC; desde esa ficha un administrador le crea la cuenta ZARIS (usuarios + agente 1:1).
 -- Hasta hoy el unico vinculo usuario<->ciudadano era "mismo email" (cron de integridad,
 -- mig 77). Esta mig lo hace explicito y persiste la marca de funcionario en la ficha.

@@ -1,6 +1,6 @@
 """Schemas de la app de agentes: relevamientos (mig 141) y control de entradas.
 
-Plan: PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md.
+Plan: planes/PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md.
 """
 from __future__ import annotations
 

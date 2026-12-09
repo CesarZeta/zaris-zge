@@ -108,7 +108,7 @@ Mecanizable por script (no se hace ahora):
 
 Todas estas refs siguen resolviendo porque el ancla `## N.` se conserva en CLAUDE.md. Lista de fuentes externas (fuera de CLAUDE.md):
 
-- **Planes / docs raíz:** `ESTADO.md`, `HISTORIAL_MIGRACIONES.md`, `ONBOARDING.md`, `PLAN_APP_VECINOS.md`, `PLAN_MODULO_EMERGENCIAS.md`, `docs/contrato_api_publica.md`.
+- **Planes / docs raíz:** `ESTADO.md`, `HISTORIAL_MIGRACIONES.md`, `ONBOARDING.md`, `planes/PLAN_APP_VECINOS.md`, `planes/PLAN_MODULO_EMERGENCIAS.md`, `docs/contrato_api_publica.md`.
 - **Skills existentes:** `.claude/skills/estado-proyecto/`, `.claude/skills/nuevo-modulo-react/`, `.claude/skills/win-quirks/`.
 - **Commands:** `.claude/commands/audit-shell.md`, `check-api-health.md`, `migrate-vanilla-to-react.md`, `seed-table.md`.
 - **Memorias (`docs/memoria-proyecto/`):** ~20 archivos `feedback_*` y `project_*` (Trámites, Turnos, notificaciones, usuario-vs-ciudadano, etc.).

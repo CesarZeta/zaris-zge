@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — IT-01 F6.1, ajustes de las cuentas internas (PLAN_MULTI_MUNICIPIO_F6_1.md).
+Smoke in-process — IT-01 F6.1, ajustes de las cuentas internas (planes/PLAN_MULTI_MUNICIPIO_F6_1.md).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_cuentas_f6_1.py

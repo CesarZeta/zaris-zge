@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke de la restauración (IT-01 F6.5, PLAN_MULTI_MUNICIPIO_F6_5.md Task 2).
+Smoke de la restauración (IT-01 F6.5, planes/PLAN_MULTI_MUNICIPIO_F6_5.md Task 2).
 
 Arma la exportación de San Andrés con el código de la aplicación (armar_zip), vuelca estructura y
 globales de zaris_dev, la restaura en una base nueva y verifica: conteos iguales al zip, integridad

@@ -1,5 +1,5 @@
 """
-Módulos habilitados por municipio (IT-01 F4, PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 7).
+Módulos habilitados por municipio (IT-01 F4, planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 7).
 
 `modulos` es el catálogo global (su `min_nivel_acceso` es el valor por defecto del alta);
 `municipio_modulo` dice, por municipio, si cada módulo está habilitado y con qué nivel mínimo.

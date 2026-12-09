@@ -4,7 +4,7 @@ ZARIS API — Segundo factor de las cuentas de nivel 0 y 1 (IT-01 F3b).
 El login con clave no entrega el token a estas cuentas: responde un DESAFÍO de 5 minutos y el
 estado (`codigo` | `vincular` | `sin_habilitar`). Con el desafío, estos endpoints verifican el
 código de la app (o un código de emergencia) o vinculan la app, y recién ahí emiten el token
-(claim `sf`). Spec: PLAN_MULTI_MUNICIPIO_F3B_DISENO.md §4.
+(claim `sf`). Spec: planes/PLAN_MULTI_MUNICIPIO_F3B_DISENO.md §4.
 
 POST /api/v1/auth/segundo-factor/verificar              {desafio, codigo} → token
 POST /api/v1/auth/segundo-factor/emergencia             {desafio, codigo} → desafío para revincular

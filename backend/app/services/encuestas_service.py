@@ -151,7 +151,7 @@ async def crear_envio_para_reclamo(db: AsyncSession, id_reclamo: int):
         if not await encuestas_estan_activas(db, id_municipio=rec["id_municipio"]):
             logger.info("crear_envio: encuestas desactivadas, skip reclamo=%s", id_reclamo)
             return None, MOTIVO_DESACTIVADAS
-        # Retrabajo de una auditoria observada (PLAN_AUDITORIA_RECLAMOS.md F4): el
+        # Retrabajo de una auditoria observada (planes/PLAN_AUDITORIA_RECLAMOS.md F4): el
         # vecino lo ve y al resolverlo se lo encuesta SIEMPRE, sin anti-fatiga (la
         # auditoria ocurre dias despues del cierre original, que ya fue encuestado,
         # y la regla de 30 dias la bloquearia casi siempre — decision de Cesar).

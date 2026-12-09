@@ -12,7 +12,7 @@ SOLO LOCAL: aborta si la DB no es zaris_dev. Corre el app FastAPI real con httpx
 de verificación y el del portal. API_PUBLIC_BASE_URL se apunta al propio cliente in-process para
 poder SEGUIR el link del mail (regla CLAUDE.md §5: el link del mail se verifica, no se supone).
 
-Cubre (PLAN_REGISTRO_PREVIO.md §6, F3): registro sin contraseña → mail con link al portal →
+Cubre (planes/PLAN_REGISTRO_PREVIO.md §6, F3): registro sin contraseña → mail con link al portal →
 confirmar el correo (alta, sin gastar el token) → generar el usuario (número de 6 dígitos, mail que lo
 informa) → ingresar con DNI o con el número → recuperar con el número → dos activaciones a la vez →
 fail-closed (URL del portal con basura) → marcador OpenAPI. Los datos quedan como demo.

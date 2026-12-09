@@ -1,4 +1,4 @@
--- Migración 143 — número de usuario del vecino (PLAN_REGISTRO_PREVIO.md §6, F3)
+-- Migración 143 — número de usuario del vecino (planes/PLAN_REGISTRO_PREVIO.md §6, F3)
 --
 -- Lo asigna el sistema cuando el vecino genera su usuario (elige la contraseña). Seis dígitos,
 -- correlativo por municipio desde 100001: no se confunde con un DNI (7 u 8 dígitos), así el

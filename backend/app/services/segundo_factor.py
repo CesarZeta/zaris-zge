@@ -9,7 +9,7 @@ Código de 6 dígitos de una app de autenticación (TOTP, RFC 6238), con:
 - bloqueo persistente de 15 min tras 5 fallos consecutivos;
 - eventos append-only en `usuario_segundo_factor_evento`.
 
-Ninguna función commitea: commitea el caller. Spec: PLAN_MULTI_MUNICIPIO_F3B_DISENO.md.
+Ninguna función commitea: commitea el caller. Spec: planes/PLAN_MULTI_MUNICIPIO_F3B_DISENO.md.
 """
 import hmac
 import secrets

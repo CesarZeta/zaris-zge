@@ -2,7 +2,7 @@
 Contorno del municipio desde Configuración (administrador del municipio, nivel 1; el super
 administrador pasa como nivel 1 eligiendo el municipio en «Operando en»).
 
-PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.5. La depuración vive en services/contorno.py: acá solo se
+planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.5. La depuración vive en services/contorno.py: acá solo se
 resuelve el municipio, se aplica el guard y se traducen los errores. Los del alta y la ficha están en
 super_admin.py.
 """

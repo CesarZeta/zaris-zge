@@ -1,5 +1,5 @@
 -- Migración 125b — IT-01 F1: clasificación de tablas y backfill de id_municipio (solo datos)
--- Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 1. Requiere la 125.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 1. Requiere la 125.
 --
 -- Todo lo existente es del municipio 1 (San Andrés en prod), incluidos los usuarios con 377
 -- (municipio inexistente, venía del DEFAULT 377 de usuarios.id_municipio). Re-aplicable y sin DROP.
@@ -30,7 +30,7 @@ BEGIN
     END LOOP;
 END $$;
 
--- 2. Clasificación (PLAN_MULTI_MUNICIPIO_F1_F2.md, «Clasificación de tablas»).
+-- 2. Clasificación (planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, «Clasificación de tablas»).
 INSERT INTO municipio_tabla_clase (tabla, clase, nota) VALUES
     -- global
     ('actividades', 'global', NULL), ('nacionalidades', 'global', NULL),

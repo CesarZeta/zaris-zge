@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Smoke in-process — registro previo, F2: ninguna transacción del backoffice a nombre de un vecino
-sin cuenta en el portal (PLAN_REGISTRO_PREVIO.md §3-F2 y §4).
+sin cuenta en el portal (planes/PLAN_REGISTRO_PREVIO.md §3-F2 y §4).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_registro_previo.py

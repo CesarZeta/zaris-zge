@@ -1,5 +1,5 @@
 # smoke_emergencias.ps1 - Smoke del modulo Emergencias Fases 3 + 5 (local).
-# Cubre las validaciones de cierre del plan PLAN_MODULO_EMERGENCIAS.md:
+# Cubre las validaciones de cierre del plan planes/PLAN_MODULO_EMERGENCIAS.md:
 # contacto eventual, busqueda unificada, evento + numero EM-YYYY-NNNNNN,
 # FSM de estados, log append-only, promocion a BUC, scoping de operador
 # nivel 3 por subarea, y endpoint publico App Vecinos (Fase 5).

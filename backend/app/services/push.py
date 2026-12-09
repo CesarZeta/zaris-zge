@@ -255,7 +255,7 @@ async def notificar_alta_reclamo_agente(id_reclamo: int) -> None:
 
 async def notificar_retrabajo_auditoria(id_retrabajo: int) -> None:
     """Aviso al vecino de que una auditoria de su reclamo resulto observada y se
-    abrio un reclamo nuevo para rehacer el trabajo (PLAN_AUDITORIA_RECLAMOS.md F4).
+    abrio un reclamo nuevo para rehacer el trabajo (planes/PLAN_AUDITORIA_RECLAMOS.md F4).
 
     Mail (texto generico, sin la observacion del auditor) + bandeja + push. El mail
     sale solo si el vecino tiene email y el portal esta configurado (fail-closed,

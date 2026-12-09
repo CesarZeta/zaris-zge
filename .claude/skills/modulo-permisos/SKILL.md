@@ -43,7 +43,7 @@ Tablas `modulos` (catálogo: `modulo_codigo` PK, `nombre`, `descripcion`, `min_n
 
 > **TRAMPA DE SEGURIDAD recurrente:** que el sidebar oculte un módulo NO protege sus endpoints. `require_modulo` casi no se usa — la mayoría de routers aplican su nivel con helpers locales (`_require_gestion`, `_require_supervisor`). Hasta 2026-05-20 el router OT no chequeaba nivel y un operador con JWT creaba OT por curl (QA #2). **Antes de asumir "el router ya valida nivel", leé el handler.** Ver [[guard_nivel_endpoint_no_solo_ui]].
 
-### Super administrador (IT-01 F3, PLAN_MULTI_MUNICIPIO_F3.md)
+### Super administrador (IT-01 F3, planes/PLAN_MULTI_MUNICIPIO_F3.md)
 
 - **Catálogo de módulos:** `modulos` es global, así que `PUT /admin/permisos/modulos/{codigo}` exige `require_super_admin` (cambiarlo afecta a todos los municipios) y queda en el registro (`catalogo_global`).
 - **Módulos de `min_nivel_acceso = 0`** (hoy `municipios`) son exclusivos del super administrador:

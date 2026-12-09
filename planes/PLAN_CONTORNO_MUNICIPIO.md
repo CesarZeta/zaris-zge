@@ -14,7 +14,7 @@
 
 **Tech Stack:** FastAPI + SQLAlchemy async (asyncpg), `shapely` 2.x (nuevo), httpx, PostgreSQL; React 19 + react-query + Leaflet 1.9 vanilla.
 
-**Spec:** [`PLAN_CONTORNO_MUNICIPIO_DISENO.md`](PLAN_CONTORNO_MUNICIPIO_DISENO.md) (aprobado por César el 2026-10-28). Quien ejecuta lee los dos.
+**Spec:** [`planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md`](PLAN_CONTORNO_MUNICIPIO_DISENO.md) (aprobado por César el 2026-10-28). Quien ejecuta lee los dos.
 
 ## Global Constraints
 

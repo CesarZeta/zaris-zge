@@ -1,5 +1,5 @@
 -- Migración 125d — IT-01 F1: FK compuestas entre tablas del mismo municipio
--- Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 3. Requiere la 125c (id_municipio NOT NULL).
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 3. Requiere la 125c (id_municipio NOT NULL).
 --
 -- Por cada FK simple declarada entre dos tablas catalogo/operativo (hija.col → padre.ref), agrega
 -- una FK compuesta (id_municipio, col) → padre (id_municipio, ref). Así la base rechaza, por

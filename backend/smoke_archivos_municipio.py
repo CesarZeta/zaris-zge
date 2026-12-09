@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Smoke — archivos con carpeta por municipio y crons por municipio (IT-01 F6.4,
-PLAN_MULTI_MUNICIPIO_F6_4.md).
+planes/PLAN_MULTI_MUNICIPIO_F6_4.md).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_archivos_municipio.py

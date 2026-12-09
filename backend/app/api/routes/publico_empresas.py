@@ -1,5 +1,5 @@
 """
-Empresas del vecino logueado (PLAN_REGISTRO_PREVIO.md, F4). Scope `publico`.
+Empresas del vecino logueado (planes/PLAN_REGISTRO_PREVIO.md, F4). Scope `publico`.
 
     GET /api/v1/publico/empresas            las que representa
     GET /api/v1/publico/empresas/catalogos  actividades y tipos de representación del formulario

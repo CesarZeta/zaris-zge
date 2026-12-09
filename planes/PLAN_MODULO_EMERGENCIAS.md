@@ -1,6 +1,6 @@
 # PLAN DE IMPLEMENTACION - MODULO EMERGENCIAS (ZGE)
 
-**Ubicacion canonica:** `docs/modulos/emergencias/PLAN_MODULO_EMERGENCIAS.md`
+**Ubicación canónica:** `planes/PLAN_MODULO_EMERGENCIAS.md`
 **Estado:** Fases 1-5 CERRADAS (modulo completo en produccion). Iteraciones futuras en seccion 8.
 **Ultima revision:** 2026-06-10 (cierre Fase 5 + pendientes menores + normalizacion OSM)
 

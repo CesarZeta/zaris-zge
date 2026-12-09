@@ -8,7 +8,7 @@
 
 **Stack:** FastAPI + SQLAlchemy async (asyncpg), PostgreSQL 17, python-jose; React 19 + Vite (módulos), shell vanilla (`index.html` + `frontend/js/menu.js`).
 
-**Spec:** [`PLAN_MULTI_MUNICIPIO.md`](PLAN_MULTI_MUNICIPIO.md) §3 (super administrador y login) y §4. Base: F1+F2 en prod desde el 2026-10-25 ([`PLAN_MULTI_MUNICIPIO_F1_F2.md`](PLAN_MULTI_MUNICIPIO_F1_F2.md), reglas R1-R11, que siguen valiendo).
+**Spec:** [`planes/PLAN_MULTI_MUNICIPIO.md`](PLAN_MULTI_MUNICIPIO.md) §3 (super administrador y login) y §4. Base: F1+F2 en prod desde el 2026-10-25 ([`planes/PLAN_MULTI_MUNICIPIO_F1_F2.md`](PLAN_MULTI_MUNICIPIO_F1_F2.md), reglas R1-R11, que siguen valiendo).
 
 **Decisiones de César (2026-10-25):**
 - **2FA en una fase aparte (F3b)**, antes del primer municipio real.

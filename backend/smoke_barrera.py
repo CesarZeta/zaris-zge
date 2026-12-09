@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke — la segunda barrera (IT-01 F6.2, PLAN_MULTI_MUNICIPIO_F6_2.md).
+Smoke — la segunda barrera (IT-01 F6.2, planes/PLAN_MULTI_MUNICIPIO_F6_2.md).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_barrera.py

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — segundo factor de los niveles 0 y 1 (IT-01 F3b, PLAN_MULTI_MUNICIPIO_F3B.md).
+Smoke in-process — segundo factor de los niveles 0 y 1 (IT-01 F3b, planes/PLAN_MULTI_MUNICIPIO_F3B.md).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_segundo_factor.py

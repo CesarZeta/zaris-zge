@@ -1,5 +1,5 @@
 -- Migración 130 — IT-01 F4+F5: acciones nuevas en el registro del super administrador.
--- Plan: PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 4. Spec: PLAN_MULTI_MUNICIPIO_F4_F5_DISENO.md.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 4. Spec: planes/PLAN_MULTI_MUNICIPIO_F4_F5_DISENO.md.
 --
 -- LLEVA DROP: el MCP (apply_migration) la rechaza. En prod la corre César en el SQL Editor de
 -- Supabase; en local, por psql. El resto de F4 va en la 130b y la 130c (sin DROP, por MCP).

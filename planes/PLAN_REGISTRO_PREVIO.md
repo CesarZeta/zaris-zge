@@ -2,7 +2,7 @@
 
 > **Estado: F1 hecha el 2026-11-23; F2, F3, F4 y F5 el 2026-11-24. COMPLETO. César eligió la opción B (§4): la cuenta es requisito en todo. Cuentas de §5
 > creadas el 2026-11-23.**
-> Avance en [`ESTADO.md`](ESTADO.md).
+> Avance en [`ESTADO.md`](../ESTADO.md).
 
 ## 1. Definiciones de César (2026-11-21 y 2026-11-23)
 

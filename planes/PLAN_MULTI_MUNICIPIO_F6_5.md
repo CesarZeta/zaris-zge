@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3 + asyncpg, `pg_dump`/`psql` 17.
 
-**Spec:** [`PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.7 y §5.
+**Spec:** [`planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.7 y §5.
 
 ## Prueba previa (2026-11-21)
 

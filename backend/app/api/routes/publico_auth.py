@@ -123,7 +123,7 @@ async def _municipio_branding(db: AsyncSession, id_municipio: int) -> tuple[str,
 
 @router.post("/registrar", status_code=410, responses={410: {"description": "Retirado"}})
 async def registrar_ciudadano(current_agente: dict = Depends(get_current_user)):
-    """Retirado (2026-11-24): creaba personas con datos de relleno (PLAN_REGISTRO_PREVIO.md §2).
+    """Retirado (2026-11-24): creaba personas con datos de relleno (planes/PLAN_REGISTRO_PREVIO.md §2).
     El agente registra al vecino con su ficha completa en `POST /api/v1/buc/ciudadanos`."""
     raise HTTPException(status_code=410, detail="El alta se hace con la ficha completa del vecino.")
 
@@ -132,7 +132,7 @@ async def registrar_ciudadano(current_agente: dict = Depends(get_current_user)):
 async def confirmar_correo(data: ConfirmarCorreoIn, request: Request, db: AsyncSession = Depends(get_db)):
     """
     Paso 1 del link del correo: el vecino demuestra que la casilla es suya y queda dado de alta
-    (PLAN_REGISTRO_PREVIO.md §6). No consume el token: con él genera después su usuario. Va por
+    (planes/PLAN_REGISTRO_PREVIO.md §6). No consume el token: con él genera después su usuario. Va por
     POST a propósito: los antivirus de correo abren los links con GET.
     """
     check_rate_limit(f"vecinoconfirma:{get_real_ip(request)}", max_requests=20, window_seconds=60)

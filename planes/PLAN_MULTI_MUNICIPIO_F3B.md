@@ -16,7 +16,7 @@
 - Usuarios: React 19.
 - App de agentes: React (repo `zaris-agentes`).
 
-**Spec:** [`PLAN_MULTI_MUNICIPIO_F3B_DISENO.md`](PLAN_MULTI_MUNICIPIO_F3B_DISENO.md), aprobado por César el 2026-10-26. Base: F3 en prod ([`PLAN_MULTI_MUNICIPIO_F3.md`](PLAN_MULTI_MUNICIPIO_F3.md)); siguen valiendo las reglas R1-R11 de [`PLAN_MULTI_MUNICIPIO_F1_F2.md`](PLAN_MULTI_MUNICIPIO_F1_F2.md).
+**Spec:** [`planes/PLAN_MULTI_MUNICIPIO_F3B_DISENO.md`](PLAN_MULTI_MUNICIPIO_F3B_DISENO.md), aprobado por César el 2026-10-26. Base: F3 en prod ([`planes/PLAN_MULTI_MUNICIPIO_F3.md`](PLAN_MULTI_MUNICIPIO_F3.md)); siguen valiendo las reglas R1-R11 de [`planes/PLAN_MULTI_MUNICIPIO_F1_F2.md`](PLAN_MULTI_MUNICIPIO_F1_F2.md).
 
 ## Restricciones globales
 

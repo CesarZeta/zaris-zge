@@ -453,7 +453,7 @@ async def _asegurar_vecinos(db: AsyncSession, cat: _Catalogos, uid: int,
                     FALSE, FALSE, FALSE, TRUE, :mun)
         """), filas)
 
-    # La cuenta es requisito en toda transacción (PLAN_REGISTRO_PREVIO.md §4): el vecino demo
+    # La cuenta es requisito en toda transacción (planes/PLAN_REGISTRO_PREVIO.md §4): el vecino demo
     # nace con la suya pendiente de activación, sin correo.
     await db.execute(text("""
         INSERT INTO ciudadano_credencial (id_ciudadano, activado, activo, id_municipio, id_usuario_alta)
@@ -1398,7 +1398,7 @@ async def generar_periodo(db: AsyncSession, desde: date, hasta: date,
 
 async def backfill_auditorias(db: AsyncSession, fraccion: float = TASA_AUDITORIA,
                               semilla: int | None = None, aplicar: bool = False) -> dict:
-    """Una sola vez por entorno (2026-10-20, F3 de PLAN_AUDITORIA_RECLAMOS.md): sobre
+    """Una sola vez por entorno (2026-10-20, F3 de planes/PLAN_AUDITORIA_RECLAMOS.md): sobre
     los reclamos demo YA cargados antes de la mig 112, sortea `fraccion` de los
     Resueltos sin auditoria y les aplica una auditoria POSTERIOR al cierre con las
     mismas reglas que generar_periodo (1-10 dias despues del cierre; 1-7 dias

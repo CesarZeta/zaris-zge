@@ -1,5 +1,5 @@
 -- Migración 127 — IT-01 F3: lugar para el super administrador (nivel 0, sin municipio)
--- Plan: PLAN_MULTI_MUNICIPIO_F3.md, Tarea 1. Spec: PLAN_MULTI_MUNICIPIO.md §4.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 1. Spec: planes/PLAN_MULTI_MUNICIPIO.md §4.
 --
 -- LLEVA DROP: el MCP (apply_migration) la rechaza. En prod la corre César en el SQL Editor de
 -- Supabase; en local, por psql. El resto de F3 va en la 127b (sin DROP, por MCP).

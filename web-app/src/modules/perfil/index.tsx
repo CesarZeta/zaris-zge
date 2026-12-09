@@ -6,7 +6,7 @@ import { PerfilPage } from './pages/PerfilPage'
 // cambio voluntario de contraseña. Sin moduloCodigo: visible para cualquier
 // usuario autenticado (solo toca sus propios datos; no hay fila en `modulos`).
 // hideFromSidebar: se entra desde el menú del avatar del shell (§14), no del
-// sidebar. Ruta: web-app/dist/index.html#/perfil. Plan en PLAN_MI_PERFIL.md.
+// sidebar. Ruta: web-app/dist/index.html#/perfil. Plan en planes/PLAN_MI_PERFIL.md.
 export const perfilModule: ModuleManifest = {
   id: 'perfil',
   label: 'mi perfil',

@@ -66,7 +66,7 @@ Es la **fuente de verdad COMPARTIDA** del estado de avance: En curso / Pendiente
   `PLAN_*.md` del módulo), nunca solo en tu cabeza o en notas locales. Lo que no
   está en el repo, el otro no lo ve → choque garantizado.
 - Es **corto y vivo** (foto del estado, no historia). El roadmap detallado de un
-  módulo vive en su `PLAN_*.md`; el detalle histórico en `HISTORIAL_MIGRACIONES.md`.
+  módulo vive en su `planes/PLAN_*.md`; el detalle histórico en `HISTORIAL_MIGRACIONES.md`.
 
 Si usás Claude Code, las skills `/estado-proyecto` (al abrir) y `/cierre-sesion`
 (al terminar) ya leen y actualizan el `ESTADO.md` por vos.

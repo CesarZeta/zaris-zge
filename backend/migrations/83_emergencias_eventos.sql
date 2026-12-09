@@ -1,5 +1,5 @@
 -- Migracion 83: Modulo Emergencias - Fase 3: contacto eventual + evento + log.
--- Plan: PLAN_MODULO_EMERGENCIAS.md (secciones 2.7-2.10, adaptadas a CLAUDE.md).
+-- Plan: planes/PLAN_MODULO_EMERGENCIAS.md (secciones 2.7-2.10, adaptadas a CLAUDE.md).
 --
 -- 3 tablas + secuencia + trigger de numeracion + triggers anti-mutacion del log:
 --   emergencia_contacto_eventual  (vecino cargado al vuelo, no encontrado en BUC)

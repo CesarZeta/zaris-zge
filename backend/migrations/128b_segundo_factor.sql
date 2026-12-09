@@ -1,5 +1,5 @@
 -- Migración 128b — IT-01 F3b: segundo factor de los niveles 0 y 1.
--- Plan: PLAN_MULTI_MUNICIPIO_F3B.md, Tarea 1. Spec: PLAN_MULTI_MUNICIPIO_F3B_DISENO.md §4-§5.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F3B.md, Tarea 1. Spec: planes/PLAN_MULTI_MUNICIPIO_F3B_DISENO.md §4-§5.
 --
 -- Sin DROP (va por MCP). Re-aplicable. Compatible con el código viejo: nadie usa todavía las
 -- tablas nuevas ni la columna de usuarios.

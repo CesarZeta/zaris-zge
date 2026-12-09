@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 106: Guardia + atencion derivada desde Emergencias (proyecto ATENCION, F4).
---      Plan: PLAN_MODULO_ATENCION.md §2.3 y §3-F4. Decision de Cesar
+--      Plan: planes/PLAN_MODULO_ATENCION.md §2.3 y §3-F4. Decision de Cesar
 --      (2026-09-01): las atenciones derivadas del COM NO van con turno — son
 --      un registro propio, vinculado al evento, que la Guardia completa.
 --      Decision de Cesar (2026-09-06): la Guardia vive en Secretaria de Salud,

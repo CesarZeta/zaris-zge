@@ -240,8 +240,8 @@ Ninguna pendiente. Resueltas el 2026-10-23: áreas fijas = las 6 activas de San 
 
 ## Anexos
 
-- **A. Guía de arranque con tablas vacías** — [`docs/guia_arranque_tablas.md`](docs/guia_arranque_tablas.md): por circuito, qué cargar primero, por qué (FK, validación en código, clave de configuración) y desde qué pantalla; orden global de carga; catálogos que no se vacían nunca; riesgos con tablas vacías con archivo:línea; claves de `configuracion_general` y qué pasa si faltan; dependencias por FK. Relevada el 2026-10-23 sobre la base local y el código (solo lectura); la nacionalidad id 1 se verificó además en prod.
-- **B. Documentos de identidad de Hispanoamérica** — [`docs/investigacion_documentos_identidad.md`](docs/investigacion_documentos_identidad.md): 18 países más España; documentos de persona y de empresa, formato, dígito verificador con su algoritmo y fuente, leyes de datos personales; propuesta de catálogo, algoritmos y endpoints; lista de lo NO VERIFICADO. Base del módulo de documentos por país (§7). Hecha el 2026-10-23.
+- **A. Guía de arranque con tablas vacías** — [`docs/guia_arranque_tablas.md`](../docs/guia_arranque_tablas.md): por circuito, qué cargar primero, por qué (FK, validación en código, clave de configuración) y desde qué pantalla; orden global de carga; catálogos que no se vacían nunca; riesgos con tablas vacías con archivo:línea; claves de `configuracion_general` y qué pasa si faltan; dependencias por FK. Relevada el 2026-10-23 sobre la base local y el código (solo lectura); la nacionalidad id 1 se verificó además en prod.
+- **B. Documentos de identidad de Hispanoamérica** — [`docs/investigacion_documentos_identidad.md`](../docs/investigacion_documentos_identidad.md): 18 países más España; documentos de persona y de empresa, formato, dígito verificador con su algoritmo y fuente, leyes de datos personales; propuesta de catálogo, algoritmos y endpoints; lista de lo NO VERIFICADO. Base del módulo de documentos por país (§7). Hecha el 2026-10-23.
 
 ## Menores diferidos de las revisiones finales
 

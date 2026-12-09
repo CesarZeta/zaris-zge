@@ -10,7 +10,7 @@ import {
 import { InstructivoContorno } from './InstructivoContorno'
 import { MapaContorno } from './MapaContorno'
 
-// Contorno del municipio en el alta, la ficha y Configuración (PLAN_CONTORNO_MUNICIPIO_DISENO.md
+// Contorno del municipio en el alta, la ficha y Configuración (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md
 // §4.6): traer el oficial del IGN o subir un archivo, verlo en el mapa y recién ahí guardarlo. En el
 // alta no se guarda: el contorno viaja en el alta misma (onCambioAlta).
 type Props =

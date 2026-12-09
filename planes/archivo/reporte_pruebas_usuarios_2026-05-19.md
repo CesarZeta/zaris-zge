@@ -37,7 +37,7 @@
 
 **Resumen del problema** (PoC removida por §40): el nombre/username del usuario, controlable en el alta, se interpolaba sin escape en dos `innerHTML` distintos:
 - `mostrarResultados()` de [`frontend/js/usuarios.js`](frontend/js/usuarios.js) — caso multi-resultado de la búsqueda.
-- el avatar/info del topbar en [`frontend/js/menu.js`](frontend/js/menu.js) — disparaba al abrir el shell, sin pasar por el módulo Usuarios.
+- el avatar/info del topbar en [`frontend/js/menu.js`](../../frontend/js/menu.js) — disparaba al abrir el shell, sin pasar por el módulo Usuarios.
 
 Encadenado con BUG-USU-02 (alta sin auth), permitía persistir un payload y ejecutarlo en el contexto del shell padre de cualquier admin (robo de JWT vía `localStorage.zaris_session`).
 
@@ -53,7 +53,7 @@ Encadenado con BUG-USU-02 (alta sin auth), permitía persistir un payload y ejec
 
 **Severidad**: CRITICAL. **Estado**: **RESUELTO** (pusheado a `main` el 2026-05-22).
 
-**Resumen del problema** (PoC removida por §40): el router [`backend/app/api/routes/buc.py`](backend/app/api/routes/buc.py) no usaba `Depends(get_current_user)` en ningún endpoint. Cualquiera con acceso de red a la API podía crear un usuario admin (nivel 1) sin token, loguearse y tomar control total; o dar de baja al admin real; o listar `password_hash`.
+**Resumen del problema** (PoC removida por §40): el router [`backend/app/api/routes/buc.py`](../../backend/app/api/routes/buc.py) no usaba `Depends(get_current_user)` en ningún endpoint. Cualquiera con acceso de red a la API podía crear un usuario admin (nivel 1) sin token, loguearse y tomar control total; o dar de baja al admin real; o listar `password_hash`.
 
 **Fix aplicado** (alcance acordado: "solo escritura"):
 - `from app.core.auth import get_current_user` agregado.

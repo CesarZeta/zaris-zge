@@ -1,5 +1,5 @@
 """
-Constantes de IT-01 F4+F5 (PLAN_MULTI_MUNICIPIO_F4_F5.md, «Restricciones globales»).
+Constantes de IT-01 F4+F5 (planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, «Restricciones globales»).
 Los estados, grupos y acciones tienen su espejo en los CHECK de las migs 130 y 130b.
 """
 ESTADOS = ("puesta_en_marcha", "produccion", "demo", "modelo", "baja")

@@ -1,4 +1,4 @@
--- Migración 145 — Catálogo de emergencias del vecino (PLAN_CATALOGO_EMERGENCIAS_VECINO.md, aprobado por
+-- Migración 145 — Catálogo de emergencias del vecino (planes/PLAN_CATALOGO_EMERGENCIAS_VECINO.md, aprobado por
 -- César el 2026-11-24).
 --
 -- Qué hace:

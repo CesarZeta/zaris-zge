@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migracion 103 — Ubicacion de atencion (Fase 1 del plan PLAN_MODULO_ATENCION.md)
+-- Migracion 103 — Ubicacion de atencion (Fase 1 del plan planes/PLAN_MODULO_ATENCION.md)
 --
 -- La UBICACION es el lugar fisico (espacios_agenda) donde se gestiona la
 -- atencion de un turno. Hoy un turno por AGENTE no sabe donde se atiende

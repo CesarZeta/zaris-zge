@@ -11,17 +11,17 @@ Punto único: ningún router lee el municipio de un query param, del body ni de 
 
 Origen → municipio: `<sub>.zge|vecinos|agentes.zaris.com.ar` → `municipios.subdominio = sub`.
 Sin subdominio (sin Origin, zge.zaris.com.ar, localhost) → el municipio con
-`direccion_base`. Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 6.
+`direccion_base`. Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 6.
 
 Super administrador (IT-01 F3): `municipio_actual` es el ÚNICO lugar que lee el header
 X-Municipio, y solo para `es_super_admin`; a cualquier otra cuenta se le ignora. Cada request
 válida del super administrador deja una fila en super_admin_acceso antes de que corra el handler.
-Plan: PLAN_MULTI_MUNICIPIO_F3.md, Tarea 3.
+Plan: planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 3.
 
 Estado del municipio (IT-01 F4): solo los ESTADOS_OPERABLES resuelven por origen o por slug, entran
 en los procesos programados y dejan usar sus cuentas. El `modelo` lo opera solo el super (con
 X-Municipio, para curar sus catálogos); `baja` no lo opera nadie.
-Plan: PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 5.
+Plan: planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 5.
 """
 import logging
 import re

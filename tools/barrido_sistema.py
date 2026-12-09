@@ -1,5 +1,5 @@
 """
-Barrido de la conexión sin barrera (IT-01 F6, PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.1).
+Barrido de la conexión sin barrera (IT-01 F6, planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.1).
 
     python tools/barrido_sistema.py
 

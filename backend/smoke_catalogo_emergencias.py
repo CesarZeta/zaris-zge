@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — catálogo de emergencias del vecino (PLAN_CATALOGO_EMERGENCIAS_VECINO.md, mig 145).
+Smoke in-process — catálogo de emergencias del vecino (planes/PLAN_CATALOGO_EMERGENCIAS_VECINO.md, mig 145).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_catalogo_emergencias.py

@@ -1,4 +1,4 @@
-"""Catálogo de gobiernos locales desde Georef (datos.gob.ar) — PLAN_CONTORNO_MUNICIPIO.md, tarea 1.
+"""Catálogo de gobiernos locales desde Georef (datos.gob.ar) — planes/PLAN_CONTORNO_MUNICIPIO.md, tarea 1.
 
     python tools/georef_catalogo.py descargar      # baja la instantánea a backend/data/
     python tools/georef_catalogo.py generar-sql    # escribe backend/migrations/132b_...sql
@@ -103,7 +103,7 @@ def generar_sql() -> None:
     n_pa, n_g = norm_sql("pa.nombre"), norm_sql("g.nombre")
     sql = f"""-- Migración 132b — catálogo de gobiernos locales (solo datos). GENERADA por
 -- tools/georef_catalogo.py desde backend/data/{INSTANTANEA.name} y {ALIAS.name}: no editar a mano.
--- Diseño: PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.2. Requiere la 132 (columnas codigo_georef, categoria,
+-- Diseño: planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.2. Requiere la 132 (columnas codigo_georef, categoria,
 -- nombre_completo). Un solo bloque: si algo falla, no queda nada a medias. Re-aplicable.
 DO $mig$
 DECLARE

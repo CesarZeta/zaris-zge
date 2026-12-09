@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Barrido de aislamiento entre municipios (IT-01 F2, Tarea 7). SOLO LOCAL, in-process.
-Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md. Requiere seed_municipio_aislamiento.py.
+Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md. Requiere seed_municipio_aislamiento.py.
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_aislamiento.py [--rutas /api/v1/reclamos] [--solo-get]
@@ -372,7 +372,7 @@ async def main() -> int:
     ap.add_argument("--solo-get", action="store_true")
     ap.add_argument("--sin-recrear", action="store_true",
                     help="no re-crear el municipio de aislamiento (por defecto se re-crea: las mutaciones lo modifican)")
-    # IT-01 F3 (PLAN_MULTI_MUNICIPIO_F3.md, Tarea 9).
+    # IT-01 F3 (planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 9).
     ap.add_argument("--header-ajeno", action="store_true",
                     help="el admin del municipio 1 manda X-Municipio de B en cada request: se tiene que ignorar")
     ap.add_argument("--como-super", action="store_true",

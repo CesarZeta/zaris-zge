@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — Auditoría de reclamos POSTERIOR al cierre (mig 112, PLAN_AUDITORIA_RECLAMOS.md).
+Smoke in-process — Auditoría de reclamos POSTERIOR al cierre (mig 112, planes/PLAN_AUDITORIA_RECLAMOS.md).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_auditoria_reclamos.py

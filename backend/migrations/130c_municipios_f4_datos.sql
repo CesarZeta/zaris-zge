@@ -1,6 +1,6 @@
 -- Migración 130c — IT-01 F4+F5: datos de F4 (países, estado y provincia de cada municipio, áreas
 -- fijas, módulos por municipio, grupos de vaciado) y los CHECK que dependen de esos datos.
--- Plan: PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 4. Requiere la 130b.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 4. Requiere la 130b.
 --
 -- Sin DROP (va por MCP). Re-aplicable. Falla (y no deja nada) si no encuentra las 6 áreas fijas o
 -- si queda un municipio operable sin provincia o una tabla no global sin grupo.

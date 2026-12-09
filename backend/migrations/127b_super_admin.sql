@@ -1,5 +1,5 @@
 -- Migración 127b — IT-01 F3: registro de accesos del super administrador, módulo Municipios y
--- renovación de claves global. Plan: PLAN_MULTI_MUNICIPIO_F3.md, Tarea 1. Requiere la 127.
+-- renovación de claves global. Plan: planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 1. Requiere la 127.
 --
 -- Sin DROP (va por MCP). Re-aplicable. Compatible con el código viejo: la tabla nueva no la
 -- usa nadie todavía, el módulo `municipios` (min 0) no lo ve ningún nivel 1-5, y

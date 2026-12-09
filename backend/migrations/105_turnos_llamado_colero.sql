@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 105: Ciclo de llamado + colero (proyecto ATENCION, F3).
---      Plan: PLAN_MODULO_ATENCION.md §2.2 y §3-F3.
+--      Plan: planes/PLAN_MODULO_ATENCION.md §2.2 y §3-F3.
 --      (Era la "mig 104" del plan; la 104 la tomo tipo_tramite.id_subarea el
 --       2026-09-06, asi que el colero corrio a la 105 y la guardia a la 106.)
 --

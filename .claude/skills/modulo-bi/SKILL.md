@@ -63,7 +63,7 @@ Ver memoria `reference_bi_lineamientos_visualizaciones`. Resumen:
 ### Backend
 Endpoints por vista en `bi.py`. Convenciones críticas:
 - **Área vía subárea** (§27): JOIN `reclamos → tipo_reclamo → subarea → area`. `reclamos.id_area` legacy es NULL.
-- **Municipio (IT-01):** `id_municipio` sale del JWT (`Depends(municipio_actual)`, nunca un query param) y se filtra la tabla raíz `= :id_municipio`, sin `OR IS NULL` (NOT NULL desde la 125c). Los catálogos de los filtros (áreas, mi-área, subáreas, gestiones, ubicaciones, prestaciones) también son del municipio. Reglas R1-R11 en [`PLAN_MULTI_MUNICIPIO_F1_F2.md`](../../../PLAN_MULTI_MUNICIPIO_F1_F2.md).
+- **Municipio (IT-01):** `id_municipio` sale del JWT (`Depends(municipio_actual)`, nunca un query param) y se filtra la tabla raíz `= :id_municipio`, sin `OR IS NULL` (NOT NULL desde la 125c). Los catálogos de los filtros (áreas, mi-área, subáreas, gestiones, ubicaciones, prestaciones) también son del municipio. Reglas R1-R11 en [`planes/PLAN_MULTI_MUNICIPIO_F1_F2.md`](../../../planes/PLAN_MULTI_MUNICIPIO_F1_F2.md).
 - Tiempo de cierre = `fecha_cierre - fecha_alta`; demora pendiente = `NOW() - fecha_alta`. Tramos 0-3 / 4-7 / +7 días.
 - Subreclamos = `id_reclamo_padre IS NOT NULL` ("intervenciones" en la jerga de los tableros de referencia).
 - El mapa de Pendientes reusa `modules/dashboard/components/DashboardMap.tsx` (Leaflet vanilla) — endpoint `/bi/pendientes-geo`.
@@ -356,7 +356,7 @@ guard JWT a nivel router, registrado en main.py después de `bi_router`). Decisi
 ## Tablero de ATENCIÓN — "BI de atención por gestión" (proyecto ATENCIÓN F6, 2026-09-19)
 
 Tercer tablero de DATOS: **turnos + colero + Guardia + eventos**, sobre las tablas de F1-F5 del
-plan de Atención (`PLAN_MODULO_ATENCION.md`). Ruta `/bi/atencion` (`pages/AtencionPage.tsx` +
+plan de Atención (`planes/PLAN_MODULO_ATENCION.md`). Ruta `/bi/atencion` (`pages/AtencionPage.tsx` +
 `sections/{Resumen,Evolucion,Ubicaciones,Espera,Guardia,Eventos}AtSection.tsx` +
 `components/FiltrosAtencion.tsx` + `components/atUtils.tsx`); backend
 `backend/app/api/routes/bi_atencion.py` (router propio `/api/v1/bi/atencion/*`, 19 rutas, guard

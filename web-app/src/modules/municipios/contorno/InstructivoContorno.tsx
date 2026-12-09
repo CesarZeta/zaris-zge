@@ -8,7 +8,7 @@ import puntos from './instructivo/geojsonio-04-puntos.png'
 import terminado from './instructivo/geojsonio-05-terminado.png'
 import exportar from './instructivo/geojsonio-06-exportar.png'
 
-// Instructivo para armar el archivo del contorno (PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.7). Es ayuda
+// Instructivo para armar el archivo del contorno (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.7). Es ayuda
 // dentro de la pantalla, no un docs/manual_* (CLAUDE.md §36). Las capturas de geojson.io se tomaron
 // el 2026-10-28 con la versión de entonces (en inglés, con Mapbox). Los nombres de QGIS se verificaron
 // contra la documentación oficial de QGIS 3.44 en español (docs.qgis.org/latest/es), el 2026-10-28:

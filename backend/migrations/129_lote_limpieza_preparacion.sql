@@ -1,5 +1,5 @@
 -- Migración 129 — IT-01, lote de limpieza (preparación).
--- Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, «Lote de limpieza». El borrado va en la 129b.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, «Lote de limpieza». El borrado va en la 129b.
 --
 -- Sin DROP (va por MCP). Re-aplicable. Compatible con el código viejo y el nuevo.
 --

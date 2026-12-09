@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     # NO commitear el valor real. Vacio => el endpoint dispatcher debe rechazar (cuando exista).
     DISPATCHER_TOKEN: str = ""
 
-    # Segundo factor de los niveles 0 y 1 (IT-01 F3b, PLAN_MULTI_MUNICIPIO_F3B_DISENO.md).
+    # Segundo factor de los niveles 0 y 1 (IT-01 F3b, planes/PLAN_MULTI_MUNICIPIO_F3B_DISENO.md).
     # Prendido por defecto: si la env var falta en Railway, se exige igual. Solo .env.local lo
     # apaga, para que los smokes locales sigan logueando con una sola llamada.
     SEGUNDO_FACTOR_OBLIGATORIO: bool = True

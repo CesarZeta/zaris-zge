@@ -1,5 +1,5 @@
 """
-ZARIS API — Avisos de turnos y entradas al vecino (PLAN_AVISOS_TURNOS_ENTRADAS.md, mig 144; confirmación,
+ZARIS API — Avisos de turnos y entradas al vecino (planes/PLAN_AVISOS_TURNOS_ENTRADAS.md, mig 144; confirmación,
 spec docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §7, mig 149).
 
 Momentos: `confirmado` (se reservó; se titula «reservado» para que el vecino no ignore el pedido

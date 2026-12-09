@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Smoke in-process — alta de municipios y estado del municipio (IT-01 F4+F5,
-PLAN_MULTI_MUNICIPIO_F4_F5.md). Crece tarea a tarea.
+planes/PLAN_MULTI_MUNICIPIO_F4_F5.md). Crece tarea a tarea.
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_alta_municipio.py [prueba ...]

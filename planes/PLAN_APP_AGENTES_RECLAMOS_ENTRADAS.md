@@ -3,7 +3,7 @@
 > **Estado: APROBADA por César el 2026-11-22** (§2b y §2c: siguió las cuatro recomendaciones). **F1 (backend) en
 > prod el 2026-11-22** (mig 141 corrida por César en el SQL Editor + `agentes_app.py`), F1b en prod el 2026-11-22,
 > **F2 y F3 (pantallas de la app) hechas el 2026-11-23**.
-> Avance en [`ESTADO.md`](ESTADO.md).
+> Avance en [`ESTADO.md`](../ESTADO.md).
 
 ## 1. Pedido de César (2026-10-12, textual resumido)
 

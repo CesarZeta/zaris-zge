@@ -1,6 +1,6 @@
 # Plan — App Vecinos (PWA) · Portal del Ciudadano
 
-> **Documento de iteración.** Cada etapa se trabaja contra este archivo: al cerrarla, se marca ✅ con fecha y se anotan las decisiones tomadas (mismo formato que `PLAN_MODULO_EMERGENCIAS.md`). El estado fue **verificado contra el código real de ambos repos el 2026-06-11** — este plan reemplaza al borrador de mayo, que daba por pendientes etapas que ya están entregadas.
+> **Documento de iteración.** Cada etapa se trabaja contra este archivo: al cerrarla, se marca ✅ con fecha y se anotan las decisiones tomadas (mismo formato que `planes/PLAN_MODULO_EMERGENCIAS.md`). El estado fue **verificado contra el código real de ambos repos el 2026-06-11** — este plan reemplaza al borrador de mayo, que daba por pendientes etapas que ya están entregadas.
 
 ## 0. Decisión tecnológica (revisada 2026-06-11)
 

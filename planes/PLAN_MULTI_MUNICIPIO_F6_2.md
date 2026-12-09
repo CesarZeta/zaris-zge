@@ -8,7 +8,7 @@
 
 **Tech Stack:** PostgreSQL 17 (RLS), SQLAlchemy async + asyncpg, FastAPI.
 
-**Spec:** [`PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.1-4.4 y §5.
+**Spec:** [`planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.1-4.4 y §5.
 
 ## Global Constraints
 

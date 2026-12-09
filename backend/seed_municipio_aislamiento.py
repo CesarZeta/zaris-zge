@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Municipio de aislamiento para los smokes de IT-01 (multi-municipio). SOLO LOCAL.
-Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 5.
+Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 5.
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python seed_municipio_aislamiento.py

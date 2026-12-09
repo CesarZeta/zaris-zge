@@ -85,7 +85,7 @@ export function useFichaCiudadano({ modo, id, docInicial }: Opciones) {
   const [formInicial, setFormInicial] = useState<FormState>(emptyForm)
   const [errores, setErrores] = useState<Record<string, string>>({})
 
-  // ── Cuentas de la persona (mig 110, PLAN_CUENTAS_FUNCIONARIO.md) ──
+  // ── Cuentas de la persona (mig 110, planes/PLAN_CUENTAS_FUNCIONARIO.md) ──
   // El tilde «funcionario del municipio» lo maneja solo el Administrador y, si la persona
   // todavía no tiene cuenta ZARIS, el guardado la crea con nivel/subárea/usuario
   // (`cuenta_zaris` del POST/PUT). Sin botón ni modal aparte. Destildar NO borra cuentas.

@@ -64,7 +64,7 @@ async def url_login_backoffice(db: AsyncSession, id_municipio: Optional[int]) ->
 
 
 async def url_alta_publica(db: AsyncSession, id_municipio: Optional[int]) -> Optional[str]:
-    """Registro de vecinos del municipio: vive en su portal (PLAN_REGISTRO_PREVIO.md §6). La página
+    """Registro de vecinos del municipio: vive en su portal (planes/PLAN_REGISTRO_PREVIO.md §6). La página
     vieja `frontend/alta-vecino.html` solo redirige acá. None si no se puede armar."""
     if id_municipio is None:
         return None

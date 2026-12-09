@@ -15,7 +15,7 @@ import s from './PerfilPage.module.css'
 // del vecino NO se ofrece acá: el vecino la instala desde su propio portal
 // (decisión de César 2026-09-27).
 // Sin permiso de módulo (solo toca datos propios). Se entra desde el menú del
-// avatar del shell (§14). Plan: PLAN_MI_PERFIL.md (2026-09-26).
+// avatar del shell (§14). Plan: planes/PLAN_MI_PERFIL.md (2026-09-26).
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ROL_LABEL: Record<number, string> = {

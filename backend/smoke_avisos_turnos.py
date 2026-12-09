@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — avisos de turnos y entradas al vecino (PLAN_AVISOS_TURNOS_ENTRADAS.md, mig 144).
+Smoke in-process — avisos de turnos y entradas al vecino (planes/PLAN_AVISOS_TURNOS_ENTRADAS.md, mig 144).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_avisos_turnos.py

@@ -1,5 +1,5 @@
 -- Migración 125c — IT-01 F1: id_municipio NOT NULL + FK, únicos por municipio y numeración con código
--- Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 2. Requiere la 125 y la 125b.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 2. Requiere la 125 y la 125b.
 --
 -- Re-aplicable y sin DROP. Compatible con el código actual: las tablas quedan con DEFAULT 1 y un
 -- trigger de compatibilidad TEMPORALES (los INSERT de hoy no mandan el municipio o mandan NULL);

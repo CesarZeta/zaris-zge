@@ -1,7 +1,7 @@
 # Documentos de identificación de personas y empresas en Hispanoamérica — investigación para el módulo parametrizable por país (ZARIS)
 
 > Investigación hecha el 2026-10-23. Es solo investigación: no se tocó el repositorio.
-> Referencia de Argentina en ZARIS: `backend/app/schemas/buc.py::_validar_modulo11` (CUIL/CUIT) y `backend/app/schemas/publico_alta.py` (reusa ese validador). El plan `PLAN_MULTI_MUNICIPIO.md` §7 ya decidió guardar el documento como (país, tipo, número).
+> Referencia de Argentina en ZARIS: `backend/app/schemas/buc.py::_validar_modulo11` (CUIL/CUIT) y `backend/app/schemas/publico_alta.py` (reusa ese validador). El plan `planes/PLAN_MULTI_MUNICIPIO.md` §7 ya decidió guardar el documento como (país, tipo, número).
 >
 > **Convenciones de este informe**
 > - **Normativo**: lo dice una norma o el organismo emisor (o el organismo lo declaró ante la OCDE en su ficha oficial de TIN).

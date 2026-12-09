@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Municipio modelo (IT-01 F4+F5, PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 12).
+Municipio modelo (IT-01 F4+F5, planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 12).
 
     python crear_municipio_modelo.py --inventario
         Por cada tabla de grupo `maestros` y `configuracion` del municipio de las direcciones sin

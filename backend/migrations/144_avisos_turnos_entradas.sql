@@ -1,4 +1,4 @@
--- Migración 144 — Avisos de turnos y entradas al vecino (PLAN_AVISOS_TURNOS_ENTRADAS.md, aprobado por
+-- Migración 144 — Avisos de turnos y entradas al vecino (planes/PLAN_AVISOS_TURNOS_ENTRADAS.md, aprobado por
 -- César el 2026-11-24).
 --
 -- Qué hace:

@@ -72,7 +72,7 @@ Convertir fechas relativas a absolutas (hoy es la fecha de `currentDate`).
   - Lo nuevo que quedó abierto → agregar a "Pendientes" con contexto para retomar (archivo, función, próximo paso).
   - Lo que se está trabajando a medias → "En curso".
 - Bumpear "Última actualización" (fecha absoluta + quién).
-- **Roadmaps detallados** (Etapas de la PWA, fases de un módulo) van a `PLAN_*.md`, no al `ESTADO.md` — el `ESTADO.md` los apunta.
+- **Roadmaps detallados** (Etapas de la PWA, fases de un módulo) van a `planes/PLAN_*.md`, no al `ESTADO.md` — el `ESTADO.md` los apunta.
 - Estos cambios se **commitean y pushean** (son del repo, no de la memoria) — ver paso 2 / reporte final.
 
 **4.B — Memoria privada (complemento personal, solo Cesar):**

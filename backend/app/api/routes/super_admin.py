@@ -1,5 +1,5 @@
 """
-ZARIS API — Lo exclusivo del super administrador (IT-01 F3, PLAN_MULTI_MUNICIPIO_F3.md, Tarea 5).
+ZARIS API — Lo exclusivo del super administrador (IT-01 F3, planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 5).
 
 GET  /api/v1/super/municipios                   → todos los municipios, por país, provincia y nombre
                                                   (?codigo_pais=&id_provincia=&estado=)
@@ -90,7 +90,7 @@ class MunicipioSuperUpdate(BaseModel):
     id_partido: Optional[int] = Field(None, ge=1, le=2_147_483_647)
     zona_horaria: str = Field(..., min_length=3, max_length=64)
     # Cambiar el partido con un contorno oficial (IGN) del partido anterior pide confirmación: con
-    # True, el contorno se quita en la misma transacción (PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.4).
+    # True, el contorno se quita en la misma transacción (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.4).
     quitar_contorno: bool = False
 
 
@@ -842,7 +842,7 @@ async def pedir_vaciado(id_municipio: int, body: VaciadoIn, request: Request, ba
 
 
 # ── Contorno del municipio: alta (antes de que exista el municipio) y ficha ─────────────────────
-# PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.4-4.6. La depuración es la de services/contorno.py, la misma
+# planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.4-4.6. La depuración es la de services/contorno.py, la misma
 # de Configuración; acá cambia de dónde sale el municipio y que el cambio queda registrado.
 
 class PrevisualizarAltaIn(PrevisualizarIn):

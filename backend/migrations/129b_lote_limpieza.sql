@@ -1,5 +1,5 @@
 -- Migración 129b — IT-01, lote de limpieza (borrado).
--- Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, «Lote de limpieza».
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, «Lote de limpieza».
 --
 -- LLEVA DROP: el MCP (apply_migration) la rechaza. En prod la corre César en el SQL Editor de
 -- Supabase; en local, por psql. Va DESPUÉS de la 129 y del deploy del código que deja de usar

@@ -11,7 +11,7 @@ interface Props {
   onSuccess?: () => void
 }
 
-// Auditoría POSTERIOR al cierre (mig 112, PLAN_AUDITORIA_RECLAMOS.md): un
+// Auditoría POSTERIOR al cierre (mig 112, planes/PLAN_AUDITORIA_RECLAMOS.md): un
 // supervisor de la subárea (o un admin) elige un reclamo Resuelto y lo manda a
 // 'En auditoría'. El backend crea la OT de auditoría; la toma un auditor desde
 // la mesa de Auditoría. fecha_cierre no cambia y el vecino no se entera.

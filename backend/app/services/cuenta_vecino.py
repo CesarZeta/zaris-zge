@@ -101,7 +101,7 @@ async def asignar_numero_usuario(db: AsyncSession, id_ciudadano_credencial: int,
 
 
 async def exigir_cuenta_vecino(db: AsyncSession, id_ciudadano: int) -> None:
-    """422 si el vecino no puede ser el remitente de una transacción (PLAN_REGISTRO_PREVIO.md §4:
+    """422 si el vecino no puede ser el remitente de una transacción (planes/PLAN_REGISTRO_PREVIO.md §4:
     la cuenta es requisito). La llama TODA vía del backoffice que cargue un reclamo, un turno,
     una reserva o un trámite a nombre de un vecino; las emergencias quedan exceptuadas. Se llama
     después de validar que el vecino existe en el municipio."""

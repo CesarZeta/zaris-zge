@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — super administrador (IT-01 F3, PLAN_MULTI_MUNICIPIO_F3.md).
+Smoke in-process — super administrador (IT-01 F3, planes/PLAN_MULTI_MUNICIPIO_F3.md).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_super_admin.py

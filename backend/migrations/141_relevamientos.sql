@@ -1,5 +1,5 @@
 -- Migración 141 — Relevamientos: incidentes que carga un agente municipal desde la app de agentes.
--- Plan: PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md (§2b y §2c, decisiones de César del 2026-11-22).
+-- Plan: planes/PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md (§2b y §2c, decisiones de César del 2026-11-22).
 --
 -- Un relevamiento es un reclamo que no pidió ningún vecino: lo lleva a cabo un agente. Usa el
 -- mismo catálogo de tipos, el mismo circuito (OT, asignación automática, auditoría) y la misma

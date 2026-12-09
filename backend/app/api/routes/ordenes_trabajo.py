@@ -1359,7 +1359,7 @@ async def observar_ot(
     current_user: dict = Depends(get_current_user),
     id_municipio: int = Depends(municipio_actual),
 ):
-    """Auditoría OBSERVADA (mig 112, PLAN_AUDITORIA_RECLAMOS.md). El auditor no
+    """Auditoría OBSERVADA (mig 112, planes/PLAN_AUDITORIA_RECLAMOS.md). El auditor no
     valida el trabajo: la OT de auditoría cierra con resultado 'observada' y el
     reclamo auditado queda 'Auditado' / 'observado' (fecha_cierre intacta: sus
     tiempos de gestión no se tocan).

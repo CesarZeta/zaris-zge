@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Restablece y habilita el segundo factor de un super administrador (IT-01 F3b,
-PLAN_MULTI_MUNICIPIO_F3B.md, Tarea 5). Para los administradores de un municipio lo hace el super
+planes/PLAN_MULTI_MUNICIPIO_F3B.md, Tarea 5). Para los administradores de un municipio lo hace el super
 desde Usuarios; para el nivel 0 no hay botón: se usa este script.
 
     cd backend

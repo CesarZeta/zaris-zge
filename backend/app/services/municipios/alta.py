@@ -71,7 +71,7 @@ SIN_CONTORNO = SIN_ZONA_BUSQUEDA
 class IdentidadAlta(BaseModel):
     color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
     logo_url: Optional[str] = Field(None, max_length=500)
-    # Contorno (PLAN_CONTORNO_MUNICIPIO_DISENO.md): se depura con services/contorno.py antes de
+    # Contorno (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md): se depura con services/contorno.py antes de
     # escribir nada; su origen dice si vino del IGN o de un archivo.
     geo_limite_geojson: Optional[str] = Field(None, max_length=MAX_ENTRADA + 1_000)
     geo_limite_origen: Optional[OrigenIn] = None

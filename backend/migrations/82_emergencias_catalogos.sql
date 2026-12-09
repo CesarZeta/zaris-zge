@@ -1,5 +1,5 @@
 -- Migracion 82: Modulo Emergencias - Fase 2: tablas catalogo.
--- Plan: PLAN_MODULO_EMERGENCIAS.md (secciones 2.1-2.6, adaptadas a CLAUDE.md).
+-- Plan: planes/PLAN_MODULO_EMERGENCIAS.md (secciones 2.1-2.6, adaptadas a CLAUDE.md).
 --
 -- 6 tablas en orden de FK:
 --   emergencia_organismo_derivacion, emergencia_canal_ingreso,

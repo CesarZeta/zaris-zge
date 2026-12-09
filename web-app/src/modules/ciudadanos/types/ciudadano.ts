@@ -52,7 +52,7 @@ export interface Ciudadano {
   modificado_por: number | null
 }
 
-// ── Cuentas del ciudadano (mig 110, PLAN_CUENTAS_FUNCIONARIO.md) ──
+// ── Cuentas del ciudadano (mig 110, planes/PLAN_CUENTAS_FUNCIONARIO.md) ──
 export type EstadoCuentaVecino = 'sin_cuenta' | 'pendiente' | 'activa'
 
 export interface CuentasCiudadano {

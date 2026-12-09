@@ -3,7 +3,7 @@ ZARIS API — Reglas del super administrador que usan otros módulos (IT-01 F3).
 
 Los identificadores de las cuentas de nivel 0 quedan reservados (spec §3): ninguna cuenta de un
 municipio puede usar el email de un super administrador, porque el login busca primero en el
-municipio y una cuenta así le taparía el acceso. Plan: PLAN_MULTI_MUNICIPIO_F3.md, Tarea 4.
+municipio y una cuenta así le taparía el acceso. Plan: planes/PLAN_MULTI_MUNICIPIO_F3.md, Tarea 4.
 """
 from typing import Optional
 

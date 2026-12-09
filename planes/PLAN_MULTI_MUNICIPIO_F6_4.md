@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI, Supabase Storage (httpx, service_role), GitHub Actions (bash + python3 del runner).
 
-**Spec:** [`PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.5 y §4.6.
+**Spec:** [`planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md`](PLAN_MULTI_MUNICIPIO_F6_DISENO.md) §4.5 y §4.6.
 
 ## Global Constraints
 

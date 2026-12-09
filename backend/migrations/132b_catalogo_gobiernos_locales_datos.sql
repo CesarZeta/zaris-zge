@@ -1,6 +1,6 @@
 -- Migración 132b — catálogo de gobiernos locales (solo datos). GENERADA por
 -- tools/georef_catalogo.py desde backend/data/georef_gobiernos_locales_2026-10-28.json y alias_catalogo_geo.json: no editar a mano.
--- Diseño: PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.2. Requiere la 132 (columnas codigo_georef, categoria,
+-- Diseño: planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.2. Requiere la 132 (columnas codigo_georef, categoria,
 -- nombre_completo). Un solo bloque: si algo falla, no queda nada a medias. Re-aplicable.
 DO $mig$
 DECLARE

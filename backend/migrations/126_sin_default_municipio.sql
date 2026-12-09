@@ -1,5 +1,5 @@
 -- Migración 126 — IT-01 F2: sin default de municipio
--- Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 19. Requiere la 125c y el código de F2 desplegado
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 19. Requiere la 125c y el código de F2 desplegado
 -- (todo INSERT manda su id_municipio: R2).
 --
 -- Anula la compatibilidad TEMPORAL que dejó la 125c:

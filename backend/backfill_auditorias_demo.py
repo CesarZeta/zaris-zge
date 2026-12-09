@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Backfill UNA VEZ por entorno: auditorias POSTERIORES al cierre sobre la demo ya cargada
-(F3 de PLAN_AUDITORIA_RECLAMOS.md, 2026-10-20).
+(F3 de planes/PLAN_AUDITORIA_RECLAMOS.md, 2026-10-20).
 
 Antes de la mig 112 el generador no producia auditorias posteriores, asi que los
 cortes "En auditoria / Auditado" del BI estaban vacios. Este script sortea una

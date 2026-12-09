@@ -1,6 +1,6 @@
 -- Migración 130b — IT-01 F4+F5: estado del municipio, países, módulos por municipio, áreas
 -- fijas, grupos de vaciado, invitaciones y tareas asíncronas.
--- Plan: PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 4. Spec: PLAN_MULTI_MUNICIPIO_F4_F5_DISENO.md §4.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 4. Spec: planes/PLAN_MULTI_MUNICIPIO_F4_F5_DISENO.md §4.
 -- Requiere la 130. Los datos (y los CHECK que dependen de ellos) van en la 130c.
 --
 -- Sin DROP (va por MCP). Re-aplicable. Compatible con el código viejo: `activo` sigue existiendo y

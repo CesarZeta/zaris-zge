@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — Cuentas del ciudadano al GUARDAR la ficha (mig 110, PLAN_CUENTAS_FUNCIONARIO.md).
+Smoke in-process — Cuentas del ciudadano al GUARDAR la ficha (mig 110, planes/PLAN_CUENTAS_FUNCIONARIO.md).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_cuentas_funcionario.py

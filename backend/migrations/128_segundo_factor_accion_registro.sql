@@ -1,5 +1,5 @@
 -- Migración 128 — IT-01 F3b: acción `segundo_factor` en el registro del super administrador.
--- Plan: PLAN_MULTI_MUNICIPIO_F3B.md, Tarea 1. Spec: PLAN_MULTI_MUNICIPIO_F3B_DISENO.md §4.6.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F3B.md, Tarea 1. Spec: planes/PLAN_MULTI_MUNICIPIO_F3B_DISENO.md §4.6.
 --
 -- LLEVA DROP: el MCP (apply_migration) la rechaza. En prod la corre César en el SQL Editor de
 -- Supabase; en local, por psql. El resto de F3b va en la 128b (sin DROP, por MCP).

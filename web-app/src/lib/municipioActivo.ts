@@ -1,5 +1,5 @@
 /**
- * Municipio en el que opera el super administrador (IT-01 F3, PLAN_MULTI_MUNICIPIO_F3.md).
+ * Municipio en el que opera el super administrador (IT-01 F3, planes/PLAN_MULTI_MUNICIPIO_F3.md).
  *
  * Lo elige el selector del shell vanilla (`frontend/js/menu.js`) y vive en localStorage con la
  * clave `zaris_municipio_activo`: el shell y el iframe son del mismo origen y lo comparten. Viaja

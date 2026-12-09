@@ -231,7 +231,7 @@
 ### Task 8: Publicación y verificación en prod
 
 **Files:**
-- Modify: `ESTADO.md` (zge y vecinos), skill `.claude/skills/modulo-turnos-entradas/SKILL.md` (reglas: servicio único, causas, motivo interno, proceso), `PLAN_AVISOS_TURNOS_ENTRADAS.md` (nota: recordatorio solo a confirmados)
+- Modify: `ESTADO.md` (zge y vecinos), skill `.claude/skills/modulo-turnos-entradas/SKILL.md` (reglas: servicio único, causas, motivo interno, proceso), `planes/PLAN_AVISOS_TURNOS_ENTRADAS.md` (nota: recordatorio solo a confirmados)
 
 - [ ] **Step 1: Mig 149 en prod por MCP** (`apply_migration`) y verificación independiente (`information_schema`, `pg_constraint`, `pg_indexes`). Expected: igual que local.
 - [ ] **Step 2: 149b en prod** (con su backup) y conteo por causa.

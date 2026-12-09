@@ -1,5 +1,5 @@
 -- Migración 125 — IT-01 F1: segmentación de la base por municipio (DDL nuevo)
--- Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 1. Spec: PLAN_MULTI_MUNICIPIO.md §1, §2 y §7.
+-- Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tarea 1. Spec: planes/PLAN_MULTI_MUNICIPIO.md §1, §2 y §7.
 --
 -- Solo agrega (tablas, columnas, índices, función). Re-aplicable y SIN DROP: apply_migration
 -- rechaza cualquier sentencia con DROP. Los datos (clasificación, backfill, numeradores) van en

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 107: Historia clinica minima viable (proyecto ATENCION, F5) — registro de accesos.
---      Plan: PLAN_MODULO_ATENCION.md §2.4 y §3-F5. Decision de Cesar (2026-09-01):
+--      Plan: planes/PLAN_MODULO_ATENCION.md §2.4 y §3-F5. Decision de Cesar (2026-09-01):
 --      historia clinica = timeline por ciudadano leyendo DOS fuentes (turno_atencion
 --      mig 86 + emergencia_atencion mig 106), permiso restringido a la gestion Salud
 --      + nivel 1 (dato sensible Ley 25.326 art. 7; HC informatizada Ley 26.529 art. 13).

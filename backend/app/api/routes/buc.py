@@ -739,7 +739,7 @@ async def crear_cuenta_zaris(
 ):
     """
     Crea la cuenta ZARIS (backoffice + app de agentes) de un ciudadano marcado como
-    FUNCIONARIO del municipio (mig 110, PLAN_CUENTAS_FUNCIONARIO.md). Un clic, dos
+    FUNCIONARIO del municipio (mig 110, planes/PLAN_CUENTAS_FUNCIONARIO.md). Un clic, dos
     credenciales: el usuario interno (clave temporal por mail + cambio forzado, agente 1:1
     con los datos reales de la ficha) y, si la persona todavía no la tenía, la cuenta de
     vecino (activación por link). La clave de vecino NO sirve para entrar a ZARIS.

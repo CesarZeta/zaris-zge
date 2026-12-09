@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Versión de la publicación (PLAN_VERSIONADO.md): fecha y hora de Argentina del build, más el
+# Versión de la publicación (planes/PLAN_VERSIONADO.md): fecha y hora de Argentina del build, más el
 # commit. La lee el shell (frontend/js/version.js) y la compara con /version.json para avisar
 # que hay una versión nueva; el bundle React la recibe por VITE_APP_VERSION.
 COMMIT="${CF_PAGES_COMMIT_SHA:-$(git rev-parse HEAD 2>/dev/null || echo '')}"

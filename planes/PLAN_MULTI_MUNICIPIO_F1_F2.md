@@ -8,7 +8,7 @@
 
 **Stack:** FastAPI + SQLAlchemy async (asyncpg), PostgreSQL 17 (local `zaris_dev` y Supabase), python-jose (JWT), httpx `ASGITransport` para los smokes in-process.
 
-**Spec:** [`PLAN_MULTI_MUNICIPIO.md`](PLAN_MULTI_MUNICIPIO.md) (aprobado por César el 2026-10-24). Este plan cubre sus fases F1 y F2; F3 en adelante quedan afuera.
+**Spec:** [`planes/PLAN_MULTI_MUNICIPIO.md`](PLAN_MULTI_MUNICIPIO.md) (aprobado por César el 2026-10-24). Este plan cubre sus fases F1 y F2; F3 en adelante quedan afuera.
 
 ## Restricciones globales
 

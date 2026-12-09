@@ -247,7 +247,7 @@ class CiudadanoBase(BaseModel):
 
 
 class CiudadanoCreate(CiudadanoBase):
-    # Misma regla que el registro del vecino en el portal (PLAN_REGISTRO_PREVIO.md, F5).
+    # Misma regla que el registro del vecino en el portal (planes/PLAN_REGISTRO_PREVIO.md, F5).
     @field_validator("fecha_nac")
     @classmethod
     def validar_fecha_nac(cls, v: date) -> date:
@@ -364,7 +364,7 @@ class CiudadanoConNacionalidad(CiudadanoOut):
     identidad_validada: Optional[IdentidadValidadaOut] = None
 
 
-# ── Cuentas del ciudadano (mig 110, PLAN_CUENTAS_FUNCIONARIO.md) ────────────────
+# ── Cuentas del ciudadano (mig 110, planes/PLAN_CUENTAS_FUNCIONARIO.md) ────────────────
 # (`CuentaZarisIn` está definido antes de CiudadanoBase porque viaja dentro de la ficha.)
 
 class CuentaZarisOut(BaseModel):

@@ -1,4 +1,4 @@
--- IT-01 F6 — Segunda barrera por municipio (PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.2, F6_2.md Task 1).
+-- IT-01 F6 — Segunda barrera por municipio (planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.2, F6_2.md Task 1).
 --
 -- Requiere que exista el usuario `zaris_app` (sin BYPASSRLS, no dueño): en local lo crea
 -- tools/crear_usuario_zaris_app_local.sql; en prod lo crea César en el SQL Editor (F6.3).

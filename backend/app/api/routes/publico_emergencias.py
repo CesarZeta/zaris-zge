@@ -15,7 +15,7 @@ fijas del canal (plan seccion 4.5, no negociables desde el body):
   - id_usuario_alta = NULL (no es un usuario interno)
   - log CREACION con id_usuario=NULL y el vecino identificado en payload_json
 
-Catalogo del vecino (mig 145, PLAN_CATALOGO_EMERGENCIAS_VECINO.md): grupos y
+Catalogo del vecino (mig 145, planes/PLAN_CATALOGO_EMERGENCIAS_VECINO.md): grupos y
 opciones por municipio; cada opcion apunta a un tipo (y subtipo) del COM. Los
 botones SOS se resuelven aca por su opcion, no buscando palabras en la app.
 """

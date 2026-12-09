@@ -388,7 +388,7 @@ _CLAVES_CONTORNO = {"geo_limite_geojson", "geo_limite_origen"}
 async def _rechazar_contorno(db: AsyncSession, tabla: str, data: dict, id_municipio: int,
                              id: Optional[int] = None) -> None:
     """El contorno se guarda solo con services/contorno.py, que lo depura y deriva la zona: escrito a
-    mano por acá quedaba sin validar (PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.3)."""
+    mano por acá quedaba sin validar (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.3)."""
     if tabla != "configuracion_general":
         return
     clave = data.get("clave")

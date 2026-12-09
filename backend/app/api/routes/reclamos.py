@@ -24,7 +24,7 @@ logger = logging.getLogger("zaris.reclamos")
 
 ESTADOS_VALIDOS = {"Sin asignar", "En gestión", "En espera", "En auditoría", "Resuelto", "Cancelado", "Auditado"}
 
-# Auditoría POSTERIOR al cierre (mig 112, PLAN_AUDITORIA_RECLAMOS.md): 'En auditoría'
+# Auditoría POSTERIOR al cierre (mig 112, planes/PLAN_AUDITORIA_RECLAMOS.md): 'En auditoría'
 # es un reclamo Resuelto reabierto para que lo revise un auditor; 'Auditado' es el
 # cierre de esa revisión (aprobado | observado). Ninguno reabre la gestión: fecha_cierre
 # no cambia y los tiempos se miden hasta el primer cierre. Se entra por
@@ -1149,7 +1149,7 @@ async def enviar_a_auditoria(
     current_user: dict = Depends(get_current_user),
     id_municipio: int = Depends(municipio_actual),
 ):
-    """Auditoría POSTERIOR al cierre (mig 112, PLAN_AUDITORIA_RECLAMOS.md).
+    """Auditoría POSTERIOR al cierre (mig 112, planes/PLAN_AUDITORIA_RECLAMOS.md).
 
     Un supervisor de la subárea del reclamo (o un admin) elige un reclamo
     'Resuelto' y lo manda a 'En auditoría': se crea una OT de auditoría que un

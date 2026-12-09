@@ -1,7 +1,7 @@
 """
 ZARIS API — Database engine + async session factory.
 
-Segunda barrera (IT-01 F6, PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.1-4.3): con DB_BARRERA=true el motor
+Segunda barrera (IT-01 F6, planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.1-4.3): con DB_BARRERA=true el motor
 de las requests entra como APP_DB_USER, sujeto a las políticas de la migración 138, que comparan
 `id_municipio` con la variable `app.id_municipio`. El municipio de cada sesión vive en
 `session.info["id_municipio"]` y un listener lo aplica al empezar CADA transacción (sobrevive a los

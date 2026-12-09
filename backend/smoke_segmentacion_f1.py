@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Verificador de F1 de IT-01 (multi-municipio): segmentación de la base por id_municipio
-(migs 125, 125b, 125c, 125d). Plan: PLAN_MULTI_MUNICIPIO_F1_F2.md, Tareas 1-4.
+(migs 125, 125b, 125c, 125d). Plan: planes/PLAN_MULTI_MUNICIPIO_F1_F2.md, Tareas 1-4.
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_segmentacion_f1.py

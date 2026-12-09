@@ -95,7 +95,7 @@ async def lifespan(app: FastAPI):
     logger.info("Cerrando aplicación")
 
 
-# Versión de la publicación (PLAN_VERSIONADO.md): en Railway, el commit desplegado y la fecha y
+# Versión de la publicación (planes/PLAN_VERSIONADO.md): en Railway, el commit desplegado y la fecha y
 # hora de Argentina del arranque del proceso (un deploy nuevo = un arranque nuevo), con el mismo
 # formato que los frontends. En local, «dev».
 import os as _os
@@ -115,7 +115,7 @@ app = FastAPI(
 
 
 # Un contorno que no sirve (services/contorno.py) responde 422 con el mensaje y el `paso`, que es la
-# sección del instructivo que lo explica (PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.3).
+# sección del instructivo que lo explica (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.3).
 @app.exception_handler(ContornoInvalido)
 async def _contorno_invalido(_request: Request, e: ContornoInvalido) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": e.mensaje, "paso": e.paso})

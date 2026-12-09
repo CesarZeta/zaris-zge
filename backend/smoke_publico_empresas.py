@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Smoke in-process — empresas del vecino logueado (PLAN_REGISTRO_PREVIO.md, F4).
+Smoke in-process — empresas del vecino logueado (planes/PLAN_REGISTRO_PREVIO.md, F4).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_publico_empresas.py

@@ -68,7 +68,7 @@ class AltaCuentaIn(BaseModel):
     longitud: float | None = None
 
     # Contacto. La contraseña no va acá: se elige al generar el usuario, después de confirmar el
-    # correo (PLAN_REGISTRO_PREVIO.md §6). Una página vieja que la mande, se ignora.
+    # correo (planes/PLAN_REGISTRO_PREVIO.md §6). Una página vieja que la mande, se ignora.
     telefono: str = Field(..., min_length=6, max_length=20)
     email: EmailStr
 

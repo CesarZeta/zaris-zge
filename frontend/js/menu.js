@@ -924,7 +924,7 @@
     if (!document.hidden) void _refrescarEstadoApi();
   });
 
-  // ── Versión, «Acerca de» y aviso de versión nueva (PLAN_VERSIONADO.md) ──
+  // ── Versión, «Acerca de» y aviso de versión nueva (planes/PLAN_VERSIONADO.md) ──
   // La versión de esta pantalla la escribe el build en frontend/js/version.js; la publicada
   // está en /version.json. Si difieren, un aviso fijo con «Actualizar»: no se recarga sola,
   // para no perder un formulario a medio completar (César, 2026-11-03). En local es «dev».

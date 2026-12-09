@@ -1,7 +1,7 @@
 # IT-01 F6 — Segunda barrera y operación (diseño)
 
 > Diseño para aprobar antes de escribir el plan de tareas. Marcas: **[César]** decidido por César,
-> **[Claude]** criterio de Claude (corregible). Plan general: [`PLAN_MULTI_MUNICIPIO.md`](PLAN_MULTI_MUNICIPIO.md) §3, §8 y fila F6.
+> **[Claude]** criterio de Claude (corregible). Plan general: [`planes/PLAN_MULTI_MUNICIPIO.md`](PLAN_MULTI_MUNICIPIO.md) §3, §8 y fila F6.
 > Relevamiento contra prod y el código: 2026-11-20.
 
 ## 1. Para qué

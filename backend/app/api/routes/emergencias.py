@@ -619,7 +619,7 @@ async def promover_contacto_a_buc(
             ORDER BY id_ciudadano LIMIT 1
         """), {"dni": contacto["dni"], "mun": id_municipio})).scalar()
         if not id_ciudadano:
-            # Nunca se crea una persona con datos de relleno (PLAN_REGISTRO_PREVIO.md §2): se
+            # Nunca se crea una persona con datos de relleno (planes/PLAN_REGISTRO_PREVIO.md §2): se
             # registra con su ficha completa y se vincula por id_ciudadano.
             raise HTTPException(422, "La persona no está registrada: registrala con sus datos completos "
                                      "y vinculala.")

@@ -5,7 +5,7 @@ Prefijo: /api/v1/bi/atencion/*
 
 Tablero analitico de la atencion al vecino (Turnos + colero + Guardia + eventos),
 tercer tablero del modulo DATOS junto al Operativo y al Ejecutivo (reclamos).
-Plan: PLAN_MODULO_ATENCION.md §F6. Metricas pedidas: otorgados / cumplidos /
+Plan: planes/PLAN_MODULO_ATENCION.md §F6. Metricas pedidas: otorgados / cumplidos /
 ausentes / cancelados, tasa de ausentismo, tiempo de espera real (primer llamado
 vs hora del turno), atenciones por agente, ocupacion por ubicacion (turnos y
 horas atendidas), origen (backoffice / autoservicio), atenciones de guardia por

@@ -15,7 +15,7 @@ import { Campo, grupo, input, labelCampo, tabla, td, th, titulo } from './_comun
 import { PartidoSearch } from '../components/PartidoSearch'
 
 // Módulo «Municipios» del super administrador (IT-01 F3; país, provincia y estado de F4,
-// PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 6). La lista es corta y se carga entera: los filtros por
+// planes/PLAN_MULTI_MUNICIPIO_F4_F5.md, Tarea 6). La lista es corta y se carga entera: los filtros por
 // país, provincia y estado se aplican en pantalla (§23). Sin un orden elegido, va agrupada por
 // país y provincia, como la devuelve el backend. La identidad (logo, colores) se edita en
 // Configuración → Identidad con el municipio elegido en el selector.

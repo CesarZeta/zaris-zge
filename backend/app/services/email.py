@@ -505,7 +505,7 @@ async def enviar_mail_retrabajo_auditoria_ciudadano(
 ) -> bool:
     """
     Mail al vecino cuando la auditoría de su reclamo resultó observada y el auditor
-    abrió un reclamo nuevo para rehacer el trabajo (PLAN_AUDITORIA_RECLAMOS.md F4).
+    abrió un reclamo nuevo para rehacer el trabajo (planes/PLAN_AUDITORIA_RECLAMOS.md F4).
     Texto genérico a propósito: la observación del auditor es interna y NO va al mail
     (decisión de César 2026-10-20). `portal_url` sale de core/urls.url_portal_vecino();
     el caller omite el mail si viene vacío (fail-closed, §5).

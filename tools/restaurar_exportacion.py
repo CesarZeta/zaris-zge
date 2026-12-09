@@ -1,8 +1,8 @@
 """
 Restaurar la exportación de un municipio en una base Postgres vacía (IT-01 F6.5).
 
-Herramienta fuera de la aplicación (PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.7, plan en
-PLAN_MULTI_MUNICIPIO_F6_5.md). Dos pasos:
+Herramienta fuera de la aplicación (planes/PLAN_MULTI_MUNICIPIO_F6_DISENO.md §4.7, plan en
+planes/PLAN_MULTI_MUNICIPIO_F6_5.md). Dos pasos:
 
 1. volcar: de la base de ZARIS en uso (ORIGEN_URL) saca la estructura del esquema public en dos
    partes (pre-data: tablas sin restricciones; post-data: claves, índices, FK, CHECK NOT VALID,
