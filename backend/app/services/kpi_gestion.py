@@ -56,7 +56,9 @@ def kpi_fuente(partes: dict[str, tuple[int, int]], pesos: dict[str, int], volume
             "peso": round(peso / suma * 100, 2) if (v is not None and suma) else 0,
             "num": int(num), "den": int(den),
         }
-    kpi = round(sum(valores[n] * p for n, p in con_valor.items()) / suma, 1) if suma else None
+    # Sin volumen no hay KPI aunque algún componente tenga conteos (p. ej. turnos llamados que
+    # quedaron sin desenlace: no hay nada comprometido que medir).
+    kpi = round(sum(valores[n] * p for n, p in con_valor.items()) / suma, 1) if (suma and volumen) else None
     return {
         "kpi": kpi,
         "volumen": int(volumen),

@@ -27,6 +27,10 @@ const COLOR_FUENTE: Record<Fuente, string> = {
 const COLOR_CHICA = '#b0a9a0'
 const FAMILIAS: FamiliaNombre[] = ['eventuales', 'programados']
 const VOLUMEN_DE: Record<FamiliaNombre, string> = { eventuales: 'ingresados', programados: 'comprometidos' }
+const PARCIAL_DE: Record<FamiliaNombre, string> = {
+  eventuales: 'Parcial: sin encuestas o sin cierres con plazo en alguna fuente',
+  programados: 'Parcial: sin encuestas o sin turnos llamados en alguna fuente',
+}
 
 const lineaLabel = { fontFamily: 'var(--font-display)', fontSize: 10, fill: 'var(--fg-3)' }
 // Valor y, debajo, el peso efectivo (en entradas o sin encuestas no es el nominal).
@@ -92,7 +96,7 @@ function TarjetaFamilia({ nombre, fam, anterior, periodoAnterior }: {
       </div>
       <div style={{ fontFamily: 'var(--font-display)', fontSize: '0.8rem', color: 'var(--fg-2)' }}>
         {num(fam.volumen)} {VOLUMEN_DE[nombre]} · {num(encuestasDe(fam))} {encuestasDe(fam) === 1 ? 'encuesta respondida' : 'encuestas respondidas'}
-        {fam.parcial && <span style={avisoStyle}>Parcial: sin encuestas o sin plazo en alguna fuente</span>}
+        {fam.parcial && <span style={avisoStyle}>{PARCIAL_DE[nombre]}</span>}
         {fam.muestra_chica && <span style={avisoStyle}>Pocos casos</span>}
       </div>
       <table style={tablaStyle}>
@@ -148,7 +152,7 @@ export function EvolucionKpiSection({ f }: { f: FiltrosKpi }) {
     <Seccion id="evolucion" titulo="Evolución" subtitulo="Últimos 12 meses: no sigue al período elegido; sí al área y la gestión.">
       <ChartCard title="KPI por mes" nota="últimos 12 meses" height={320}
         action={<Toggle valor={vista} onCambiar={setVista} opciones={[['kpi', 'KPI'], ['fuentes', 'Por fuente']]} />}>
-        {q.isLoading ? <CenterMsg>Cargando…</CenterMsg> : !datos.length ? <CenterMsg>Sin datos.</CenterMsg> : (
+        {q.isLoading ? <CenterMsg>Cargando…</CenterMsg> : q.isError ? <CenterMsg>No se pudo cargar la evolución.</CenterMsg> : !datos.length ? <CenterMsg>Sin datos.</CenterMsg> : (
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={datos} margin={{ top: 18, right: 18, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border-primary)" />
@@ -191,7 +195,7 @@ export function GestionesKpiSection({ f }: { f: FiltrosKpi }) {
       <ChartCard title={`KPI ${LABEL_FAMILIA[familia]} por gestión`} height={Math.max(160, 70 + 30 * barras.length)}
         nota="en gris, gestiones con pocos casos"
         action={<Toggle valor={familia} onCambiar={setFamilia} opciones={FAMILIAS.map((n) => [n, LABEL_FAMILIA[n]])} />}>
-        {q.isLoading ? <CenterMsg>Cargando…</CenterMsg> : !barras.length ? <CenterMsg>Sin datos en el período.</CenterMsg> : (
+        {q.isLoading ? <CenterMsg>Cargando…</CenterMsg> : q.isError ? <CenterMsg>No se pudieron cargar las gestiones.</CenterMsg> : !barras.length ? <CenterMsg>Sin datos en el período.</CenterMsg> : (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={barras} layout="vertical" margin={{ top: 4, right: 56, left: 8, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border-primary)" horizontal={false} />
@@ -213,7 +217,7 @@ export function GestionesKpiSection({ f }: { f: FiltrosKpi }) {
           <button type="button" onClick={exportar} disabled={!filas.length} style={exportBtnStyle(!filas.length)}>↓ Exportar CSV</button>
         </div>
         <p style={notaStyle}>KPI de 0 a 100, con ▲▼ contra el período anterior y, debajo, sus casos. «—»: la gestión no tiene transacciones de esa familia en el período. *: parcial.</p>
-        {q.isLoading ? <CenterMsg>Cargando…</CenterMsg> : !filas.length ? <CenterMsg>Sin datos en el período.</CenterMsg> : (
+        {q.isLoading ? <CenterMsg>Cargando…</CenterMsg> : q.isError ? <CenterMsg>No se pudieron cargar las gestiones.</CenterMsg> : !filas.length ? <CenterMsg>Sin datos en el período.</CenterMsg> : (
           <table style={tablaStyle}>
             <thead>
               <tr>
@@ -318,7 +322,7 @@ export function CalculoKpiSection() {
         <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <li><strong>Eventuales</strong> (reclamos y trámites): los ingresados en el período, con las mismas cuentas que los tableros Ejecutivos. Los relevamientos no entran.</li>
           <li><strong>Programados</strong> (turnos y entradas): solo lo que ya ocurrió, por la fecha del turno o del evento.</li>
-          <li><strong>Lo comprometido</strong> es lo reservado, menos lo que canceló el vecino y lo que se dio por desistido por falta de confirmación.</li>
+          <li><strong>Lo comprometido</strong> es lo reservado, menos lo que canceló el vecino, lo que se dio por desistido por falta de confirmación y lo cancelado sin causa registrada (datos anteriores a la confirmación). Un turno pasado que quedó sin desenlace (ni atendido ni ausente) tampoco cuenta.</li>
           <li><strong>Falla del municipio</strong>: el turno o la entrada que canceló el municipio, y las entradas de un evento que el municipio canceló.</li>
           <li>Las <strong>ausencias</strong> del vecino no cuentan en contra del municipio.</li>
           <li>Las <strong>entradas</strong> no tienen puntualidad: su 20 % se reparte entre satisfacción y cumplimiento en la misma proporción.</li>
@@ -338,7 +342,7 @@ const FILAS_CALCULO: Array<[string, string, string, string]> = [
   ['Eventuales', 'Cumplimiento del plazo', '20 %', 'Cerrados dentro del plazo de su tipo sobre cerrados con plazo.'],
   ['Programados: turnos', 'Satisfacción', '45 %', 'Igual que arriba.'],
   ['Programados: turnos', 'Cumplimiento del municipio', '35 %', 'Lo comprometido que el municipio no canceló.'],
-  ['Programados: turnos', 'Puntualidad', '20 %', 'Turnos llamados dentro de los 5 minutos de su horario.'],
+  ['Programados: turnos', 'Puntualidad', '20 %', 'Turnos llamados dentro de los 5 minutos de su horario, sobre los turnos llamados.'],
   ['Programados: entradas', 'Satisfacción', '56,25 %', 'Igual que arriba.'],
   ['Programados: entradas', 'Cumplimiento del municipio', '43,75 %', 'Lo comprometido que el municipio no canceló.'],
 ]

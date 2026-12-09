@@ -392,8 +392,11 @@ def _desenlace(rnd: random.Random, cat: _Catalogos, t: dict, ahora: datetime) ->
         t["atencion"] = {"intervencion": rnd.choice(INTERVENCIONES_VACUNACION if es_vacuna else INTERVENCIONES),
                          "recomendaciones": rnd.choice(RECOMENDACIONES_VACUNACION if es_vacuna else RECOMENDACIONES),
                          "fecha": fin_atencion}
-    t["envio"], t["respuesta"] = _encuesta_turno(rnd, cat, t["id_ciudadano"], t["email"], p.id_subarea,
-                                                 fin_atencion, ahora)
+    # La encuesta NO se decide aca: aca todavia no se conoce el id del turno (la generacion inserta
+    # despues) y desde el cron diario el turno se completa el mismo dia, antes de que salga. La
+    # decide `completar_encuestas_turnos` con un sorteo por id, como las entradas. El sorteo de
+    # abajo se descarta: solo mantiene la secuencia de `rnd` (corridas con semilla reproducibles).
+    _encuesta_turno(rnd, cat, t["id_ciudadano"], t["email"], p.id_subarea, fin_atencion, ahora)
 
 
 def _encuesta_turno(rnd: random.Random, cat: _Catalogos, id_ciudadano: int, email: Optional[str],
@@ -438,12 +441,17 @@ _SQL_INSERT_ENVIO_TURNO = text("""
 """)
 
 
-async def completar_encuestas_turnos(db: AsyncSession, cat: _Catalogos, uid: int, ahora: datetime,
-                                     ventana_dias: int = 60) -> int:
-    """Crea la encuesta de los turnos demo cumplidos que quedaron sin ella porque se completaron
-    el mismo dia (cron diario, desde 2026-10-21): la decision y la respuesta salen de un sorteo
-    con semilla en el id del turno, asi re-correrlo no suma nada. Ventana corta a proposito: el
-    15 % de los turnos viejos que no la recibio no se vuelve a sortear. Sin commit."""
+# Desde aca las encuestas de turnos demo las decide solo `completar_encuestas_turnos`. Lo anterior
+# ya tuvo su sorteo en la generacion (el 15 % sin encuesta no se vuelve a sortear). 2026-10-21 =
+# primer cron diario, desde el que los turnos se completaban sin encuesta.
+DESDE_ENCUESTA_POR_ID = date(2026, 10, 21)
+
+
+async def completar_encuestas_turnos(db: AsyncSession, cat: _Catalogos, uid: int, ahora: datetime) -> int:
+    """Crea la encuesta de los turnos demo cumplidos (desde DESDE_ENCUESTA_POR_ID) que no la
+    tienen y cuya atencion termino hace mas de un dia. La decision y la respuesta salen de un sorteo
+    con semilla en el id del turno (`turno-encuesta:{id}`, como las entradas), asi re-correrlo no
+    suma nada y nunca hay un segundo sorteo. Nunca nace `pendiente`. Sin commit."""
     filas = (await db.execute(text("""
         SELECT t.id_turno, t.id_ciudadano, c.email, tp.id_subarea, t.fecha_modificacion
           FROM turnos t
@@ -453,11 +461,11 @@ async def completar_encuestas_turnos(db: AsyncSession, cat: _Catalogos, uid: int
            AND t.fecha >= CAST(:desde AS date) AND t.fecha_modificacion < :tope
            AND NOT EXISTS (SELECT 1 FROM encuesta_envio e WHERE e.id_turno = t.id_turno AND e.activo)
          ORDER BY t.id_turno
-    """), {"uid": uid, "mun": cat.id_municipio, "desde": (ahora - timedelta(days=ventana_dias)).date(),
+    """), {"uid": uid, "mun": cat.id_municipio, "desde": DESDE_ENCUESTA_POR_ID,
            "tope": ahora - timedelta(hours=25)})).fetchall()
     n = 0
     for f in filas:
-        envio, respuesta = _encuesta_turno(random.Random(f.id_turno), cat, f.id_ciudadano, f.email,
+        envio, respuesta = _encuesta_turno(random.Random(f"turno-encuesta:{f.id_turno}"), cat, f.id_ciudadano, f.email,
                                            f.id_subarea, f.fecha_modificacion, ahora)
         if not envio:
             continue
@@ -700,31 +708,7 @@ async def _insertar_turnos(db: AsyncSession, cat: _Catalogos, turnos: list[dict]
                 ON CONFLICT (id_turno) DO NOTHING
             """), aten)
             n["atenciones"] += len(aten)
-        con_envio = [t for t in lote if t["envio"]]
-        if con_envio:
-            filas = [{**t["envio"], "it": t["id_turno"]} for t in con_envio]
-            cols = ["id_plantilla", "id_ciudadano", "it", "email", "fecha_envio", "fecha_apertura",
-                    "fecha_completada", "fecha_expiracion", "estado", "id_subarea", "uid"]
-            vals, params = _values(filas, cols, "e")
-            params["mun"] = cat.id_municipio
-            r = await db.execute(text(f"""
-                INSERT INTO encuesta_envio (id_plantilla, id_ciudadano, id_turno, email_destino_snapshot,
-                                            fecha_envio, fecha_apertura, fecha_completada, fecha_expiracion,
-                                            estado, id_subarea, fecha_alta, fecha_modificacion, id_usuario_alta,
-                                            id_municipio)
-                SELECT v.id_plantilla, v.id_ciudadano, v.it, v.email, v.fecha_envio, v.fecha_apertura,
-                       v.fecha_completada, v.fecha_expiracion, v.estado, v.id_subarea, v.fecha_envio, v.fecha_envio, v.uid,
-                       CAST(:mun AS int)
-                  FROM (VALUES {vals}) AS v({', '.join(cols)})
-                RETURNING id_encuesta_envio, id_turno
-            """), params)
-            env_por_turno = {int(f.id_turno): int(f.id_encuesta_envio) for f in r.fetchall()}
-            n["encuestas"] += len(env_por_turno)
-            resp = [{**t["respuesta"], "id_envio": env_por_turno[t["id_turno"]]}
-                    for t in con_envio if t["respuesta"]]
-            if resp:
-                await db.execute(demo_datos._SQL_INSERT_RESPUESTA, resp)
-                n["respuestas"] += len(resp)
+        # Las encuestas las crea despues `completar_encuestas_turnos` (sorteo por id).
     return n
 
 
@@ -1007,6 +991,8 @@ async def generar_periodo_atencion(db: AsyncSession, desde: date, hasta: date,
     # (hasta = ayer) cada dia se genera completo una sola vez.
     resultado["guardia"] = await _generar_guardia(db, cat, rnd, [d for d in dias if d <= hasta], ahora, hoy)
     resultado["eventos"] = await _generar_eventos(db, cat, rnd, desde, hasta_futuro, ahora, hoy)
+    if isinstance(resultado["turnos"], dict) and "omitido" not in resultado["turnos"]:
+        resultado["turnos"]["encuestas"] = await completar_encuestas_turnos(db, cat, cat.uid, ahora)
     await db.commit()
     return resultado
 
@@ -1088,11 +1074,6 @@ async def avanzar_pendientes_atencion(db: AsyncSession, semilla: Optional[int] =
                 VALUES (:it, :ic, :inter, :reco, :isa, :f, :f, :uid, :uid, (SELECT id_municipio FROM turnos WHERE id_turno = :it))
                 ON CONFLICT (id_turno) DO NOTHING
             """), aten)
-        for t in pend:
-            if t["envio"]:
-                id_env = await db.scalar(_SQL_INSERT_ENVIO_TURNO, {**t["envio"], "it": t["id_turno"]})
-                if t["respuesta"]:
-                    await db.execute(demo_datos._SQL_INSERT_RESPUESTA, {**t["respuesta"], "id_envio": id_env})
         out["turnos"] = {"resueltos": len(pend),
                          "cumplidos": sum(1 for t in pend if t["estado"] == "cumplido"),
                          "ausentes": sum(1 for t in pend if t["estado"] == "ausente"),

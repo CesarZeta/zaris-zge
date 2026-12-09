@@ -61,6 +61,8 @@ def parte_a() -> None:
     k = kpi_fuente({"satisfaccion": (0, 0), "cierre": (0, 0), "plazo": (0, 0)}, PESOS_EVENTUALES, 0)
     check("sin nada: KPI None, no parcial", k["kpi"] is None and k["parcial"] is False and k["volumen"] == 0, k)
 
+    k = kpi_fuente({"satisfaccion": (0, 0), "cumplimiento": (0, 0), "puntualidad": (4, 10)}, PESOS_TURNOS, 0)
+    check("volumen 0 con llamados: sin KPI (nada comprometido)", k["kpi"] is None and not k["parcial"], k)
     k = kpi_fuente({"satisfaccion": (1, 2), "cumplimiento": (12, 12), "puntualidad": (5, 10)}, PESOS_TURNOS, 12)
     check("12 casos: muestra chica", k["muestra_chica"] is True, k)
 
