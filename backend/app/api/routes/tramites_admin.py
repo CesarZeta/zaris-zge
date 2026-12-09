@@ -148,7 +148,7 @@ async def listar_tipos_admin(
             SELECT tt.id_tipo_tramite, tt.codigo, tt.nombre, tt.prefijo,
                    tt.iniciadores_permitidos,
                    COALESCE(tt.es_sistema, FALSE) AS es_sistema,
-                   tt.ofrecer_al_vecino, tt.exige_identidad_validada,
+                   tt.ofrecer_al_vecino, tt.exige_identidad_validada, tt.exige_representacion_validada,
                    -- mig 104: gestion responsable (area derivada por JOIN, nunca guardada)
                    tt.id_subarea, s.nombre AS subarea_nombre, a.nombre AS area_nombre,
                    tt.id_version_publicada,
@@ -196,6 +196,7 @@ async def listar_tipos_admin(
             es_sistema=bool(f.es_sistema),
             ofrecer_al_vecino=bool(f.ofrecer_al_vecino),
             exige_identidad_validada=bool(f.exige_identidad_validada),
+            exige_representacion_validada=bool(f.exige_representacion_validada),
             id_subarea=f.id_subarea,
             subarea_nombre=f.subarea_nombre,
             area_nombre=f.area_nombre,
@@ -207,9 +208,10 @@ async def listar_tipos_admin(
 
 
 def _exigir_iniciador_ciudadano(iniciadores: list[str]) -> None:
-    """mig 139: solo se ofrece al vecino un tipo que admite iniciador ciudadano."""
-    if "ciudadano" not in (iniciadores or []):
-        raise HTTPException(422, "Solo se ofrece al vecino un trámite que admite iniciador ciudadano")
+    """mig 139 / 150: solo se ofrece en el portal un tipo que admite iniciador ciudadano o empresa
+    (el vecino inicia a su nombre o al de una empresa que representa)."""
+    if not ({"ciudadano", "empresa"} & set(iniciadores or [])):
+        raise HTTPException(422, "Solo se ofrece en el portal un trámite que admite iniciador ciudadano o empresa")
 
 
 @router.post("/tipos", status_code=201, response_model=TipoTramiteAdminOut)
@@ -239,10 +241,10 @@ async def crear_tipo_tramite(
                  largo_correlativo, separador, correlativo_reinicia_anual,
                  iniciadores_permitidos, permite_representante, icono, color,
                  retencion_nunca_depurar, sla_dias, id_subarea,
-                 ofrecer_al_vecino, exige_identidad_validada,
+                 ofrecer_al_vecino, exige_identidad_validada, exige_representacion_validada,
                  activo, id_municipio)
             VALUES (:cod, :nom, :desc, :pre, :imun, :ian, :lc, :sep, :cra,
-                    :ini, :pr, :ico, :col, :rnd, :sla, :sub, :ofr, :eiv, TRUE, :mun)
+                    :ini, :pr, :ico, :col, :rnd, :sla, :sub, :ofr, :eiv, :erv, TRUE, :mun)
             RETURNING id_tipo_tramite
         """),
         {
@@ -256,6 +258,7 @@ async def crear_tipo_tramite(
             "sla": body.sla_dias or None,
             "sub": body.id_subarea or None,   # mig 104
             "ofr": body.ofrecer_al_vecino, "eiv": body.exige_identidad_validada,   # mig 139
+            "erv": body.exige_representacion_validada,   # mig 150
             "mun": id_municipio,
         },
     )).scalar_one()
@@ -302,7 +305,8 @@ async def actualizar_tipo_tramite(
     for field in ("nombre", "descripcion", "prefijo", "permite_representante",
                   "incluye_municipio", "incluye_anio", "largo_correlativo",
                   "separador", "correlativo_reinicia_anual", "icono", "color",
-                  "retencion_nunca_depurar", "ofrecer_al_vecino", "exige_identidad_validada"):
+                  "retencion_nunca_depurar", "ofrecer_al_vecino", "exige_identidad_validada",
+                  "exige_representacion_validada"):
         val = getattr(body, field)
         if val is not None:
             sets.append(f"{field} = :{field}")
@@ -388,7 +392,7 @@ async def _detalle_tipo_admin(db: AsyncSession, id_tipo_tramite: int, id_municip
                    tt.correlativo_reinicia_anual, tt.icono, tt.color, tt.activo,
                    COALESCE(tt.es_sistema, FALSE) AS es_sistema,
                    COALESCE(tt.retencion_nunca_depurar, FALSE) AS retencion_nunca_depurar,
-                   tt.sla_dias, tt.ofrecer_al_vecino, tt.exige_identidad_validada,
+                   tt.sla_dias, tt.ofrecer_al_vecino, tt.exige_identidad_validada, tt.exige_representacion_validada,
                    -- mig 104: gestion responsable; el area SIEMPRE derivada por JOIN
                    tt.id_subarea, s.nombre AS subarea_nombre, a.nombre AS area_nombre,
                    tt.id_version_publicada
@@ -429,6 +433,7 @@ async def _detalle_tipo_admin(db: AsyncSession, id_tipo_tramite: int, id_municip
         sla_dias=tipo.sla_dias,
         ofrecer_al_vecino=bool(tipo.ofrecer_al_vecino),
         exige_identidad_validada=bool(tipo.exige_identidad_validada),
+        exige_representacion_validada=bool(tipo.exige_representacion_validada),
         id_subarea=tipo.id_subarea,
         subarea_nombre=tipo.subarea_nombre,
         area_nombre=tipo.area_nombre,

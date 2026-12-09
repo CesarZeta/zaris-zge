@@ -116,12 +116,12 @@ export function DetalleTramite() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          {puedeOperar && data.iniciador_tipo === 'ciudadano' && !data.fecha_archivado
+          {puedeOperar && (data.iniciador_tipo === 'ciudadano' || data.iniciador_tipo === 'empresa') && !data.fecha_archivado
             && data.resultado === 'pendiente' && !(data.pedidos ?? []).some((p) => p.estado === 'abierto') && (
             <button type="button" onClick={() => setModalPedir(true)} style={btnOutlineStyle}
-              title="Pedirle al vecino un dato o un documento: le llega a la app y por correo">
+              title="Pedirle al iniciador un dato o un documento: le llega a la app y por correo">
               <MessageCircleQuestion size={14} strokeWidth={1.5} />
-              Pedir al vecino
+              Pedir al iniciador
             </button>
           )}
           <button
@@ -181,8 +181,8 @@ export function DetalleTramite() {
             )}
           </section>
 
-          {/* Pedidos al vecino (mig 139) */}
-          {data.iniciador_tipo === 'ciudadano' && (
+          {/* Pedidos al iniciador (mig 139; empresas desde la 150) */}
+          {(data.iniciador_tipo === 'ciudadano' || data.iniciador_tipo === 'empresa') && (
             <PanelPedidos
               numero={data.numero_expediente}
               pedidos={data.pedidos ?? []}

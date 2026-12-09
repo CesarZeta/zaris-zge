@@ -89,7 +89,7 @@ El municipio sale del slug `?m=<codigo_corto>` o, sin él, del `Origin`.
 
 | Verbo | Ruta | Auth | Para qué |
 |---|---|---|---|
-| GET | `/mi-resumen` | publico | Conteos `{vigentes,total}` de reclamos/turnos/entradas en 1 request. **Desde 2026-08-30** suma `avisos: {no_leidos}` (badge de la campana, ver §11). |
+| GET | `/mi-resumen` | publico | Conteos `{vigentes,total}` de reclamos/turnos/entradas en 1 request. **Desde 2026-08-30** suma `avisos: {no_leidos}` (badge de la campana, ver §11). **Desde 2026-12-09** `tramites` cuenta también los de las empresas en las que el vecino actúa (§12 bis). |
 
 ## 6. Turnos del vecino — `/api/v1/publico/turnos`
 
@@ -147,7 +147,7 @@ El municipio sale del slug `?m=<codigo_corto>` o, sin él, del `Origin`.
 
 | Verbo | Ruta | Auth | Para qué |
 |---|---|---|---|
-| GET | `` | publico | Las empresas activas que representa: `{id_empresa, cuit, nombre, actividad, tipo_representacion, calle, localidad, provincia, telefono, email, email_verificado}`. |
+| GET | `` | publico | Las empresas activas que representa: `{id_empresa, cuit, nombre, actividad, tipo_representacion, calle, localidad, provincia, telefono, email, email_verificado, puede_actuar, representacion_validada}`. **Desde 2026-12-09:** `puede_actuar` = su representación inicia y responde trámites de la empresa (Representante legal, Apoderado especial); `representacion_validada` = además está validada en el municipio. |
 | GET | `/catalogos` | publico | `{actividades, tipos_representacion}` (`{id, nombre, detalle}`) del formulario de alta. |
 
 ## 11. Avisos del vecino (bandeja "Alertas") — `/api/v1/publico/avisos` (nuevo 2026-08-30, mig 99)
@@ -183,6 +183,19 @@ Códigos que la PWA tiene que manejar:
 - **422** validación: sin cuenta de vecino, tipo que exige identidad validada y el vecino no la tiene (el texto manda acercarse al municipio con el documento), campos o documentos inválidos o faltantes, formato o tamaño de archivo no aceptado, JSON mal formado en `datos`/`documentos`.
 
 **Bandeja de avisos (sección 11).** Los pedidos del municipio llegan al vecino como aviso `tramite_pedido` (nuevo) con `url` `/tramites/{id_tramite}`, `recurso_tipo` `tramite`; se suman a `tramite_estado` y `tramite_pendiente`. Un pedido cancelado por el municipio también se avisa.
+
+## 12 bis. Trámites a nombre de una empresa (nuevo 2026-12-09, mig 150)
+
+Las 8 rutas de §12 aceptan **`empresa`** (id de una empresa que el vecino representa, de `GET /publico/empresas`): como **query** en los GET y como **campo del multipart** en los POST. Sin `empresa` todo sigue igual (a nombre propio).
+
+- **404** si el vecino no representa esa empresa (sin vinculación activa, dada de baja, de otro municipio): mismo cuerpo `{"detail": "Empresa no encontrada"}`. La PWA vuelve a «Míos» y la saca del selector, como el Historial.
+- `GET /tipos?empresa=` lista los tipos con `empresa` entre sus iniciadores (los solo de empresa no aparecen sin `empresa`). `puede_iniciar=false` con `motivo_no_puede`:
+  - «Tu representación no te permite actuar en nombre de esta empresa.» (Contacto autorizado);
+  - «Para iniciar este trámite a nombre de la empresa, tu representación tiene que estar validada en el municipio. Acercate con el estatuto o el poder.» (el tipo exige representación validada);
+  - el texto de identidad de §12, si el tipo exige identidad validada (es la de la persona que actúa).
+- `GET ?empresa=` devuelve **todos** los trámites de la empresa, también los de ventanilla. En el detalle, `documentos` son los que subió algún representante desde el portal (nunca los del personal) y el `historial` dice quién actuó («Ana Pérez respondió el pedido.»).
+- Las escrituras (`POST ""`, `POST /{id}/documentos`, responder) devuelven **403** con el primer texto si la representación del vecino no actúa, y **422** con el segundo si el tipo exige representación validada y no lo está. El trámite nace con la empresa como iniciadora y el vecino como representante.
+- Avisos: un trámite de empresa avisa a **cada** vinculado con cuenta (también al Contacto autorizado) con `url` `/tramites/{id}?empresa={id_empresa}`; la PWA tiene que leer `empresa` de la URL.
 
 ## 13. Historial del vecino — `/api/v1/publico/interacciones` (nuevo 2026-12-05, Vecino 360 fase 3)
 

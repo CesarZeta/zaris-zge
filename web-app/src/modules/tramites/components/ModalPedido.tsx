@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 /**
- * Pedir algo al vecino iniciador, o cancelar el pedido abierto (mig 139).
+ * Pedir algo al iniciador (vecino o empresa), o cancelar el pedido abierto (mig 139).
  * Se cierra AL CONFIRMAR (CLAUDE.md §23): el resultado llega por toast desde quien lo abre.
  */
 type Props =
@@ -43,12 +43,12 @@ function Contenido(props: Props) {
     >
       <div style={modalStyle} role="dialog" aria-modal="true">
         <div style={headerStyle}>
-          <h2 style={titleStyle}>{props.modo === 'pedir' ? 'Pedir al vecino' : 'Cancelar el pedido al vecino'}</h2>
+          <h2 style={titleStyle}>{props.modo === 'pedir' ? 'Pedir al iniciador' : 'Cancelar el pedido al iniciador'}</h2>
         </div>
         <div style={bodyStyle}>
           <div>
             <label style={labelStyle} htmlFor="pedido-texto">
-              {props.modo === 'pedir' ? '¿Qué le pedís al vecino?' : 'Motivo'}
+              {props.modo === 'pedir' ? '¿Qué le pedís al iniciador?' : 'Motivo'}
             </label>
             <textarea
               id="pedido-texto"

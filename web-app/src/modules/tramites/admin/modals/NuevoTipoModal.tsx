@@ -24,6 +24,7 @@ export function NuevoTipoModal({
   const [nuncaDepurar, setNuncaDepurar] = useState(false)
   const [ofrecer, setOfrecer] = useState(false)
   const [exigeIdentidad, setExigeIdentidad] = useState(false)
+  const [exigeRep, setExigeRep] = useState(false)
   const [slaDias, setSlaDias] = useState(0)
   const [largoCorr, setLargoCorr] = useState(4)
   const [idSubarea, setIdSubarea] = useState(0)
@@ -73,6 +74,7 @@ export function NuevoTipoModal({
         retencion_nunca_depurar: nuncaDepurar,
         ofrecer_al_vecino: ofrecer,
         exige_identidad_validada: exigeIdentidad,
+        exige_representacion_validada: exigeRep,
         sla_dias: slaDias > 0 ? slaDias : null,
         id_subarea: idSubarea > 0 ? idSubarea : null,  // mig 104
         largo_correlativo: largoCorr,
@@ -165,6 +167,7 @@ export function NuevoTipoModal({
         iniciadores={iniciadores}
         ofrecer={ofrecer} onOfrecer={setOfrecer}
         exige={exigeIdentidad} onExige={setExigeIdentidad}
+        exigeRep={exigeRep} onExigeRep={setExigeRep}
       />
 
       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 14, cursor: 'pointer', marginBottom: 4 }}>

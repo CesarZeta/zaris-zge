@@ -69,16 +69,17 @@ async def mi_resumen(
           (SELECT COUNT(*) FROM ciudadano_aviso
              WHERE id_ciudadano = :id_c AND activo = TRUE
                AND leido = FALSE)                                     AS avisos_no_leidos,
-          -- Trámites (suyos, de ventanilla o de la app): vigente = no archivado y estado no final
+          -- Trámites (suyos, de ventanilla o de la app; y los de las empresas en las que actúa, 2026-12-09):
+          -- vigente = no archivado y estado no final
           (SELECT COUNT(*) FROM tramite t
              JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = t.id_tipo_tramite_estado_actual
-             WHERE t.id_ciudadano_iniciador = :id_c AND t.activo = TRUE
+             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE
                AND t.fecha_archivado IS NULL AND e.es_final = FALSE)  AS tramites_vigentes,
-          (SELECT COUNT(*) FROM tramite
-             WHERE id_ciudadano_iniciador = :id_c AND activo = TRUE)   AS tramites_total,
+          (SELECT COUNT(*) FROM tramite t
+             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE)        AS tramites_total,
           (SELECT COUNT(*) FROM tramite_pedido_iniciador p
              JOIN tramite t ON t.id_tramite = p.id_tramite
-             WHERE t.id_ciudadano_iniciador = :id_c AND t.activo = TRUE
+             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE
                AND p.estado = 'abierto' AND p.activo = TRUE)          AS tramites_pedidos_abiertos
     """), {"id_c": id_c})).fetchone()
 

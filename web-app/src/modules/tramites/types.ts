@@ -149,6 +149,7 @@ export interface TipoTramiteAdmin {
   retencion_nunca_depurar: boolean
   ofrecer_al_vecino: boolean          // mig 139: aparece en la app del vecino
   exige_identidad_validada: boolean   // mig 139: el vecino necesita la identidad validada en ventanilla
+  exige_representacion_validada?: boolean // mig 150
   sla_dias: number | null  // mig 101: null = default global (Config → Sistema)
   // mig 104: gestión responsable del tipo. El área no se guarda: la deriva el
   // backend por JOIN subarea → area (fuente única, §27).
@@ -177,6 +178,7 @@ export interface TipoTramiteAdminListItem {
   area_nombre: string | null
   ofrecer_al_vecino: boolean        // mig 139
   exige_identidad_validada: boolean // mig 139
+  exige_representacion_validada?: boolean // mig 150
   id_version_publicada: number | null
   /** Marcado «se ofrece al vecino» pero el portal no lo ofrece: el motivo. */
   portal_motivo_excluido?: string | null

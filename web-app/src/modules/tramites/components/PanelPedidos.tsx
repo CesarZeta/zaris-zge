@@ -3,7 +3,7 @@ import type { PedidoTramite } from '../types'
 import { descargarDocumentoBlob } from '../lib/api'
 import { useNotificationsStore } from '../../../stores/notifications'
 
-/** Pedidos del municipio al vecino y sus respuestas (mig 139). El abierto va primero. */
+/** Pedidos del municipio al iniciador (vecino o empresa) y sus respuestas (mig 139). El abierto va primero. */
 export function PanelPedidos({
   numero, pedidos, puedeCancelar, onCancelar,
 }: {
@@ -30,9 +30,9 @@ export function PanelPedidos({
 
   return (
     <section style={cardStyle}>
-      <h2 style={cardTitleStyle}>Pedidos al vecino</h2>
+      <h2 style={cardTitleStyle}>Pedidos al iniciador</h2>
       {ordenados.length === 0 ? (
-        <p style={vacioStyle}>Todavía no se le pidió nada al vecino.</p>
+        <p style={vacioStyle}>Todavía no se le pidió nada al iniciador.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {ordenados.map((p) => (
@@ -76,7 +76,7 @@ export function PanelPedidos({
 }
 
 const ETIQUETA_ESTADO: Record<PedidoTramite['estado'], string> = {
-  abierto: 'Esperando al vecino', respondido: 'Respondido', cancelado: 'Cancelado',
+  abierto: 'Esperando al iniciador', respondido: 'Respondido', cancelado: 'Cancelado',
 }
 function colorEstado(e: PedidoTramite['estado']): string {
   if (e === 'abierto') return 'var(--zaris-gold)'

@@ -29,6 +29,9 @@ class EmpresaVecinoOut(BaseModel):
     telefono: str | None = None
     email: str | None = None
     email_verificado: bool = False
+    # Trámites de empresa (mig 150): si su representación actúa en el portal y si está validada.
+    puede_actuar: bool = False
+    representacion_validada: bool = False
 
 
 class OpcionOut(BaseModel):
@@ -47,7 +50,11 @@ async def mis_empresas(ciudadano: dict = Depends(get_current_ciudadano), db: Asy
     """Empresas activas que el vecino representa, por nombre."""
     filas = (await db.execute(text("""
         SELECT e.id_empresa, e.cuit, e.nombre, a.descripcion AS actividad, tr.tipo AS tipo_representacion,
-               e.calle, e.localidad, e.provincia, e.telefono, e.email, e.email_chk AS email_verificado
+               e.calle, e.localidad, e.provincia, e.telefono, e.email, e.email_chk AS email_verificado,
+               COALESCE(tr.puede_actuar, FALSE) AS puede_actuar,
+               (COALESCE(tr.puede_actuar, FALSE) AND EXISTS (
+                    SELECT 1 FROM ciudadano_empresa_validacion v
+                     WHERE v.id_ciudadano_empresa = ce.id AND v.activo)) AS representacion_validada
           FROM ciudadano_empresa ce
           JOIN empresas e ON e.id_empresa = ce.id_empresa
           LEFT JOIN actividades a ON a.id = e.id_actividad

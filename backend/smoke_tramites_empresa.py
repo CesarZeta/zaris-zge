@@ -477,10 +477,58 @@ async def test_encuesta_empresa(c, x: Ctx) -> None:
     check(envio is None, "ventanilla sin representante: no sale", str(motivo))
 
 
+
+# ── Task 7 ──────────────────────────────────────────────────────────────────
+
+async def test_mis_empresas(c, x: Ctx) -> None:
+    print("[12] GET /publico/empresas: rol y validación")
+    r = await c.get("/api/v1/publico/empresas", headers=x.h["rl"])
+    f = next((e for e in r.json() if e["id_empresa"] == x.emp), {}) if r.status_code == 200 else {}
+    check(f.get("puede_actuar") is True, "Representante Legal puede actuar", str(f))
+    check(f.get("representacion_validada") is True, "validada (la cargó el caso 4)", str(f))
+    r = await c.get("/api/v1/publico/empresas", headers=x.h["ca"])
+    f = next((e for e in r.json() if e["id_empresa"] == x.emp), {}) if r.status_code == 200 else {}
+    check(f.get("puede_actuar") is False and f.get("representacion_validada") is False,
+          "Contacto autorizado: no actúa, sin validar", str(f))
+
+
+async def test_mi_resumen(c, x: Ctx) -> None:
+    print("[13] mi-resumen suma los trámites de las empresas donde actúa")
+    vig_emp = (await q1(
+        "SELECT count(*) AS n FROM tramite t JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = "
+        "t.id_tipo_tramite_estado_actual WHERE t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora = :e "
+        "AND t.activo AND t.fecha_archivado IS NULL AND NOT e.es_final", e=x.emp))["n"]
+    check(vig_emp > 0, "la empresa tiene trámites vigentes", str(vig_emp))
+    async def _vig(quien: int) -> int:
+        return (await q1(
+            "SELECT count(*) AS n FROM tramite t JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = "
+            "t.id_tipo_tramite_estado_actual WHERE t.id_ciudadano_iniciador = :c AND t.activo "
+            "AND t.fecha_archivado IS NULL AND NOT e.es_final", c=quien))["n"]
+    r = await c.get("/api/v1/publico/portal/mi-resumen", headers=x.h["rl"])
+    v = r.json()["tramites"]["vigentes"] if r.status_code == 200 else None
+    check(v == await _vig(x.rl) + vig_emp, "Representante Legal: los suyos + los de la empresa", f"{v}")
+    r = await c.get("/api/v1/publico/portal/mi-resumen", headers=x.h["ca"])
+    v = r.json()["tramites"]["vigentes"] if r.status_code == 200 else None
+    check(v == await _vig(x.ca), "Contacto autorizado: solo los suyos", f"{v}")
+
+
+async def test_configurador(c, x: Ctx) -> None:
+    print("[14] Configurador: exige_representacion_validada y ofrecer un tipo solo de empresa")
+    tid = x.tipo_emp["id_tipo_tramite"]
+    r = await c.put(f"/api/v1/admin/tramites/tipos/{tid}", headers=x.ha,
+                    json={"exige_representacion_validada": True, "ofrecer_al_vecino": True})
+    check(r.status_code == 200, "PUT 200", f"{r.status_code} {r.text[:200]}")
+    r = await c.get(f"/api/v1/admin/tramites/tipos/{tid}/admin", headers=x.ha)
+    check(r.status_code == 200 and r.json().get("exige_representacion_validada") is True, "GET lo devuelve",
+          f"{r.status_code} {r.text[:200]}")
+    r = await c.put(f"/api/v1/admin/tramites/tipos/{tid}", headers=x.ha, json={"exige_representacion_validada": False})
+    check(r.status_code == 200 and r.json().get("exige_representacion_validada") is False, "se apaga", f"{r.status_code}")
+
+
 CASOS = [test_ajena_404_en_todas, test_iniciar_representante_legal, test_contacto_autorizado,
          test_representacion_e_identidad, test_lista_y_documentos, test_baja_corta_acceso, test_vecino_sin_cambios,
          test_pedido_sin_quien_responda, test_pedido_y_avisos, test_fin_ventanilla_solo_mail_empresa,
-         test_encuesta_empresa]
+         test_encuesta_empresa, test_mis_empresas, test_mi_resumen, test_configurador]
 
 
 async def main() -> int:

@@ -23,6 +23,7 @@ export function EditarTipoModal({
   const [nuncaDepurar, setNuncaDepurar] = useState(tipo.retencion_nunca_depurar ?? false)
   const [ofrecer, setOfrecer] = useState(tipo.ofrecer_al_vecino ?? false)
   const [exigeIdentidad, setExigeIdentidad] = useState(tipo.exige_identidad_validada ?? false)
+  const [exigeRep, setExigeRep] = useState(tipo.exige_representacion_validada ?? false)
   const [slaDias, setSlaDias] = useState(tipo.sla_dias ?? 0)
   const [idSubarea, setIdSubarea] = useState(tipo.id_subarea ?? 0)
   const [error, setError] = useState('')
@@ -61,6 +62,7 @@ export function EditarTipoModal({
         retencion_nunca_depurar: nuncaDepurar,
         ofrecer_al_vecino: ofrecer,
         exige_identidad_validada: exigeIdentidad,
+        exige_representacion_validada: exigeRep,
         sla_dias: slaDias,  // 0 = el backend vuelve al default global
         id_subarea: idSubarea,  // 0 = el backend la desasigna (mig 104)
       })
@@ -116,6 +118,7 @@ export function EditarTipoModal({
         iniciadores={iniciadores}
         ofrecer={ofrecer} onOfrecer={setOfrecer}
         exige={exigeIdentidad} onExige={setExigeIdentidad}
+        exigeRep={exigeRep} onExigeRep={setExigeRep}
       />
 
       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 14, cursor: 'pointer', marginBottom: 4 }}>
