@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `PLAN_*.md`).
 
-**Última actualización:** 2026-12-07 (Cesar). Diseño y plan aprobados de **confirmación de turnos y entradas** (pedido 48 h antes, desistimiento a las 24 h, quién canceló); se ejecuta en la próxima sesión. Fórmula del **KPI de eventuales** definida por César. Portal del vecino: conteos largos de la tarjeta sin corte y menús del encabezado con teclado (`zaris-vecinos` `7980cc9`, en prod). Vuelta atrás de la barrera: `DB_BARRERA=false` en Railway.
+**Última actualización:** 2026-12-09 (Cesar). **Confirmación de turnos y entradas en producción** (mig 149/149b por MCP; pedido 48 h, último aviso 36 h, desistimiento 24 h, solo 8-22 h y solo cuentas activadas; quién canceló; página del correo `/confirmar/…` en el portal; pasada demo aplicada). Próximo: tablero del KPI de gestión.
 
 ---
 
@@ -21,6 +21,7 @@
 0. **Confirmación de turnos y entradas: en producción desde el 2026-12-09, sin recorrer con cuentas reales.** Para César:
    - **a) Recorrido en prod:** backoffice `https://zge.zaris.com.ar` → Turnos (cancelar eligiendo la causa, «Confirmó», filtro «Desistido»), Entradas (modal de reservas) y Vecino 360; portal `https://vecinos.zaris.com.ar` → Mis turnos / Mis entradas. Recomendación: recorrerlo.
    - **b) PWA vieja ya instalada:** el link del correo muestra «No encontramos esta página» hasta tocar «Actualizar». Recomendación: que la página 404 del portal se actualice sola cuando hay una versión nueva esperando (cambio chico en `zaris-vecinos`).
+   - **d) Sin verificar:** que el cron «Confirmación y recordatorio» corra solo cada 30 min (hasta el cierre solo corrió disparado a mano, OK). Se mira en GitHub → Actions al arrancar.
    - **c) Planes y specs de `docs/superpowers/`** se publican en zge.zaris.com.ar y la regla nueva dice que los planes van en `planes/`. ¿Se mueven todos? Recomendación: moverlos a `planes/superpowers/` en una sesión aparte.
 1. **Modo escritorio del portal: publicado el 2026-12-06** (`zaris-vecinos` `9974404`). César lo mira en la PC (`https://vecinos.zaris.com.ar`, ventana ancha y achicándola por debajo de 900 px) y en el celular (igual que antes, salvo el botón «Nuevo» de reclamos y trámites debajo del título). Decisión de Claude a revisar: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. Desde el 2026-12-07 los conteos largos de la tarjeta del teléfono bajan de línea en vez de cortarse. **La base de conocimiento queda para después** (César, 2026-12-07).
 2. **Vecino 360: todas las fases en producción (2026-12-05).** Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md) (§8.1b quién ve Datos y Encuestas; §8.2 el tablero).
@@ -62,8 +63,7 @@
 - 🟠 **Config/UX — reunión 2026-07-06** (ClickUp, lista CONFIGURACION y UX): **IT-01** (ver En curso) · **IT-08** botón SOS de la PWA · **IT-07** accesibilidad móvil (PWA) · **IT-09** módulo de Obras (backlog sin alcance).
 - 🟢 **Baja de cuenta del vecino:** sin endpoint ni definición; obligatoria si la app va a las stores.
 - 🟠 **IT-01 — menores diferidos de las revisiones finales (F1+F2, F3, F3b, F4+F5):** lista en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos». Ninguno afecta a San Andrés solo.
-- 🟢 **Menores de la confirmación de turnos (2026-12-09):** `smoke_confirmacion_turnos.py` caso «portal < 48 h» frágil con datos locales · `smoke_interacciones.py` falla «salud: enmascarado» (ya fallaba antes) · `/reservas/{id}/asistio`, `acreditar-qr` y crear reserva sin guard de gestión (preexistente) · `_turno_publico_out` sin uso en `turnos_publico.py` · Mesa del día («Atención del día») sin marca de confirmación · eventos suspendidos siguen «Reservada» en Mis entradas del portal.
-- 🟢 **`smoke_publico_turnos.py` en rojo por datos locales** (el 6.º intento choca con el límite de 5 reservas por minuto); no es del código.
+- 🟢 **Menores de la confirmación de turnos (2026-12-09):** smokes frágiles con datos locales (`smoke_confirmacion_turnos.py` «portal < 48 h», `smoke_publico_turnos.py` límite de 5 reservas/min; `smoke_interacciones.py` «salud: enmascarado» ya fallaba) · `/asistio`, `acreditar-qr` y crear reserva sin guard de gestión (previo) · `_turno_publico_out` sin uso · «Atención del día» sin marca de confirmación · eventos suspendidos siguen «Reservada» en Mis entradas.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
 
 **Infra / operativo**
@@ -89,8 +89,7 @@
 ## ✅ Hecho reciente (últimas sesiones)
 
 - **2026-12-09:** **Confirmación de turnos y entradas en producción** (migs 149/149b, `9fd58c6`, `4eb8b32`; portal `zaris-vecinos` `391a10c`): pedido a 48 h, desistimiento automático, causa de cancelación, «Confirmó» en el backoffice y página pública del correo; el proceso corre cada 30 min (`recordatorios.yml`). Spec y plan en `docs/superpowers/`.
-- **2026-12-07:** Tableros de trámites **aprobados por César**.
-- **2026-12-06:** **Tableros de trámites en Datos** («Trámites — Operativo» y «— Ejecutivo»; `bi_tramites.py`, `smoke_bi_tramites.py` 63/63) y menores de Vecino 360 (`bb17afb`).
+- **2026-12-06/07:** Tableros de trámites en Datos (Operativo y Ejecutivo; `bi_tramites.py`), aprobados por César.
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
