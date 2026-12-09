@@ -1360,6 +1360,60 @@ async def cambiar_tipo_representacion(
     return (await db.execute(select(CiudadanoEmpresa).where(CiudadanoEmpresa.id == id_rel))).scalars().first()
 
 
+@router.post(
+    "/ciudadano-empresa/{id}/validar",
+    status_code=201,
+    responses={
+        403: {"description": "Solo Atención, Supervisor o Administrador con perfil de agente validan una representación"},
+        409: {"description": svc_representacion.MSG_YA_VALIDADA},
+    },
+)
+async def validar_representacion_empresa(
+    id: int,
+    data: IdentidadValidarIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+    id_municipio: int = Depends(municipio_actual),
+):
+    """El agente vio el estatuto o el poder y deja constancia de que la persona representa a la empresa."""
+    if current_user.get("nivel_acceso", 99) > 3:
+        raise HTTPException(status_code=403, detail="Tu nivel no permite validar una representación")
+    agente = await svc_tramites_auth.resolver_agente_desde_usuario(current_user["id_usuario"], db)
+    if not agente:
+        raise HTTPException(status_code=403, detail="Tu usuario no tiene un perfil de agente municipal: "
+                                                    "validar una representación lo firma un agente")
+    await svc_representacion.validar_representacion(
+        db, id_vinculacion=id, id_municipio=id_municipio, id_agente=agente["id_agente"],
+        id_usuario=current_user["id_usuario"], documento_presentado=data.documento_presentado.strip(),
+        observacion=(data.observacion or "").strip() or None)
+    await db.commit()
+    return {"validacion": await svc_representacion.representacion_validada(db, id)}
+
+
+@router.post(
+    "/ciudadano-empresa/{id}/revocar",
+    responses={
+        403: {"description": "Solo Supervisor o Administrador revocan una representación"},
+        404: {"description": svc_representacion.MSG_SIN_VALIDACION},
+    },
+)
+async def revocar_representacion_empresa(
+    id: int,
+    data: IdentidadRevocarIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+    id_municipio: int = Depends(municipio_actual),
+):
+    if current_user.get("nivel_acceso", 99) > 2:
+        raise HTTPException(status_code=403, detail="Solo un Supervisor o un Administrador revoca una representación")
+    agente = await svc_tramites_auth.resolver_agente_desde_usuario(current_user["id_usuario"], db)
+    await svc_representacion.revocar_representacion(
+        db, id_vinculacion=id, id_municipio=id_municipio, id_agente=(agente or {}).get("id_agente"),
+        id_usuario=current_user["id_usuario"], motivo=data.motivo.strip())
+    await db.commit()
+    return {"validacion": None}
+
+
 @router.put("/ciudadano-empresa/{id}/baja", dependencies=ESCRITURA_PADRON)
 async def baja_vinculacion_empresa(
     id: int,

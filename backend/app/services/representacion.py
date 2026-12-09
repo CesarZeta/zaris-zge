@@ -16,6 +16,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.cuenta_vecino import exigir_cuenta_vecino
@@ -24,6 +25,8 @@ MSG_YA_VINCULADA = "Ya está vinculada a esta empresa: cambiale el tipo de repre
 MSG_VINCULACION_NO_ENCONTRADA = "Vinculación no encontrada"
 MSG_TIPO_INEXISTENTE = "Tipo de representación inexistente"
 MOTIVO_BAJA = "Vinculación dada de baja"
+MSG_YA_VALIDADA = "La representación ya está validada"
+MSG_SIN_VALIDACION = "La representación no tiene una validación activa"
 
 
 async def _empresa_del_municipio(db: AsyncSession, id_empresa: int, id_municipio: int) -> None:
@@ -142,3 +145,55 @@ async def cambiar_tipo(db: AsyncSession, *, id_vinculacion: int, id_tipo_represe
     await dar_de_baja(db, id_vinculacion=id_vinculacion, id_municipio=id_municipio, id_usuario=id_usuario)
     return await vincular(db, id_empresa=v["id_empresa"], id_ciudadano=v["id_ciudadano"],
                           id_tipo_representacion=id_tipo_representacion, id_municipio=id_municipio)
+
+
+async def representacion_validada(db: AsyncSession, id_vinculacion: int) -> Optional[dict]:
+    """`{fecha, agente_nombre, documento_presentado}` de la validación activa de la vinculación, o None."""
+    fila = (await db.execute(
+        text("""SELECT v.fecha, v.documento_presentado,
+                       NULLIF(TRIM(COALESCE(a.apellido, '') || ', ' || COALESCE(a.nombre, ''), ', '), '') AS agente_nombre
+                  FROM ciudadano_empresa_validacion v
+                  LEFT JOIN agentes a ON a.id_agente = v.id_agente
+                 WHERE v.id_ciudadano_empresa = :i AND v.activo
+                 LIMIT 1"""),
+        {"i": id_vinculacion},
+    )).mappings().first()
+    return dict(fila) if fila else None
+
+
+async def validar_representacion(
+    db: AsyncSession, *, id_vinculacion: int, id_municipio: int, id_agente: int, id_usuario: Optional[int],
+    documento_presentado: str, observacion: Optional[str],
+) -> None:
+    await vinculacion_activa(db, id_vinculacion, id_municipio)
+    if await representacion_validada(db, id_vinculacion):
+        raise HTTPException(409, MSG_YA_VALIDADA)
+    try:
+        # SAVEPOINT: si pierde la carrera contra otra validación, la sesión sigue usable.
+        async with db.begin_nested():
+            await db.execute(
+                text("""INSERT INTO ciudadano_empresa_validacion
+                          (id_ciudadano_empresa, id_agente, documento_presentado, observacion,
+                           id_municipio, id_usuario_alta, id_usuario_modificacion)
+                        VALUES (:i, :ag, :doc, :obs, :mun, :u, :u)"""),
+                {"i": id_vinculacion, "ag": id_agente, "doc": documento_presentado, "obs": observacion,
+                 "mun": id_municipio, "u": id_usuario},
+            )
+    except IntegrityError:
+        raise HTTPException(409, MSG_YA_VALIDADA)
+
+
+async def revocar_representacion(
+    db: AsyncSession, *, id_vinculacion: int, id_municipio: int, id_agente: Optional[int],
+    id_usuario: Optional[int], motivo: str,
+) -> None:
+    await vinculacion_activa(db, id_vinculacion, id_municipio)
+    res = await db.execute(
+        text("""UPDATE ciudadano_empresa_validacion
+                   SET activo = FALSE, motivo_revocacion = :m, id_agente_revoca = :ag,
+                       fecha_revocacion = NOW(), fecha_modificacion = NOW(), id_usuario_modificacion = :u
+                 WHERE id_ciudadano_empresa = :i AND activo"""),
+        {"m": motivo, "ag": id_agente, "u": id_usuario, "i": id_vinculacion},
+    )
+    if res.rowcount == 0:
+        raise HTTPException(404, MSG_SIN_VALIDACION)

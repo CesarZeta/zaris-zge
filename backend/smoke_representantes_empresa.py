@@ -245,8 +245,45 @@ async def test_consultor_403(c, x: Ctx) -> None:
     check(r.status_code == 200, "listar 200 para el Consultor", f"{r.status_code}")
 
 
+async def test_validar_y_revocar(c, x: Ctx) -> None:
+    print("[8] Validar y revocar la representación (Task 3)")
+    ce = await q1("SELECT id FROM ciudadano_empresa WHERE id_empresa = :e AND id_ciudadano = :c AND activo",
+                  e=x.emp, c=x.con_cuenta[1])
+    url = f"/api/v1/buc/ciudadano-empresa/{ce['id']}"
+    r = await c.post(url + "/validar", headers=x.h[4], json={"documento_presentado": "Poder"})
+    check(r.status_code == 403, "nivel 4 no valida", f"{r.status_code}")
+    r = await c.post(url + "/validar", headers=x.h[3], json={"documento_presentado": "Poder", "observacion": "smoke"})
+    check(r.status_code == 201, "nivel 3 valida 201", f"{r.status_code} {r.text[:200]}")
+    lst = (await _listar(c, x)).json()
+    f = next((v for v in lst if v["id"] == ce["id"]), {})
+    check(bool(f.get("validacion")) and f["validacion"].get("documento_presentado") == "Poder",
+          "el listado muestra la validación", str(f.get("validacion")))
+    r = await c.post(url + "/validar", headers=x.h[3], json={"documento_presentado": "Poder"})
+    check(r.status_code == 409, "validar dos veces 409", f"{r.status_code}")
+    r = await c.post(url + "/revocar", headers=x.h[3], json={"motivo": "smoke"})
+    check(r.status_code == 403, "nivel 3 no revoca", f"{r.status_code}")
+    r = await c.post(url + "/revocar", headers=x.h[2], json={"motivo": ""})
+    check(r.status_code == 422, "revocar sin motivo 422", f"{r.status_code}")
+    r = await c.post(url + "/revocar", headers=x.h[2], json={"motivo": "Poder vencido"})
+    check(r.status_code == 200, "nivel 2 revoca 200", f"{r.status_code} {r.text[:200]}")
+    lst = (await _listar(c, x)).json()
+    f = next((v for v in lst if v["id"] == ce["id"]), {})
+    check(f.get("validacion") is None, "revocada ya no figura", str(f.get("validacion")))
+    # Validada y después cambia el tipo: la vinculación nueva sale sin validación.
+    r = await c.post(url + "/validar", headers=x.h[3], json={"documento_presentado": "Estatuto"})
+    check(r.status_code == 201, "validar de nuevo 201", f"{r.status_code} {r.text[:200]}")
+    r = await c.put(url + "/tipo", headers=x.h[1], json={"id_tipo_representacion": x.tipos["Representante Legal"]})
+    nueva = r.json().get("id") if r.status_code == 200 else None
+    lst = (await _listar(c, x)).json()
+    f = next((v for v in lst if v["id"] == nueva), {})
+    check(nueva and nueva != ce["id"] and f.get("validacion") is None, "cambio de tipo: la nueva sin validación",
+          f"{r.status_code} {f}")
+    r = await c.post(url + "/validar", headers=x.h[3], json={"documento_presentado": "Poder"})
+    check(r.status_code == 404, "validar una vinculación inactiva 404", f"{r.status_code}")
+
+
 CASOS = [test_vincular_y_listar, test_ya_vinculada_409, test_sin_cuenta_422, test_cambiar_tipo,
-         test_baja_y_revincular, test_otro_municipio_404, test_consultor_403]
+         test_baja_y_revincular, test_otro_municipio_404, test_consultor_403, test_validar_y_revocar]
 
 
 async def main() -> int:
