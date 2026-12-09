@@ -70,3 +70,19 @@ export interface VerificarDuplicadoEmpresaResp {
   nombre?: string
   cuit?: string
 }
+
+/** Una vinculación activa persona–empresa (GET /buc/empresas/{id}/representantes, mig 150). */
+export interface RepresentanteEmpresa {
+  id: number
+  id_ciudadano: number
+  apellido: string | null
+  nombre: string | null
+  doc_nro: string | null
+  id_tipo_representacion: number
+  tipo_representacion: string
+  /** El tipo de representación inicia y responde trámites en nombre de la empresa. */
+  puede_actuar: boolean
+  /** La persona tiene cuenta del portal del vecino. */
+  tiene_cuenta: boolean
+  validacion: { fecha: string; agente_nombre: string | null; documento_presentado: string } | null
+}

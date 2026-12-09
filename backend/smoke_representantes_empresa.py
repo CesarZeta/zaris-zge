@@ -282,8 +282,19 @@ async def test_validar_y_revocar(c, x: Ctx) -> None:
     check(r.status_code == 404, "validar una vinculación inactiva 404", f"{r.status_code}")
 
 
+async def test_ficha_ciudadano(c, x: Ctx) -> None:
+    print("[9] Ficha del ciudadano: empresas con su rol y su validación")
+    r = await c.get(f"/api/v1/buc/ciudadanos/{x.con_cuenta[1]}/empresas-vinculadas", headers=x.h[1])
+    filas = [f for f in (r.json() if r.status_code == 200 else []) if f.get("id_empresa") == x.emp]
+    check(r.status_code == 200 and len(filas) == 1, "la empresa figura", f"{r.status_code} {r.text[:200]}")
+    if filas:
+        check(filas[0].get("puede_actuar") is True, "puede_actuar (Representante Legal)", str(filas[0]))
+        check("validacion" in filas[0] and filas[0]["validacion"] is None, "validacion presente y vacía", str(filas[0]))
+
+
 CASOS = [test_vincular_y_listar, test_ya_vinculada_409, test_sin_cuenta_422, test_cambiar_tipo,
-         test_baja_y_revincular, test_otro_municipio_404, test_consultor_403, test_validar_y_revocar]
+         test_baja_y_revincular, test_otro_municipio_404, test_consultor_403, test_validar_y_revocar,
+         test_ficha_ciudadano]
 
 
 async def main() -> int:

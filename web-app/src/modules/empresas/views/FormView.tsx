@@ -12,6 +12,7 @@ import {
 } from '../hooks/useEmpresas'
 import { EmpresaForm } from '../components/EmpresaForm'
 import { CiudadanoSearch } from '../../agenda/components/CiudadanoSearch'
+import { RepresentantesPanel } from '../components/RepresentantesPanel'
 import type { CiudadanoMinimo } from '../../agenda/types/agenda'
 import { soloDigitos, validarCuilCuit, validarEmail, validarTelefono } from '../lib/cuitUtils'
 import type { EmpresaCreate } from '../types/empresa'
@@ -350,6 +351,7 @@ export function FormView() {
           actividades={actividades.data ?? []}
           onChange={handleChange}
         />
+        {modo !== 'new' && id ? <RepresentantesPanel idEmpresa={id} /> : null}
       </div>
       )}
 

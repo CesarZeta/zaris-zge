@@ -147,7 +147,8 @@ export function EmpresaVinculadaPanel({ idCiudadano, readonly, modoAlta, empresa
 
       <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Row cols="1fr 1fr">
-          <Field label="Tipo de representación" required error={errores.id_tipo_representacion}>
+          <Field label="Tipo de representación" required error={errores.id_tipo_representacion}
+                 hint={!modoAlta && empresa ? estadoRepresentacion(empresa) : undefined}>
             <select
               value={form.id_tipo_representacion}
               onChange={(e) => set('id_tipo_representacion', e.target.value)}
@@ -278,6 +279,15 @@ export function EmpresaVinculadaPanel({ idCiudadano, readonly, modoAlta, empresa
       )}
     </section>
   )
+}
+
+/** Rol en el portal y validación de la representación (se gestionan en la ficha de la empresa). */
+function estadoRepresentacion(e: EmpresaVinculada): string {
+  const rol = e.puede_actuar ? 'Actúa por la empresa en el portal' : 'En el portal solo ve los trámites de la empresa'
+  const val = e.validacion
+    ? `representación validada el ${new Date(e.validacion.fecha).toLocaleDateString('es-AR')}`
+    : 'representación sin validar'
+  return `${rol} · ${val}. Se gestiona en la ficha de la empresa.`
 }
 
 // ── Componentes internos ──

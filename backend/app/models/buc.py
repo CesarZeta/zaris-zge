@@ -78,6 +78,8 @@ class TipoRepresentacion(Base):
     tipo                    = Column(String(50), nullable=False)
     descripcion             = Column(String(200), nullable=False)
     activo                  = Column(Boolean, nullable=False, default=True)
+    # Inicia y responde trámites en nombre de la empresa (mig 150).
+    puede_actuar            = Column(Boolean, nullable=False, default=False)
     id_subarea              = Column(Integer, nullable=True)
     fecha_alta              = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     fecha_modificacion      = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

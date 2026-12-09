@@ -1060,6 +1060,8 @@ async def obtener_empresas_vinculadas(id: int, db: AsyncSession = Depends(get_db
                 "id_actividad":           emp.id_actividad,
                 "tipo_representacion":    rel.tipo_representacion.tipo if rel.tipo_representacion else None,
                 "id_tipo_representacion": rel.id_tipo_representacion,
+                "puede_actuar":           bool(rel.tipo_representacion and rel.tipo_representacion.puede_actuar),
+                "validacion":             await svc_representacion.representacion_validada(db, rel.id),
             })
     return datos
 

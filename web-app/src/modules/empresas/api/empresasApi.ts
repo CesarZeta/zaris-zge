@@ -4,6 +4,7 @@ import type {
   EmpresaConActividad,
   EmpresaCreate,
   EmpresaUpdate,
+  RepresentanteEmpresa,
   TipoRepresentacion,
   VerificarDuplicadoEmpresaResp,
 } from '../types/empresa'
@@ -57,3 +58,22 @@ export const modificarEmpresa = (id: number, data: EmpresaUpdate) =>
 
 export const cambiarEstadoEmpresa = (id: number, activo: boolean) =>
   api.put<Empresa>(`${BASE}/empresas/${id}/estado`, undefined, { params: { activo } })
+
+// ── Representantes de la empresa (mig 150) ──
+export const listarRepresentantes = (idEmpresa: number) =>
+  api.get<RepresentanteEmpresa[]>(`${BASE}/empresas/${idEmpresa}/representantes`)
+
+export const vincularRepresentante = (data: { id_empresa: number; id_ciudadano: number; id_tipo_representacion: number }) =>
+  api.post<{ id: number }>(`${BASE}/ciudadano-empresa`, data)
+
+export const cambiarTipoRepresentante = (idVinculacion: number, id_tipo_representacion: number) =>
+  api.put<{ id: number }>(`${BASE}/ciudadano-empresa/${idVinculacion}/tipo`, { id_tipo_representacion })
+
+export const bajaRepresentante = (idVinculacion: number) =>
+  api.put<{ id: number; activo: boolean }>(`${BASE}/ciudadano-empresa/${idVinculacion}/baja`)
+
+export const validarRepresentacion = (idVinculacion: number, data: { documento_presentado: string; observacion?: string }) =>
+  api.post(`${BASE}/ciudadano-empresa/${idVinculacion}/validar`, data)
+
+export const revocarRepresentacion = (idVinculacion: number, motivo: string) =>
+  api.post(`${BASE}/ciudadano-empresa/${idVinculacion}/revocar`, { motivo })

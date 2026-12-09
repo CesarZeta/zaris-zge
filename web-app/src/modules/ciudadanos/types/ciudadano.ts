@@ -141,6 +141,9 @@ export interface EmpresaVinculada {
   id_actividad: number
   tipo_representacion: string | null
   id_tipo_representacion: number
+  /** El tipo de representación actúa en nombre de la empresa en el portal (mig 150). */
+  puede_actuar?: boolean
+  validacion?: { fecha: string; agente_nombre: string | null; documento_presentado: string } | null
 }
 
 export interface EmpresaCreate {
