@@ -525,10 +525,73 @@ async def test_configurador(c, x: Ctx) -> None:
     check(r.status_code == 200 and r.json().get("exige_representacion_validada") is False, "se apaga", f"{r.status_code}")
 
 
+
+# ── Revisión final ──────────────────────────────────────────────────────────
+
+async def test_pedido_a_representante_con_cuenta_pendiente(c, x: Ctx) -> None:
+    print("[15] Pedido con el único representante con la cuenta pendiente de activar: le llega el mail")
+    pend = await q1(
+        "SELECT c.id_ciudadano, c.email FROM ciudadanos c JOIN ciudadano_credencial cc ON cc.id_ciudadano = c.id_ciudadano "
+        "AND cc.activo AND cc.activado_en IS NULL WHERE c.activo AND c.id_municipio = :m AND c.email LIKE '%@%' "
+        "AND NOT EXISTS (SELECT 1 FROM ciudadano_empresa ce WHERE ce.id_ciudadano = c.id_ciudadano) "
+        "ORDER BY c.id_ciudadano LIMIT 1", m=x.mun)
+    if not pend:
+        check(False, "datos de partida: un vecino con la cuenta pendiente")
+        return
+    tv = await _tramite_ventanilla(x, x.emp_ajena)
+    v = await ejecutar("INSERT INTO ciudadano_empresa (id_ciudadano, id_empresa, id_tipo_representacion, activo, "
+                       "id_municipio) VALUES (:c, :e, :t, TRUE, :m) RETURNING id",
+                       c=pend["id_ciudadano"], e=x.emp_ajena, t=x.tipos["Representante Legal"], m=x.mun)
+    try:
+        MAILS.clear()
+        r = await c.post(f"/api/v1/tramites/{tv['numero']}/pedidos", headers=x.ha,
+                         json={"texto": "Necesitamos el plano", "pide_archivo": False})
+        check(r.status_code == 200, "pedido 200", f"{r.status_code} {r.text[:200]}")
+        dest = {m["to"] for m in MAILS}
+        check(pend["email"] in dest, "le llega el mail al representante con la cuenta pendiente", str(dest))
+        n = await q1("SELECT count(*) AS n FROM ciudadano_aviso WHERE recurso_tipo = 'tramite' AND recurso_id = :t",
+                     t=tv["id"])
+        check(n["n"] == 0, "sin aviso en la bandeja (todavía no entró a la app)", str(n))
+    finally:
+        await ejecutar("DELETE FROM ciudadano_empresa WHERE id = :i", i=v["id"])
+
+
+async def test_mail_empresa_aunque_fallen_vinculados(c, x: Ctx) -> None:
+    print("[16] Si falla la búsqueda de vinculados, el mail a la casilla de la empresa sale igual")
+    from app.services.tramites import destinatarios as _dest
+    original = _dest.vinculados_con_cuenta
+
+    async def _falla(*a, **kw):
+        raise RuntimeError("falla simulada")
+
+    tv = await _tramite_ventanilla(x, x.emp)
+    await ejecutar("UPDATE tramite SET resultado = 'aprobado' WHERE id_tramite = :t", t=tv["id"])
+    _dest.vinculados_con_cuenta = _falla
+    try:
+        MAILS.clear()
+        await _ciclo_vida.al_terminar(tv["id"], con_email=True)
+        check("empresa-smoke@example.com" in {m["to"] for m in MAILS}, "ciclo de vida: mail a la empresa",
+              str([m["to"] for m in MAILS]))
+        from app.services import notificaciones as _notif
+        orig_mail = _notif.enviar_mail
+        _notif.enviar_mail = _capturar  # notificaciones lo importó por nombre
+        MAILS.clear()
+        try:
+            async with AsyncSessionLocal() as s:
+                n = await _notif.notificar_estado_final_a_iniciador(s, tv["id"], "Aprobado")
+        finally:
+            _notif.enviar_mail = orig_mail
+        check(n >= 1 and "empresa-smoke@example.com" in {m["to"] for m in MAILS},
+              "estado final: mail a la empresa", f"{n} {[m['to'] for m in MAILS]}")
+    finally:
+        _dest.vinculados_con_cuenta = original
+
+
 CASOS = [test_ajena_404_en_todas, test_iniciar_representante_legal, test_contacto_autorizado,
          test_representacion_e_identidad, test_lista_y_documentos, test_baja_corta_acceso, test_vecino_sin_cambios,
          test_pedido_sin_quien_responda, test_pedido_y_avisos, test_fin_ventanilla_solo_mail_empresa,
-         test_encuesta_empresa, test_mis_empresas, test_mi_resumen, test_configurador]
+         test_encuesta_empresa, test_mis_empresas, test_mi_resumen, test_configurador,
+         test_pedido_a_representante_con_cuenta_pendiente, test_mail_empresa_aunque_fallen_vinculados]
 
 
 async def main() -> int:

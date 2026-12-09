@@ -623,8 +623,13 @@ async def _vinculados_de(db: AsyncSession, id_empresa: Optional[int]) -> list[tu
     """(email, nombre) de los vinculados de la empresa con cuenta del portal (trámites de empresa)."""
     if not id_empresa:
         return []
-    from app.services.tramites.destinatarios import vinculados_con_cuenta
-    return [(v.get("email"), v.get("nombre") or "") for v in await vinculados_con_cuenta(db, int(id_empresa))]
+    # Aislado: si falla, el mail a la casilla de la empresa sale igual, como siempre.
+    try:
+        from app.services.tramites import destinatarios as svc_dest
+        return [(v.get("email"), v.get("nombre") or "") for v in await svc_dest.vinculados_con_cuenta(db, int(id_empresa))]
+    except Exception as e:  # noqa: BLE001 — best-effort
+        logger.warning("notificaciones: vinculados de la empresa %s fallo: %s", id_empresa, e)
+        return []
 
 
 async def notificar_inicio_a_iniciador(

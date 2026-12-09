@@ -147,18 +147,24 @@ async def _avisar_vecino(d: dict, tipo_aviso: str, titulo: str, cuerpo: str,
     y el mail a la casilla de la empresa como siempre."""
     id_c = d.get("id_ciudadano_iniciador")
     if d.get("iniciador_tipo") == "empresa" and d.get("id_empresa_iniciadora"):
-        from app.services.tramites.destinatarios import vinculados_con_cuenta
-        id_e = int(d["id_empresa_iniciadora"])
-        async with AsyncSessionLocal() as db:
-            vinculados = await vinculados_con_cuenta(db, id_e)
-        url = url_pwa_tramite(int(d["id_tramite"]), id_e)
+        # Aislado: si falla, el mail a la casilla de la empresa (abajo) sale igual, como siempre.
+        try:
+            from app.services.tramites import destinatarios as svc_dest
+            id_e = int(d["id_empresa_iniciadora"])
+            async with AsyncSessionLocal() as db:
+                vinculados = await svc_dest.vinculados_con_cuenta(db, id_e)
+        except Exception as e:  # noqa: BLE001 — best-effort
+            logger.warning("ciclo_vida: vinculados de la empresa (tramite=%s) fallo: %s", d.get("id_tramite"), e)
+            vinculados = []
+        url = url_pwa_tramite(int(d["id_tramite"]), int(d["id_empresa_iniciadora"]))
         cuerpo_v = f"{cuerpo} (Trámite de {d.get('nombre_empresa') or 'la empresa'}.)"
         for v in vinculados:
-            await registrar_aviso_ciudadano(
-                int(v["id_ciudadano"]), tipo_aviso, titulo, cuerpo_v, url,
-                recurso_tipo="tramite", recurso_id=int(d["id_tramite"]),
-            )
-            await svc_push.enviar_push_ciudadano(int(v["id_ciudadano"]), titulo=titulo, cuerpo=cuerpo_v, url=url)
+            if v.get("activada"):  # bandeja y push: solo quien ya entró a la app
+                await registrar_aviso_ciudadano(
+                    int(v["id_ciudadano"]), tipo_aviso, titulo, cuerpo_v, url,
+                    recurso_tipo="tramite", recurso_id=int(d["id_tramite"]),
+                )
+                await svc_push.enviar_push_ciudadano(int(v["id_ciudadano"]), titulo=titulo, cuerpo=cuerpo_v, url=url)
             if con_email and v.get("email") and "@" in v["email"]:
                 await _mail_vecino(v["email"], v.get("nombre"), titulo, cuerpo_v, d["numero_expediente"],
                                    d.get("tipo_nombre") or "trámite", url_portal)

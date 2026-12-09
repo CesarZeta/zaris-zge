@@ -1562,24 +1562,27 @@ async def test_admin_ofrecer_al_vecino(c: httpx.AsyncClient, ha: dict) -> None:
             r = await c.put(base, json={"exige_identidad_validada": val}, headers=ha)
             check(r.status_code == 200 and r.json().get("exige_identidad_validada") is val, f"PUT exige_identidad {val}", f"{r.status_code} {r.text[:200]}")
             check((await _lista_admin()).get("exige_identidad_validada") is val, f"lista admin exige_identidad {val}")
-        # tipo solo de empresa
+        # tipo solo de empresa (desde la mig 150 se puede ofrecer: el vecino lo inicia a nombre de su empresa)
         cod = "smoke-solo-empresa"
         await ejecutar("DELETE FROM tipo_tramite_version WHERE id_tipo_tramite IN (SELECT id_tipo_tramite FROM tipo_tramite WHERE codigo = :c AND id_municipio = :m)", c=cod, m=mun)
         await ejecutar("DELETE FROM tipo_tramite WHERE codigo = :c AND id_municipio = :m", c=cod, m=mun)
         cuerpo = {"codigo": cod, "nombre": "Smoke solo empresa", "prefijo": "SSE", "iniciadores_permitidos": ["empresa"]}
-        r = await c.post("/api/v1/admin/tramites/tipos", json={**cuerpo, "ofrecer_al_vecino": True}, headers=ha)
-        check(r.status_code == 422 and "Solo se ofrece al vecino" in r.text, "POST ofrecer sin ciudadano: 422", f"{r.status_code} {r.text[:200]}")
+        r = await c.post("/api/v1/admin/tramites/tipos", headers=ha,
+                         json={**cuerpo, "iniciadores_permitidos": ["area_interna"], "ofrecer_al_vecino": True})
+        check(r.status_code == 422 and "Solo se ofrece en el portal" in r.text, "POST ofrecer sin ciudadano ni empresa: 422",
+              f"{r.status_code} {r.text[:200]}")
         r = await c.post("/api/v1/admin/tramites/tipos", json=cuerpo, headers=ha)
         check(r.status_code == 201 and r.json()["ofrecer_al_vecino"] is False and r.json()["exige_identidad_validada"] is False, "POST default false", f"{r.status_code} {r.text[:200]}")
         if r.status_code == 201:
             tmp = r.json()["id_tipo_tramite"]
             r = await c.put(f"/api/v1/admin/tramites/tipos/{tmp}", json={"ofrecer_al_vecino": True}, headers=ha)
-            check(r.status_code == 422 and "Solo se ofrece al vecino un trámite que admite iniciador ciudadano" in r.text, "PUT true en tipo solo empresa: 422", f"{r.status_code} {r.text[:200]}")
+            check(r.status_code == 200 and r.json()["ofrecer_al_vecino"] is True, "PUT true en tipo solo empresa: 200",
+                  f"{r.status_code} {r.text[:200]}")
             r = await c.put(f"/api/v1/admin/tramites/tipos/{tmp}", json={"exige_identidad_validada": True}, headers=ha)
             check(r.status_code == 200 and r.json()["exige_identidad_validada"] is True, "exige_identidad sin restriccion de iniciador")
-        # quitar 'ciudadano' con la bandera en true: 422 (estado resultante)
-        r = await c.put(base, json={"iniciadores_permitidos": ["empresa"]}, headers=ha)
-        check(r.status_code == 422, "PUT quitar ciudadano con la bandera true: 422", f"{r.status_code} {r.text[:200]}")
+        # dejarlo sin ciudadano ni empresa con la bandera en true: 422 (estado resultante)
+        r = await c.put(base, json={"iniciadores_permitidos": ["area_interna"]}, headers=ha)
+        check(r.status_code == 422, "PUT sin ciudadano ni empresa con la bandera true: 422", f"{r.status_code} {r.text[:200]}")
     finally:
         await ejecutar("UPDATE tipo_tramite SET ofrecer_al_vecino = :o, exige_identidad_validada = :e, iniciadores_permitidos = :i WHERE id_tipo_tramite = :t",
                        o=orig["o"], e=orig["e"], i=orig["i"], t=tid)

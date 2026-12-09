@@ -3,7 +3,8 @@ A quién se le avisa de un trámite de empresa y quién puede responder por ella
 spec 2026-12-09 §5.6 y §5.7).
 
 - Avisos: a CADA persona con una vinculación activa con la empresa (cualquier tipo, también el
-  Contacto autorizado) y con cuenta del portal activada. El mail a la casilla de la empresa sigue
+  Contacto autorizado) y con cuenta del portal: la bandeja y el push solo si ya la activó; el mail
+  también si está pendiente (si no, un pedido podría salir sin que nadie se entere). El mail a la casilla de la empresa sigue
   saliendo aparte, como siempre (decisión de César: es el único canal de las empresas de ventanilla).
 - Pedidos: solo se le pide algo a una empresa si alguien puede responder (vinculación activa que
   actúa, cuenta del portal y, si el tipo lo exige, representación validada).
@@ -15,16 +16,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def vinculados_con_cuenta(db: AsyncSession, id_empresa: int) -> list[dict]:
-    """`[{id_ciudadano, email, nombre}]` de los vinculados activos con cuenta del portal activada."""
+    """`[{id_ciudadano, email, nombre, activada}]` de los vinculados activos con cuenta del portal
+    (activada o pendiente de activar)."""
     filas = (await db.execute(
         text("""
-            SELECT DISTINCT c.id_ciudadano, c.email,
-                   TRIM(COALESCE(c.nombre, '') || ' ' || COALESCE(c.apellido, '')) AS nombre
+            SELECT c.id_ciudadano, c.email,
+                   TRIM(COALESCE(c.nombre, '') || ' ' || COALESCE(c.apellido, '')) AS nombre,
+                   bool_or(cc.activado_en IS NOT NULL) AS activada
               FROM ciudadano_empresa ce
               JOIN ciudadanos c ON c.id_ciudadano = ce.id_ciudadano AND c.activo
               JOIN ciudadano_credencial cc ON cc.id_ciudadano = c.id_ciudadano AND cc.activo
-                                          AND cc.activado_en IS NOT NULL
              WHERE ce.id_empresa = :e AND ce.activo
+             GROUP BY c.id_ciudadano, c.email, c.nombre, c.apellido
              ORDER BY c.id_ciudadano
         """),
         {"e": id_empresa},
