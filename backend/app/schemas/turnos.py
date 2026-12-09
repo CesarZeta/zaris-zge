@@ -463,6 +463,11 @@ class TurnoPublicoOut(BaseModel):
     hora_fin: time
     prestacion_nombre: Optional[str] = None
     recurso_nombre: Optional[str] = None
+    # Dónde (spec §8.2): si el recurso es un espacio (si no, es quien atiende) y la ubicación de
+    # atención (mig 103; la del turno o, sin ella, el propio espacio), con su dirección.
+    es_espacio: bool = False
+    ubicacion_nombre: Optional[str] = None
+    ubicacion_direccion: Optional[str] = None
     ciudadano_apellido: Optional[str] = None
     ciudadano_nombre: Optional[str] = None
     ciudadano_dni: Optional[str] = None

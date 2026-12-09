@@ -293,6 +293,10 @@ async def _turno_por_token(db: AsyncSession, token: str) -> Optional[dict[str, A
                tp.nombre AS prestacion_nombre,
                CASE WHEN t.id_espacio IS NOT NULL THEN e.nombre
                     ELSE COALESCE(a.apellido, '') || ', ' || COALESCE(a.nombre, '') END AS recurso_nombre,
+               -- Dónde (spec §8.2): la página del correo muestra el detalle (con el código alcanza).
+               (t.id_espacio IS NOT NULL) AS es_espacio,
+               u.nombre    AS ubicacion_nombre,
+               u.direccion AS ubicacion_direccion,
                c.apellido AS ciudadano_apellido,
                c.nombre   AS ciudadano_nombre,
                c.doc_nro  AS ciudadano_dni
@@ -300,6 +304,7 @@ async def _turno_por_token(db: AsyncSession, token: str) -> Optional[dict[str, A
         LEFT JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
         LEFT JOIN agentes         a  ON a.id_agente            = t.id_agente
         LEFT JOIN espacios_agenda e  ON e.id_espacio           = t.id_espacio
+        LEFT JOIN espacios_agenda u  ON u.id_espacio           = COALESCE(t.id_espacio_ubicacion, t.id_espacio)
         LEFT JOIN ciudadanos      c  ON c.id_ciudadano         = t.id_ciudadano
         WHERE t.token_turno = CAST(:t AS UUID)
     """), {"t": token})).mappings().first()

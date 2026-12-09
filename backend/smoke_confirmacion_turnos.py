@@ -113,8 +113,9 @@ async def main() -> int:
     otro = (await sql("SELECT c.id_ciudadano FROM ciudadanos c JOIN ciudadano_credencial k USING (id_ciudadano) "
                       "WHERE c.id_municipio = :m AND c.activo AND k.activo AND NOT k.activado "
                       "AND c.id_ciudadano <> :v ORDER BY c.id_ciudadano DESC LIMIT 1", m=MUN, v=VECINO))[0]["id_ciudadano"]
-    esp = (await sql("SELECT id_espacio FROM espacios_agenda WHERE activo AND id_municipio = :m "
-                     "ORDER BY id_espacio LIMIT 1", m=MUN))[0]["id_espacio"]
+    fila_esp = (await sql("SELECT id_espacio, nombre, direccion FROM espacios_agenda WHERE activo AND id_municipio = :m "
+                          "ORDER BY id_espacio LIMIT 1", m=MUN))[0]
+    esp = fila_esp["id_espacio"]
     prest = (await sql("SELECT id_tipo_prestacion FROM tipo_prestacion WHERE activo AND id_municipio = :m "
                        "ORDER BY id_tipo_prestacion LIMIT 1", m=MUN))[0]["id_tipo_prestacion"]
     est_res = {f["codigo"]: f["id_estado_reserva"] for f in await sql("SELECT codigo, id_estado_reserva FROM estado_reserva")}
@@ -528,6 +529,9 @@ async def main() -> int:
                   (r.status_code, despues))
             check("GET trae el vencimiento", instante(r.json().get("vence_confirmacion"))
                   == inicio_z(antes["fecha"], antes["hora_inicio"]) - timedelta(hours=24), r.text[:300])
+            check("GET trae dónde (espacio y ubicación de atención, spec §8.2)",
+                  r.json().get("es_espacio") is True and r.json().get("ubicacion_nombre") == fila_esp["nombre"]
+                  and r.json().get("ubicacion_direccion") == fila_esp["direccion"], r.text[:400])
             r = await c.post(f"/api/v1/turnos/publico/turno/{tok}/confirmar", headers=xff())
             check("POST confirmar → 200 y confirmado", r.status_code == 200 and r.json().get("confirmado_en")
                   and (await turno(t))["confirmado_en"] is not None, (r.status_code, detalle(r)))
@@ -557,6 +561,10 @@ async def main() -> int:
                   (r.status_code, detalle(r)))
             check("reserva: GET trae el vencimiento", r.status_code == 200 and r.json().get("vence_confirmacion"),
                   r.text[:300])
+            ev_json = r.json().get("evento", {}) if r.status_code == 200 else {}
+            check("reserva: GET trae dónde (espacio del evento, spec §8.2)",
+                  ev_json.get("espacio_nombre") == fila_esp["nombre"]
+                  and ev_json.get("espacio_direccion") == fila_esp["direccion"], r.text[:400])
             r = await c.post(f"/api/v1/agenda/publico/reserva/{tokr}/confirmar", headers=xff())
             aud = await auditoria(ir, "modificar")
             check("reserva: POST confirmar → 200, confirmada y auditada con origen", r.status_code == 200

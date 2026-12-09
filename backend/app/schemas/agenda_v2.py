@@ -457,6 +457,9 @@ class EventoPublicoOut(BaseModel):
     estado_codigo: str
     admite_autoservicio: bool
     tipo_qr: str
+    # Dónde (spec §8.2): el espacio del evento y su dirección, si la tiene.
+    espacio_nombre: Optional[str] = None
+    espacio_direccion: Optional[str] = None
 
 
 class ReservaPublicaOut(BaseModel):

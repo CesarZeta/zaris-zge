@@ -64,9 +64,11 @@ async def _evento_publico_por_token(db: AsyncSession, token: str) -> Optional[di
         SELECT e.id_evento, e.nombre, e.descripcion,
                e.fecha, e.hora_inicio, e.hora_fin,
                e.capacidad_ciudadanos, e.tipo_qr, e.admite_autoservicio,
-               e.activo, ee.codigo AS estado_codigo, e.id_municipio
+               e.activo, ee.codigo AS estado_codigo, e.id_municipio,
+               ea.nombre AS espacio_nombre, ea.direccion AS espacio_direccion
           FROM eventos e
           LEFT JOIN estado_evento ee ON ee.id_estado_evento = e.id_estado_evento
+          LEFT JOIN espacios_agenda ea ON ea.id_espacio = e.id_espacio
          WHERE e.token_publico = CAST(:t AS UUID)
     """), {"t": token})).mappings().first()
     if not row:
@@ -87,6 +89,8 @@ async def _build_evento_publico_out(db: AsyncSession, evento: dict[str, Any]) ->
         estado_codigo=evento["estado_codigo"] or "",
         admite_autoservicio=bool(evento["admite_autoservicio"]),
         tipo_qr=evento["tipo_qr"],
+        espacio_nombre=evento.get("espacio_nombre"),
+        espacio_direccion=evento.get("espacio_direccion"),
     )
 
 
@@ -150,9 +154,12 @@ async def _reserva_publica_out(db: AsyncSession, token_reserva: str) -> ReservaP
         SELECT e.id_evento, e.nombre, e.descripcion,
                e.fecha, e.hora_inicio, e.hora_fin,
                e.capacidad_ciudadanos, e.tipo_qr, e.admite_autoservicio,
-               e.activo, ee.codigo AS estado_codigo
+               e.activo, ee.codigo AS estado_codigo,
+               -- Dónde (spec §8.2): la página del correo lo muestra; con el código alcanza.
+               ea.nombre AS espacio_nombre, ea.direccion AS espacio_direccion
           FROM eventos e
           LEFT JOIN estado_evento ee ON ee.id_estado_evento = e.id_estado_evento
+          LEFT JOIN espacios_agenda ea ON ea.id_espacio = e.id_espacio
          WHERE e.id_evento = :e
     """), {"e": int(rsv["id_evento"])})).mappings().first()
     if not ev_row:
