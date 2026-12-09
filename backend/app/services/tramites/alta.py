@@ -153,24 +153,26 @@ TIPOS_DATO_PORTAL = ("texto", "texto_largo", "numero", "decimal", "moneda", "fec
                      "booleano", "seleccion", "seleccion_multiple", "direccion")
 
 
-async def tipos_ofrecidos(db: AsyncSession, id_municipio: int, id_tipo: int | None = None) -> list[dict]:
-    """Tipos de trámite que el portal le ofrece al vecino (spec §5.1).
+async def tipos_ofrecidos(db: AsyncSession, id_municipio: int, id_tipo: int | None = None, *,
+                          para: str = "ciudadano") -> list[dict]:
+    """Tipos de trámite que el portal le ofrece al vecino (spec §5.1), a nombre propio
+    (`para="ciudadano"`) o de una empresa que representa (`para="empresa"`, spec 2026-12-09 §5.3).
 
-    Se ofrece si: activo, con versión publicada, `ofrecer_al_vecino`, `ciudadano` entre los
+    Se ofrece si: activo, con versión publicada, `ofrecer_al_vecino`, `para` entre los
     iniciadores, gestión asignada y activa, y todos sus campos activos de un tipo que el portal
     sabe pedir (`TIPOS_DATO_PORTAL`). Con `id_tipo` devuelve a lo sumo ese tipo.
     """
     filas = (await db.execute(
         text("""
             SELECT tt.id_tipo_tramite, tt.nombre, tt.descripcion, tt.id_subarea,
-                   tt.id_version_publicada, tt.exige_identidad_validada
+                   tt.id_version_publicada, tt.exige_identidad_validada, tt.exige_representacion_validada
               FROM tipo_tramite tt
               JOIN subarea sa ON sa.id_subarea = tt.id_subarea AND sa.activo = TRUE
              WHERE tt.id_municipio = :mun
                AND tt.activo = TRUE
                AND tt.ofrecer_al_vecino = TRUE
                AND tt.id_version_publicada IS NOT NULL
-               AND 'ciudadano' = ANY (tt.iniciadores_permitidos)
+               AND CAST(:para AS text) = ANY (tt.iniciadores_permitidos)
                AND NOT EXISTS (
                      SELECT 1 FROM tipo_tramite_campo f
                       WHERE f.id_tipo_tramite_version = tt.id_version_publicada
@@ -179,7 +181,7 @@ async def tipos_ofrecidos(db: AsyncSession, id_municipio: int, id_tipo: int | No
                AND (CAST(:tipo AS integer) IS NULL OR tt.id_tipo_tramite = CAST(:tipo AS integer))
              ORDER BY tt.nombre, tt.id_tipo_tramite
         """),
-        {"mun": id_municipio, "tipo": id_tipo, "soportados": list(TIPOS_DATO_PORTAL)},
+        {"mun": id_municipio, "tipo": id_tipo, "soportados": list(TIPOS_DATO_PORTAL), "para": para},
     )).mappings().all()
     return [dict(f) for f in filas]
 
@@ -191,7 +193,8 @@ async def motivos_fuera_del_portal(db: AsyncSession, id_municipio: int) -> dict[
         text("""
             SELECT tt.id_tipo_tramite,
                    tt.id_version_publicada IS NULL AS sin_publicar,
-                   NOT ('ciudadano' = ANY (tt.iniciadores_permitidos)) AS sin_ciudadano,
+                   NOT ('ciudadano' = ANY (tt.iniciadores_permitidos)
+                        OR 'empresa' = ANY (tt.iniciadores_permitidos)) AS sin_ciudadano,
                    (sa.id_subarea IS NULL OR sa.activo IS NOT TRUE) AS sin_gestion,
                    (SELECT string_agg(f.etiqueta, ', ' ORDER BY f.orden, f.id_tipo_tramite_campo)
                       FROM tipo_tramite_campo f
@@ -210,7 +213,7 @@ async def motivos_fuera_del_portal(db: AsyncSession, id_municipio: int) -> dict[
         if f["sin_publicar"]:
             partes.append("no tiene una versión publicada")
         if f["sin_ciudadano"]:
-            partes.append("no admite iniciador ciudadano")
+            partes.append("no admite iniciador ciudadano ni empresa")
         if f["sin_gestion"]:
             partes.append("no tiene una gestión activa asignada")
         if f["campos"]:

@@ -13,6 +13,10 @@ Reglas del alta:
 - Los archivos se suben a Storage ya con el trámite creado en la transacción; si algo falla
   después de subir, se hace rollback y se borra lo subido.
 - Rate-limit por IP con clave prefijada `trampub:` (el rate_limit clavea por string, §5).
+
+Trámites de empresa (spec 2026-12-09): toda ruta acepta `empresa=<id>` (query en las lecturas, form en
+las escrituras) y pasa primero por `titular.resolver_titular`: empresa que el vecino no representa = 404;
+las escrituras exigen que su representación actúe (403) y, si el tipo lo pide, que esté validada (422).
 """
 from __future__ import annotations
 
@@ -21,7 +25,9 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from typing import Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi import Path as Path_
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +54,8 @@ from app.services.tramites import creacion as svc_creacion
 from app.services.tramites import documentos as svc_docs
 from app.services.tramites import movimientos as svc_mov
 from app.services.tramites import pedidos as svc_pedidos
+from app.services.tramites import titular as svc_titular
+from app.services.tramites.titular import Titular
 from app.utils.request_helpers import get_real_ip
 
 router = APIRouter(prefix="/api/v1/publico/tramites", tags=["publico-tramites"])
@@ -58,37 +66,52 @@ MAX_ARCHIVOS_TOTAL = 20            # partes `archivos` por request
 MAX_CUERPO_BYTES = 25 * 1024 * 1024  # tope del body (lo aplica LimiteCuerpoMiddleware, antes de parsear)
 
 
-def _tipo_out(t: dict, identidad_ok: bool) -> dict:
-    bloqueado = bool(t["exige_identidad_validada"]) and not identidad_ok
+def _tipo_out(t: dict, identidad_ok: bool, titular: Titular) -> dict:
+    motivo = svc_titular.motivo_no_puede_representar(t, titular)
+    if not motivo and t["exige_identidad_validada"] and not identidad_ok:
+        motivo = svc_identidad.MSG_IDENTIDAD_PORTAL
     return {
         "id_tipo_tramite": t["id_tipo_tramite"],
         "nombre": t["nombre"],
         "descripcion": t.get("descripcion"),
         "exige_identidad_validada": bool(t["exige_identidad_validada"]),
-        "puede_iniciar": not bloqueado,
-        "motivo_no_puede": svc_identidad.MSG_IDENTIDAD_PORTAL if bloqueado else None,
+        "puede_iniciar": motivo is None,
+        "motivo_no_puede": motivo,
     }
+
+
+def _empresa_query() -> Optional[int]:
+    return Query(None, ge=1, le=MAX_ID, description="Una empresa que el vecino representa (trámites de empresa)")
+
+
+async def _titular(db: AsyncSession, ciudadano: dict, id_municipio: int, empresa: Optional[int]) -> Titular:
+    return await svc_titular.resolver_titular(
+        db, id_ciudadano=ciudadano["id_ciudadano"], id_municipio=id_municipio, empresa=empresa)
 
 
 @router.get("/tipos", response_model=list[TipoOfrecidoOut])
 async def listar_tipos(
+    empresa: Optional[int] = _empresa_query(),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
 ):
-    tipos = await svc_alta.tipos_ofrecidos(db, id_municipio)
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
+    tipos = await svc_alta.tipos_ofrecidos(db, id_municipio, para=titular.tipo)
     identidad_ok = bool(await svc_identidad.identidad_validada(db, ciudadano["id_ciudadano"]))
-    return [_tipo_out(t, identidad_ok) for t in tipos]
+    return [_tipo_out(t, identidad_ok, titular) for t in tipos]
 
 
 @router.get("/tipos/{id_tipo_tramite}", response_model=TipoOfrecidoDetalleOut)
 async def detalle_tipo(
     id_tipo_tramite: int,
+    empresa: Optional[int] = _empresa_query(),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
 ):
-    tipos = await svc_alta.tipos_ofrecidos(db, id_municipio, id_tipo_tramite)
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
+    tipos = await svc_alta.tipos_ofrecidos(db, id_municipio, id_tipo_tramite, para=titular.tipo)
     if not tipos:
         raise HTTPException(404, "Trámite no encontrado")
     t = tipos[0]
@@ -106,7 +129,7 @@ async def detalle_tipo(
     estado_inicial = await svc_alta.estado_inicial_de(db, t["id_version_publicada"])
     docs = await svc_alta.documentos_del_alta(db, t["id_version_publicada"], estado_inicial) if estado_inicial else []
     return {
-        **_tipo_out(t, identidad_ok),
+        **_tipo_out(t, identidad_ok, titular),
         "campos": [CampoPublicoOut(**dict(c)) for c in campos],
         "documentos": [DocumentoAltaOut(**d) for d in docs],
     }
@@ -239,13 +262,16 @@ async def responder_pedido(
     id_pedido: int = Path_(..., ge=1, le=MAX_ID),
     texto: str = Form(..., min_length=1, max_length=4000),
     archivos: list[UploadFile] = File(default=[]),
+    empresa: Optional[int] = Form(None, ge=1, le=MAX_ID),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
 ):
     check_rate_limit(f"trampub:ped:{get_real_ip(request)}", max_requests=20, window_seconds=60)
     id_c = ciudadano["id_ciudadano"]
-    t = await _mi_tramite(db, id_tramite, id_c, id_municipio)  # 404 idéntico si no es suyo
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
+    t = await _mi_tramite(db, id_tramite, titular, id_municipio)  # 404 idéntico si no es del titular
+    svc_titular.exigir_representacion_para_tipo(t, titular)
 
     if t.get("fecha_archivado") is not None or t.get("es_final"):
         raise HTTPException(409, "El trámite ya terminó: el pedido quedó sin efecto.")
@@ -274,9 +300,9 @@ async def responder_pedido(
             text("""
                 UPDATE tramite_pedido_iniciador
                    SET estado = 'respondido', respuesta_texto = :txt, fecha_respuesta = NOW(),
-                       fecha_modificacion = NOW()
+                       id_ciudadano_responde = :c, fecha_modificacion = NOW()
                  WHERE id_tramite_pedido = :p
-            """), {"txt": texto, "p": id_pedido})
+            """), {"txt": texto, "p": id_pedido, "c": id_c})
         await svc_mov.registrar_movimiento(
             db, id_tramite, "respuesta_iniciador", None, None, id_municipio, request,
             comentario=texto,
@@ -301,6 +327,7 @@ async def iniciar_tramite(
     datos: str = Form("{}"),
     documentos: str = Form("[]"),
     archivos: list[UploadFile] = File(default=[]),
+    empresa: Optional[int] = Form(None, ge=1, le=MAX_ID),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
@@ -308,6 +335,8 @@ async def iniciar_tramite(
     # 20/min por IP: es una escritura con archivos; el cupo cubre reintentos humanos.
     check_rate_limit(f"trampub:{get_real_ip(request)}", max_requests=20, window_seconds=60)
     id_ciudadano = ciudadano["id_ciudadano"]
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
+    svc_titular.exigir_actuar(titular)
 
     datos_d = _json_de_form(datos, "datos", dict)
     if len(archivos) > MAX_ARCHIVOS_TOTAL:
@@ -317,7 +346,7 @@ async def iniciar_tramite(
         raise HTTPException(422, "Cada archivo tiene que indicar a qué documento corresponde")
 
     # 1. Tipo ofrecido a este vecino
-    ofrecidos = await svc_alta.tipos_ofrecidos(db, id_municipio, id_tipo_tramite)
+    ofrecidos = await svc_alta.tipos_ofrecidos(db, id_municipio, id_tipo_tramite, para=titular.tipo)
     if not ofrecidos:
         raise HTTPException(404, "Trámite no encontrado")
     tipo_row = (await db.execute(
@@ -332,9 +361,15 @@ async def iniciar_tramite(
         raise HTTPException(404, "Trámite no encontrado")
     tipo = dict(tipo_row._mapping)
 
-    # 2. Iniciador = el del token (mismas validaciones que el backoffice) e identidad del tipo
-    iniciador_fks = await svc_creacion.resolver_iniciador(
-        {"tipo": "ciudadano", "id_ciudadano": id_ciudadano}, tipo, id_municipio, db)
+    # 2. Iniciador = el del token (mismas validaciones que el backoffice) o la empresa que representa,
+    #    con el vecino del token como representante; representación e identidad del tipo.
+    if titular.tipo == "empresa":
+        svc_titular.exigir_representacion_para_tipo(tipo, titular)
+        iniciador_fks = {"id_ciudadano_iniciador": None, "id_empresa_iniciadora": titular.id,
+                         "id_ciudadano_representante": id_ciudadano, "id_subarea_iniciadora": None}
+    else:
+        iniciador_fks = await svc_creacion.resolver_iniciador(
+            {"tipo": "ciudadano", "id_ciudadano": id_ciudadano}, tipo, id_municipio, db)
     if tipo.get("exige_identidad_validada") and not await svc_identidad.identidad_validada(db, id_ciudadano):
         raise HTTPException(422, svc_identidad.MSG_IDENTIDAD_PORTAL)
 
@@ -370,7 +405,7 @@ async def iniciar_tramite(
             datos=datos_d,
             asunto=tipo["nombre"],
             iniciador_fks=iniciador_fks,
-            iniciador_tipo="ciudadano",
+            iniciador_tipo=titular.tipo,
             id_municipio=id_municipio,
             actor_agente=None,
             id_ciudadano_actor=id_ciudadano,
@@ -405,7 +440,8 @@ _SQL_MIS = """
     SELECT t.id_tramite, t.numero_expediente, t.datos_jsonb, t.resultado, t.fecha_alta,
            t.fecha_entrada_estado_actual, t.id_tipo_tramite_version, t.id_tipo_tramite_estado_actual,
            t.destinatario_actual_tipo,
-           tt.nombre AS tipo_nombre, e.etiqueta AS estado_etiqueta, e.color AS estado_color,
+           tt.nombre AS tipo_nombre, tt.exige_representacion_validada,
+           e.etiqueta AS estado_etiqueta, e.color AS estado_color,
            e.oculto_para_iniciador AS estado_oculto, t.fecha_archivado, COALESCE(e.es_final, FALSE) AS es_final,
            EXISTS (SELECT 1 FROM tramite_pedido_iniciador p
                     WHERE p.id_tramite = t.id_tramite AND p.estado = 'abierto' AND p.activo = TRUE)
@@ -426,8 +462,27 @@ _SQL_MIS = """
       JOIN tipo_tramite_version v ON v.id_tipo_tramite_version = t.id_tipo_tramite_version
       JOIN tipo_tramite tt ON tt.id_tipo_tramite = v.id_tipo_tramite
       JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = t.id_tipo_tramite_estado_actual
-     WHERE t.id_ciudadano_iniciador = :c AND t.id_municipio = :mun AND t.activo = TRUE
+     WHERE {filtro} AND t.id_municipio = :mun AND t.activo = TRUE
 """
+
+
+def _sql_mis(titular: Titular) -> str:
+    """Los trámites del titular: los del vecino (iniciador ciudadano) o TODOS los de la empresa,
+    se hayan iniciado en la ventanilla o en el portal."""
+    if titular.tipo == "empresa":
+        filtro = "t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora = :suj"
+    else:
+        filtro = "t.id_ciudadano_iniciador = :suj"
+    return _SQL_MIS.replace("{filtro}", filtro)
+
+
+def _docs_del_titular(titular: Titular) -> str:
+    """Documentos que el titular ve (con alias `td`): los que subió el vecino o, en una empresa, los que
+    subió desde el portal cualquiera que estuvo vinculado a ella. Lo que sube un agente no se muestra."""
+    if titular.tipo == "empresa":
+        return ("td.id_ciudadano_subio IN (SELECT ce.id_ciudadano FROM ciudadano_empresa ce "
+                "WHERE ce.id_empresa = :suj)")
+    return "td.id_ciudadano_subio = :suj"
 
 
 async def _mostrar_estado_visible(db: AsyncSession, filas: list[dict]) -> list[dict]:
@@ -461,10 +516,10 @@ def _resumen_out(r) -> dict:
     }
 
 
-async def _mi_tramite(db: AsyncSession, id_tramite: int, id_ciudadano: int, id_municipio: int) -> dict:
+async def _mi_tramite(db: AsyncSession, id_tramite: int, titular: Titular, id_municipio: int) -> dict:
     fila = (await db.execute(
-        text(_SQL_MIS + " AND t.id_tramite = :id"),
-        {"c": id_ciudadano, "mun": id_municipio, "id": id_tramite},
+        text(_sql_mis(titular) + " AND t.id_tramite = :id"),
+        {"suj": titular.id, "mun": id_municipio, "id": id_tramite},
     )).mappings().first()
     if not fila:
         raise HTTPException(404, NO_ENCONTRADO)
@@ -523,7 +578,7 @@ _TXT_RESULTADO = {"aprobado": "El trámite fue aprobado.", "rechazado": "El trá
                   "desistido": "El trámite se dio por desistido.", "pendiente": "El resultado del trámite quedó pendiente."}
 
 
-async def _historial(db: AsyncSession, id_tramite: int, id_ciudadano: int) -> list[dict]:
+async def _historial(db: AsyncSession, id_tramite: int, titular: Titular) -> list[dict]:
     movs = (await db.execute(
         text("""
             SELECT m.tipo, m.fecha_alta, m.metadata_jsonb, m.id_ciudadano_actor,
@@ -539,11 +594,28 @@ async def _historial(db: AsyncSession, id_tramite: int, id_ciudadano: int) -> li
     pedidos = {p["id_tramite_pedido"]: p["texto"] for p in (await db.execute(
         text("SELECT id_tramite_pedido, texto FROM tramite_pedido_iniciador WHERE id_tramite = :t"),
         {"t": id_tramite})).mappings().all()}
+    es_empresa = titular.tipo == "empresa"
+    nombres: dict[int, str] = {}
+    actores = {m["id_ciudadano_actor"] for m in movs if m["id_ciudadano_actor"]}
+    if es_empresa and actores:
+        nombres = {r["id_ciudadano"]: f"{r['nombre'] or ''} {r['apellido'] or ''}".strip() for r in (await db.execute(
+            text("SELECT id_ciudadano, nombre, apellido FROM ciudadanos WHERE id_ciudadano = ANY(:ids)"),
+            {"ids": list(actores)})).mappings().all()}
+    vinculados: set[int] = set()
+    if es_empresa:
+        vinculados = {r[0] for r in (await db.execute(
+            text("SELECT id_ciudadano FROM ciudadano_empresa WHERE id_empresa = :e"), {"e": titular.id})).all()}
     salida = []
     for m in movs:
         tipo, meta = m["tipo"], (m["metadata_jsonb"] or {})
+        quien = nombres.get(m["id_ciudadano_actor"]) or "Un representante"
         if tipo == "creacion":
-            texto = "Iniciaste el trámite."
+            if not es_empresa:
+                texto = "Iniciaste el trámite."
+            elif m["id_ciudadano_actor"]:
+                texto = f"{quien} inició el trámite en nombre de la empresa."
+            else:
+                texto = "Se inició el trámite."
         elif tipo in ("transicion", "cambio_estado"):
             if m["destino_oculto"]:
                 continue  # estado oculto al iniciador: ni la fila ni su mensaje
@@ -552,23 +624,35 @@ async def _historial(db: AsyncSession, id_tramite: int, id_ciudadano: int) -> li
                 texto += f" {m['mensaje_iniciador'].strip()}"
         elif tipo == "pedido_iniciador":
             idp = meta.get("id_tramite_pedido")
-            texto = f"Te pidieron: {pedidos[idp]}" if idp in pedidos else "Te pidieron información o documentación."
+            if es_empresa:
+                texto = (f"Le pidieron a la empresa: {pedidos[idp]}" if idp in pedidos
+                         else "Le pidieron a la empresa información o documentación.")
+            else:
+                texto = f"Te pidieron: {pedidos[idp]}" if idp in pedidos else "Te pidieron información o documentación."
         elif tipo == "respuesta_iniciador":
-            texto = "Respondiste el pedido."
+            texto = f"{quien} respondió el pedido." if es_empresa else "Respondiste el pedido."
         elif tipo == "pedido_cancelado":
-            texto = "El pedido que te hicieron se canceló."
+            texto = ("El pedido que le hicieron a la empresa se canceló." if es_empresa
+                     else "El pedido que te hicieron se canceló.")
         elif tipo == "resultado":
             texto = _TXT_RESULTADO.get(meta.get("resultado_nuevo"), "Se registró el resultado del trámite.")
         elif tipo == "aviso_iniciador":
-            texto = "Te avisamos que el trámite sigue esperando tu respuesta."
+            texto = ("Le avisamos a la empresa que el trámite sigue esperando su respuesta." if es_empresa
+                     else "Te avisamos que el trámite sigue esperando tu respuesta.")
         elif tipo == "desistido":
             texto = "El trámite se dio por desistido."
         elif tipo == "archivado_inactividad":
             texto = "El trámite se archivó por inactividad."
         elif tipo == "adjunto":
-            if m["id_ciudadano_actor"] != id_ciudadano:
-                continue  # los adjuntos del personal no se muestran
-            texto = f"Subiste el documento «{meta.get('nombre') or 'archivo'}»."
+            nombre_doc = meta.get("nombre") or "archivo"
+            if es_empresa:
+                if m["id_ciudadano_actor"] not in vinculados:
+                    continue  # los adjuntos del personal no se muestran
+                texto = f"{quien} subió el documento «{nombre_doc}»."
+            else:
+                if m["id_ciudadano_actor"] != titular.id_ciudadano:
+                    continue  # los adjuntos del personal no se muestran
+                texto = f"Subiste el documento «{nombre_doc}»."
         else:
             continue
         salida.append({"fecha": m["fecha_alta"], "texto": texto})
@@ -577,13 +661,15 @@ async def _historial(db: AsyncSession, id_tramite: int, id_ciudadano: int) -> li
 
 @router.get("", response_model=list[MiTramiteOut])
 async def mis_tramites(
+    empresa: Optional[int] = _empresa_query(),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
 ):
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
     filas = (await db.execute(
-        text(_SQL_MIS + " ORDER BY t.fecha_alta DESC, t.id_tramite DESC"),
-        {"c": ciudadano["id_ciudadano"], "mun": id_municipio})).mappings().all()
+        text(_sql_mis(titular) + " ORDER BY t.fecha_alta DESC, t.id_tramite DESC"),
+        {"suj": titular.id, "mun": id_municipio})).mappings().all()
     filas = await _mostrar_estado_visible(db, [dict(r) for r in filas])
     return [_resumen_out(r) for r in filas]
 
@@ -591,17 +677,18 @@ async def mis_tramites(
 @router.get("/{id_tramite}", response_model=MiTramiteDetalleOut)
 async def detalle_mi_tramite(
     id_tramite: int = Path_(..., ge=1, le=MAX_ID),
+    empresa: Optional[int] = _empresa_query(),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
 ):
-    id_c = ciudadano["id_ciudadano"]
-    t = await _mi_tramite(db, id_tramite, id_c, id_municipio)
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
+    t = await _mi_tramite(db, id_tramite, titular, id_municipio)
     docs = (await db.execute(
-        text("SELECT id_tramite_documento, nombre, fecha_alta, binario_purgado FROM tramite_documento "
-             "WHERE id_tramite = :t AND id_ciudadano_subio = :c AND activo = TRUE "
-             "ORDER BY posicion_orden, id_tramite_documento"),
-        {"t": id_tramite, "c": id_c})).mappings().all()
+        text("SELECT td.id_tramite_documento, td.nombre, td.fecha_alta, td.binario_purgado FROM tramite_documento td "
+             f"WHERE td.id_tramite = :t AND {_docs_del_titular(titular)} AND td.activo = TRUE "
+             "ORDER BY td.posicion_orden, td.id_tramite_documento"),
+        {"t": id_tramite, "suj": titular.id})).mappings().all()
     # Un trámite cerrado (archivado, estado final o con resultado) no le pide nada más al vecino.
     cerrado = bool(t["fecha_archivado"] or t["es_final"] or t["resultado"] != "pendiente")
     del_paso = [] if cerrado else await svc_alta.documentos_del_paso(
@@ -618,7 +705,7 @@ async def detalle_mi_tramite(
         "documentos": [dict(d) for d in docs],
         "documentos_del_paso": del_paso,
         "pedido_abierto": dict(pedido) if pedido else None,
-        "historial": await _historial(db, id_tramite, id_c),
+        "historial": await _historial(db, id_tramite, titular),
     }
 
 
@@ -626,16 +713,18 @@ async def detalle_mi_tramite(
 async def contenido_documento(
     id_tramite: int = Path_(..., ge=1, le=MAX_ID),
     id_doc: int = Path_(..., ge=1, le=MAX_ID),
+    empresa: Optional[int] = _empresa_query(),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
 ):
-    id_c = ciudadano["id_ciudadano"]
-    await _mi_tramite(db, id_tramite, id_c, id_municipio)
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
+    await _mi_tramite(db, id_tramite, titular, id_municipio)
     doc = (await db.execute(
-        text("SELECT storage_path, mime_type, nombre_archivo_original, binario_purgado FROM tramite_documento "
-             "WHERE id_tramite_documento = :d AND id_tramite = :t AND id_ciudadano_subio = :c AND activo = TRUE"),
-        {"d": id_doc, "t": id_tramite, "c": id_c})).mappings().first()
+        text("SELECT td.storage_path, td.mime_type, td.nombre_archivo_original, td.binario_purgado "
+             "FROM tramite_documento td WHERE td.id_tramite_documento = :d AND td.id_tramite = :t "
+             f"AND {_docs_del_titular(titular)} AND td.activo = TRUE"),
+        {"d": id_doc, "t": id_tramite, "suj": titular.id})).mappings().first()
     if not doc:
         raise HTTPException(404, "Documento no encontrado")
     if doc["binario_purgado"]:
@@ -657,13 +746,16 @@ async def subir_documentos_del_paso(
     id_tramite: int = Path_(..., ge=1, le=MAX_ID),
     documentos: str = Form("[]"),
     archivos: list[UploadFile] = File(default=[]),
+    empresa: Optional[int] = Form(None, ge=1, le=MAX_ID),
     db: AsyncSession = Depends(get_db),
     ciudadano: dict = Depends(get_current_ciudadano),
     id_municipio: int = Depends(municipio_vecino),
 ):
     check_rate_limit(f"trampubdoc:{get_real_ip(request)}", max_requests=20, window_seconds=60)
     id_c = ciudadano["id_ciudadano"]
-    t = await _mi_tramite(db, id_tramite, id_c, id_municipio)
+    titular = await _titular(db, ciudadano, id_municipio, empresa)
+    t = await _mi_tramite(db, id_tramite, titular, id_municipio)
+    svc_titular.exigir_representacion_para_tipo(t, titular)
     if t.get("fecha_archivado") is not None or t.get("es_final"):
         raise HTTPException(409, MSG_DOCS_TRAMITE_CERRADO)
 
