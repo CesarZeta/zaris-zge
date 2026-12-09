@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-09 noche (Cesar). Pendientes chicos cerrados: 404 del portal que se actualiza sola, planes de superpowers a `planes/superpowers/`, menores del KPI y satisfacción de entradas en Datos, guard de gestión en reservas de eventos, evento suspendido en portal/historial/Vecino 360, «Confirmado» en la mesa del día y smokes frágiles arreglados de raíz. Antes, ese día: tablero «KPI de gestión» y confirmación de turnos y entradas en producción.
+**Última actualización:** 2026-12-09 noche (Cesar). Pendientes chicos cerrados (ver «Hecho reciente»); antes, ese día, KPI de gestión y confirmación de turnos y entradas en producción.
 
 ---
 
@@ -88,10 +88,10 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
-- **2026-12-09 (tarde):** pendientes chicos: la 404 del portal aplica sola la versión nueva (`zaris-vecinos` `ffef368`); specs y planes de superpowers a `planes/superpowers/` (`00bbe53`); KPI: catálogo de gestiones con la regla de los conteos, satisfacción de entradas en Atención → Eventos y smoke con `ant`/`/evolucion` (`cf9711b`); reservas de eventos con guard de gestión en crear/acreditar; evento suspendido = «Evento suspendido» en el portal, el historial y Vecino 360 (sin pedir confirmación); «Confirmado» en «Atención del día»; `_turno_publico_out` borrado; smokes frágiles arreglados de raíz (confirmación 180, interacciones 88, portal 12).
-- **2026-12-09:** **KPI de gestión** en Datos (`bi_kpi.py`, `services/kpi_gestion.py`, `KpiPage`, hasta `d1d1d33`): eventuales 45/35/20 y programados 45/35/20 (entradas 56,25/43,75 sin puntualidad), evolución y comparación entre gestiones; el de un área o del municipio = promedio de sus gestiones por volumen; `smoke_kpi_gestion.py` 76/76. Arreglo del generador demo: las encuestas de turnos las decide un sorteo por id desde el 21/10 (`completar_encuestas_turnos`).
-- **2026-12-09:** **Confirmación de turnos y entradas en producción** (migs 149/149b, `9fd58c6`, `4eb8b32`; portal `zaris-vecinos` `391a10c`): pedido a 48 h, desistimiento automático, causa de cancelación, «Confirmó» en el backoffice y página pública del correo; el proceso corre cada 30 min (`recordatorios.yml`). Spec y plan en `planes/superpowers/`.
-- **2026-12-09:** Los 26 `PLAN_*.md` de la raíz pasaron a `planes/` y lo histórico (prompt de la etapa 1 de la PWA, 2 reportes de QA) a `planes/archivo/` (`cedf6f9`; referencias en los tres repos y en las memorias). En la raíz quedan `CLAUDE.md`, `ESTADO.md`, `HISTORIAL_MIGRACIONES.md`, `CONTRIBUTING.md` y `ONBOARDING.md`; regla nueva al inicio de CLAUDE.md: los planes nunca en `docs/`, que se publica.
+- **2026-12-09 (noche):** pendientes chicos — 404 del portal que se actualiza sola (`zaris-vecinos` `ffef368`), planes de superpowers a `planes/superpowers/` (`00bbe53`), menores del KPI y satisfacción de entradas en Atención → Eventos (`cf9711b`), guard de gestión en reservas de eventos, evento suspendido en portal/historial/Vecino 360 y «Confirmado» en la mesa del día (`38ef264`, `zaris-vecinos` `a100066`), smokes frágiles arreglados de raíz.
+- **2026-12-09:** **KPI de gestión** en Datos (`/bi/kpi`, hasta `d1d1d33`; reglas en la skill `modulo-bi`). Encuestas de turnos demo arregladas (`completar_encuestas_turnos`).
+- **2026-12-09:** **Confirmación de turnos y entradas** en producción (migs 149/149b; reglas en la skill `modulo-turnos-entradas`; spec en `planes/superpowers/`).
+- **2026-12-09:** planes de la raíz a `planes/` y lo histórico a `planes/archivo/` (`cedf6f9`).
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
