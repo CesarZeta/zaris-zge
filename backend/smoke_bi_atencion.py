@@ -235,6 +235,22 @@ async def main() -> None:
               all((x["pct_asistencia"] is not None) == (x["realizado"] and x["vigentes"] > 0) for x in ev["por_evento"]))
         db = await q1("SELECT COUNT(*) AS n FROM eventos WHERE activo = TRUE AND (id_municipio = 1 OR id_municipio IS NULL)")
         check("eventos.eventos = DB", ev["eventos"] == db["n"], f"{ev['eventos']} vs {db['n']}")
+        # Satisfacción de las entradas (2026-12-09): la última encuesta activa de cada reserva, escrita aparte.
+        db = await q1("""
+            SELECT COUNT(*) AS resp, COUNT(*) FILTER (WHERE rp.clasificacion_inicial >= 4) AS sat,
+                   COUNT(*) FILTER (WHERE rp.clasificacion_inicial = 5) AS cinco
+              FROM evento_reservas rv JOIN eventos ev ON ev.id_evento = rv.id_evento
+              JOIN LATERAL (SELECT e.id_encuesta_envio FROM encuesta_envio e
+                             WHERE e.id_evento_reserva = rv.id_evento_reserva AND e.activo
+                             ORDER BY e.id_encuesta_envio DESC LIMIT 1) ul ON TRUE
+              JOIN encuesta_respuesta rp ON rp.id_envio = ul.id_encuesta_envio AND rp.clasificacion_inicial IS NOT NULL
+             WHERE rv.activo AND ev.activo AND ev.id_municipio = 1""")
+        cinco = next((x["total"] for x in ev.get("niveles", []) if x["clasificacion"] == 5), 0)
+        check("eventos: niveles de satisfacción = DB (respuestas, satisfechos, nivel 5)",
+              (ev.get("respuestas"), ev.get("satisfechos"), cinco) == (db["resp"], db["sat"], db["cinco"]) and db["resp"] > 0,
+              f"{(ev.get('respuestas'), ev.get('satisfechos'), cinco)} vs {dict(db)}")
+        check("eventos: suma de niveles = respuestas y % sat", sum(x["total"] for x in ev.get("niveles", [])) == ev.get("respuestas")
+              and ev.get("pct_sat") == (round(db["sat"] / db["resp"] * 100, 1) if db["resp"] else None), ev.get("pct_sat"))
         r = await c.get(f"{BASE}/eventos/mensual", headers=h)
         em = r.json()
         check("eventos/mensual 200 + suma = reservas", r.status_code == 200 and sum(x["total"] for x in em) == ev["reservas"], short(r))

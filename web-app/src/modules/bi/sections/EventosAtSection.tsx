@@ -10,11 +10,13 @@ import { biApi } from '../lib/api'
 import { periodoEnLetras } from '../lib/periodo'
 import type { AtEventoFila, BiFiltros } from '../lib/types'
 import { COLOR_RESERVA, LABEL_RESERVA, labelDia } from '../lib/theme'
+import { NIVEL_COLOR, NIVEL_LABEL } from './ResumenAtSection'
 
 // Sección EVENTOS del tablero de ATENCIÓN (Cultura: Entradas + Agenda):
 // eventos del período con su cupo, reservas vigentes / asistencias /
 // cancelaciones, % asistencia (solo eventos ya realizados), % cupo utilizado,
-// origen, histograma de reservas y la tabla por evento. El filtro de prestación
+// origen, histograma de reservas, donas de estado y de satisfacción (encuestas de
+// las reservas, 2026-12-09) y la tabla por evento. El filtro de prestación
 // no aplica (los eventos no son prestaciones).
 
 const SERIES = [
@@ -30,6 +32,7 @@ export function EventosAtSection({ filtros }: { filtros: BiFiltros }) {
   const periodo = periodoEnLetras(filtros)
   const [exportando, setExportando] = useState(false)
   const porEstado = (ev?.por_estado ?? []).map((e) => ({ ...e, label: LABEL_RESERVA[e.estado] ?? e.estado }))
+  const niveles = (ev?.niveles ?? []).map((n) => ({ ...n, label: NIVEL_LABEL[n.clasificacion] ?? `Nivel ${n.clasificacion}` }))
 
   function handleExport() {
     if (!ev?.por_evento.length) return
@@ -99,15 +102,16 @@ export function EventosAtSection({ filtros }: { filtros: BiFiltros }) {
         <KpiCard label="% Autoservicio" value={pct(ev?.pct_autoservicio)} accent="#6a1b9a" sub="reservas hechas por el vecino" />
       </KpiRow>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 16 }}>
-        <HistogramaTemporal
-          tituloBase="Reservas de eventos"
-          series={SERIES}
-          fetchMensual={(f) => biApi.atEventosMensual(f)}
-          fetchDiario={(mes, f) => biApi.atEventosDiario(mes, f)}
-          cacheKey="at-eventos"
-          filtros={filtros}
-        />
+      <HistogramaTemporal
+        tituloBase="Reservas de eventos"
+        series={SERIES}
+        fetchMensual={(f) => biApi.atEventosMensual(f)}
+        fetchDiario={(mes, f) => biApi.atEventosDiario(mes, f)}
+        cacheKey="at-eventos"
+        filtros={filtros}
+      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
         <ChartCard title="Reservas por estado" height={300}>
           {eventos.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>
@@ -119,6 +123,28 @@ export function EventosAtSection({ filtros }: { filtros: BiFiltros }) {
                 <Pie data={porEstado} dataKey="total" nameKey="label" innerRadius="50%" outerRadius="78%" paddingAngle={2} label={pieLabel} labelLine={false}>
                   <Label content={DonaCentro} position="center" value={totalDe(porEstado)} />
                   {porEstado.map((e) => <Cell key={e.estado} fill={COLOR_RESERVA[e.estado] ?? '#9e9e9e'} />)}
+                </Pie>
+                <Tooltip contentStyle={tooltipStyle} />
+                <Legend wrapperStyle={legendStyle} />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
+        <ChartCard
+          title="Niveles de satisfacción"
+          height={300}
+          action={<span style={notaStyle}>El total son las {fmt(ev?.respuestas)} encuestas respondidas, no las {fmt(ev?.reservas)} reservas{ev?.pct_sat != null ? ` · ${pct(ev.pct_sat)} satisfechos` : ''}</span>}
+        >
+          {eventos.isLoading ? (
+            <CenterMsg>Cargando…</CenterMsg>
+          ) : !niveles.length ? (
+            <CenterMsg>Sin respuestas de encuestas de entradas en el período.</CenterMsg>
+          ) : (
+            <ResponsiveContainer>
+              <PieChart>
+                <Pie data={niveles} dataKey="total" nameKey="label" innerRadius="50%" outerRadius="78%" paddingAngle={2} label={pieLabel} labelLine={false}>
+                  <Label content={DonaCentro} position="center" value={totalDe(niveles)} />
+                  {niveles.map((n) => <Cell key={n.clasificacion} fill={NIVEL_COLOR[n.clasificacion] ?? '#9e9e9e'} />)}
                 </Pie>
                 <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={legendStyle} />

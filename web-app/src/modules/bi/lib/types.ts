@@ -545,6 +545,11 @@ export interface AtEventos extends AtEventosInd {
   anterior: AtEventosInd | null
   por_estado: Array<{ estado: string; total: number }>
   por_evento: AtEventoFila[]
+  /** Respuestas 1-5 de las encuestas de las reservas del período. */
+  niveles: Array<{ clasificacion: number; total: number }>
+  respuestas: number
+  satisfechos: number
+  pct_sat: number | null
 }
 
 export interface AtTurnoDetalle {

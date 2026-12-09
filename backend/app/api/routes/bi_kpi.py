@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.bi import _parse_meses, alcance_bi, alcance_subarea
 from app.api.routes.bi_atencion import (
-    _ESPERA_MIN, _JOIN_EVENTOS, _JOIN_TURNOS, TOLERANCIA_MIN, _where_eventos, _where_turnos,
+    _ESPERA_MIN, _JOIN_EVENTOS, _JOIN_TURNOS, LATERAL_ENC_RESERVA, TOLERANCIA_MIN, _where_eventos, _where_turnos,
 )
 from app.api.routes.bi_ejecutivo import (
     _agregado as agregado_rec, _encuestas as encuestas_rec, _rango_anterior, _where_ej,
@@ -168,11 +168,7 @@ async def _entradas(db: AsyncSession, f: dict, mun: int, por: tuple[str, ...], p
           JOIN eventos ev ON ev.id_evento = rv.id_evento
           {_JOIN_EVENTOS}
           LEFT JOIN estado_reserva er ON er.id_estado_reserva = rv.id_estado_reserva
-          LEFT JOIN LATERAL (
-              SELECT rp.clasificacion_inicial
-                FROM encuesta_envio e LEFT JOIN encuesta_respuesta rp ON rp.id_envio = e.id_encuesta_envio
-               WHERE e.id_evento_reserva = rv.id_evento_reserva AND e.activo
-               ORDER BY e.id_encuesta_envio DESC LIMIT 1) enc ON TRUE
+          {LATERAL_ENC_RESERVA}
          WHERE {' AND '.join(cond)}
          GROUP BY {', '.join(str(i + 1) for i in range(len(por)))}
     """), params)
@@ -324,8 +320,13 @@ async def kpi_gestiones(f: dict = Depends(filtros_kpi), mun: int = Depends(munic
 async def kpi_catalogo_gestiones(mun: int = Depends(municipio_actual), db: AsyncSession = Depends(get_db)):
     """Gestiones con alguna fuente del KPI, dentro del alcance. Mismo shape que el de Trámites.
     Activas: con tipo de reclamo, tipo o expediente de trámite, prestación, espacio o evento.
-    Dadas de baja: solo si tienen datos (reclamos, trámites, turnos o eventos), para que se puedan
-    elegir las que aparecen en la tabla de gestiones (en Datos nada desaparece)."""
+    Con datos (activas o dadas de baja): las que los conteos del KPI, sin período, ponen con
+    volumen; así el selector ofrece toda gestión que pueda aparecer en la tabla, con la MISMA
+    regla de gestión de cada fuente (en Datos nada desaparece)."""
+    sin_periodo = {"desde": None, "hasta": None, "anio": None, "meses": None, "id_area": None, "id_subarea": None}
+    cn = await conteos(db, sin_periodo, mun, (GRP_GESTION,))
+    con_datos = sorted({int(x["id_gestion"]) for filas in cn.values() for x in filas
+                        if x["volumen"] and x["id_gestion"] is not None})
     alcance = "" if (sub := alcance_subarea()) is None else f" AND s.id_subarea = {int(sub)}"
     filas = (await db.execute(text(f"""
         SELECT s.id_subarea, s.nombre AS subarea, a.id_area, a.nombre AS area
@@ -337,12 +338,7 @@ async def kpi_catalogo_gestiones(mun: int = Depends(municipio_actual), db: Async
                  OR EXISTS (SELECT 1 FROM tipo_prestacion x WHERE x.id_subarea = s.id_subarea AND x.activo)
                  OR EXISTS (SELECT 1 FROM espacios_agenda x WHERE x.id_subarea = s.id_subarea AND x.activo)
                  OR EXISTS (SELECT 1 FROM eventos x WHERE x.id_subarea = s.id_subarea AND x.activo)))
-             OR EXISTS (SELECT 1 FROM reclamos r JOIN tipo_reclamo x ON x.id_tipo_reclamo = r.id_tipo_reclamo
-                         WHERE x.id_subarea = s.id_subarea AND r.activo AND r.id_municipio = :mun)
-             OR EXISTS (SELECT 1 FROM tramite x WHERE x.id_subarea_actual = s.id_subarea AND x.activo)
-             OR EXISTS (SELECT 1 FROM turnos t JOIN tipo_prestacion x ON x.id_tipo_prestacion = t.id_tipo_prestacion
-                         WHERE x.id_subarea = s.id_subarea AND t.activo AND t.id_municipio = :mun)
-             OR EXISTS (SELECT 1 FROM eventos x WHERE x.id_subarea = s.id_subarea AND x.activo))
+             OR s.id_subarea = ANY(:con_datos))
          ORDER BY a.nombre NULLS LAST, s.nombre
-    """), {"mun": mun})).mappings().all()
+    """), {"mun": mun, "con_datos": con_datos})).mappings().all()
     return [dict(x) for x in filas]

@@ -14,10 +14,10 @@ import type { AtFila, AtPrestacionFila, BiFiltros } from '../lib/types'
 // UBICACIÓN → PRESTACIÓN (expandible, con variación vs período anterior) y las
 // tres donas de composición: estado, origen y niveles de satisfacción (CSAT §42).
 
-const NIVEL_LABEL: Record<number, string> = {
+export const NIVEL_LABEL: Record<number, string> = {
   1: 'Muy insatisfecho', 2: 'Insatisfecho', 3: 'Neutro', 4: 'Satisfecho', 5: 'Muy satisfecho',
 }
-const NIVEL_COLOR: Record<number, string> = {
+export const NIVEL_COLOR: Record<number, string> = {
   1: '#c62828', 2: '#cf2d56', 3: '#f57f17', 4: '#00897b', 5: '#1f8a65',
 }
 

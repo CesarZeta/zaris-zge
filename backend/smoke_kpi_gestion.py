@@ -254,6 +254,40 @@ async def parte_b(c, ha, anio: int) -> None:
             tot_g = sum(x["volumen"] for x in cn["turnos"])
             tot_m = sum(x["volumen"] for x in cm["turnos"])
             check("por mes suma lo mismo que por gestión (turnos)", tot_g == tot_m, (tot_g, tot_m))
+
+            # Catálogo: una gestión DADA DE BAJA cuyos datos llegan solo por la regla de gestión de su
+            # fuente (turnos: la de la UBICACIÓN; trámites: la responsable del TIPO). Antes del
+            # 2026-12-09 el catálogo buscaba las dadas de baja con otra regla y no las ofrecía.
+            from app.api.routes.bi_kpi import kpi_catalogo_gestiones
+            vacias = [r.id_subarea for r in (await db.execute(text("""
+                SELECT s.id_subarea FROM subarea s WHERE s.id_municipio = :m AND s.activo
+                   AND NOT EXISTS (SELECT 1 FROM tipo_reclamo x WHERE x.id_subarea = s.id_subarea)
+                   AND NOT EXISTS (SELECT 1 FROM tipo_tramite x WHERE x.id_subarea = s.id_subarea)
+                   AND NOT EXISTS (SELECT 1 FROM tramite x WHERE x.id_subarea_actual = s.id_subarea)
+                   AND NOT EXISTS (SELECT 1 FROM tipo_prestacion x WHERE x.id_subarea = s.id_subarea)
+                   AND NOT EXISTS (SELECT 1 FROM espacios_agenda x WHERE x.id_subarea = s.id_subarea)
+                   AND NOT EXISTS (SELECT 1 FROM eventos x WHERE x.id_subarea = s.id_subarea)
+                 ORDER BY 1 LIMIT 2"""), {"m": M})).fetchall()]
+            ub = (await db.execute(text("""
+                SELECT COALESCE(t.id_espacio_ubicacion, tp.id_espacio_ubicacion, t.id_espacio) AS esp FROM turnos t
+                  LEFT JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
+                 WHERE t.id_turno = :t"""), {"t": tu.id_turno})).scalar()
+            tt = (await db.execute(text("""
+                SELECT v.id_tipo_tramite FROM tramite tr
+                  JOIN tipo_tramite_version v ON v.id_tipo_tramite_version = tr.id_tipo_tramite_version
+                 WHERE tr.activo AND tr.id_municipio = :m GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1"""), {"m": M})).scalar()
+            check("hay dos gestiones sin nada, una ubicación de turno y un tipo de trámite con expedientes",
+                  len(vacias) == 2 and ub is not None and tt is not None, (vacias, ub, tt))
+            if len(vacias) == 2 and ub is not None and tt is not None:
+                g_tu, g_tr = vacias
+                await db.execute(text("SAVEPOINT catalogo"))
+                await db.execute(text("UPDATE subarea SET activo = FALSE WHERE id_subarea = ANY(:ids)"), {"ids": vacias})
+                await db.execute(text("UPDATE espacios_agenda SET id_subarea = :g WHERE id_espacio = :e"), {"g": g_tu, "e": ub})
+                await db.execute(text("UPDATE tipo_tramite SET id_subarea = :g WHERE id_tipo_tramite = :t"), {"g": g_tr, "t": tt})
+                cat = {x["id_subarea"] for x in await kpi_catalogo_gestiones(mun=M, db=db)}
+                check("catálogo: ofrece una gestión de baja con turnos solo por su ubicación", g_tu in cat, (g_tu, sorted(cat)))
+                check("catálogo: ofrece una gestión de baja con trámites solo por el tipo", g_tr in cat, (g_tr, sorted(cat)))
+                await db.execute(text("ROLLBACK TO SAVEPOINT catalogo"))
         finally:
             await db.rollback()
 
@@ -371,6 +405,40 @@ async def parte_c(c, ha, hn3, anio: int, sup: dict, sql) -> None:
     ev = r.json()
     check("/evolucion: hasta 12 meses ordenados", 0 < len(ev) <= 12 and [x["mes"] for x in ev] == sorted(x["mes"] for x in ev), ev[:2])
     check("/evolucion: fuentes por mes", all(set(x["fuentes"]) == {"reclamos", "tramites", "turnos", "entradas"} for x in ev))
+
+    # Período anterior: `anterior` de /resumen y `ant` de cada fila de /gestiones = el KPI del mismo
+    # endpoint pedido para el período anterior (noviembre → octubre; enero → diciembre del año previo).
+    for (a, m), (a_ant, m_ant) in (((anio, 11), (anio, 10)), ((anio, 1), (anio - 1, 12))):
+        res = (await c.get(f"{K}/resumen", headers=ha, params={"anio": a, "meses": str(m)})).json()
+        prev = (await c.get(f"{K}/resumen", headers=ha, params={"anio": a_ant, "meses": str(m_ant)})).json()
+        for fam in ("eventuales", "programados"):
+            check(f"/resumen {a}-{m:02d}: anterior.{fam} = /resumen {a_ant}-{m_ant:02d}",
+                  res["anterior"] is not None and res["anterior"][fam] == prev[fam]["kpi"],
+                  (res["anterior"], prev[fam]["kpi"]))
+        filas = (await c.get(f"{K}/gestiones", headers=ha, params={"anio": a, "meses": str(m)})).json()
+        filas_ant = {x["id_gestion"]: x for x in
+                     (await c.get(f"{K}/gestiones", headers=ha, params={"anio": a_ant, "meses": str(m_ant)})).json()}
+        malos = [(x["gestion"], fam, x[fam]["ant"], filas_ant.get(x["id_gestion"], {}).get(fam, {}).get("kpi"))
+                 for x in filas for fam in ("eventuales", "programados")
+                 if x[fam]["ant"] != filas_ant.get(x["id_gestion"], {}).get(fam, {}).get("kpi")]
+        # Noviembre tiene que tener filas; enero puede no tener datos en local (la demo arranca en abril).
+        con_datos = bool(filas) and bool(filas_ant)
+        check(f"/gestiones {a}-{m:02d}: `ant` de cada fila = su KPI de {a_ant}-{m_ant:02d}"
+              + ("" if con_datos else " (sin datos en local: solo cuadra vacío)"),
+              (con_datos or m == 1) and not malos, (len(filas), len(filas_ant), malos[:3]))
+
+    # Evolución: cada mes = /resumen de ese mes (familias y fuentes).
+    malos = []
+    for x in ev:
+        a, m = (int(v) for v in x["mes"].split("-"))
+        res = (await c.get(f"{K}/resumen", headers=ha, params={"anio": a, "meses": str(m)})).json()
+        for fam in ("eventuales", "programados"):
+            if x[fam] != res[fam]["kpi"]:
+                malos.append((x["mes"], fam, x[fam], res[fam]["kpi"]))
+        for fu, fam in (("reclamos", "eventuales"), ("tramites", "eventuales"), ("turnos", "programados"), ("entradas", "programados")):
+            if x["fuentes"][fu] != res[fam]["fuentes"][fu]["kpi"]:
+                malos.append((x["mes"], fu, x["fuentes"][fu], res[fam]["fuentes"][fu]["kpi"]))
+    check(f"/evolucion: cada uno de los {len(ev)} meses = /resumen de ese mes", not malos, malos[:4])
 
     cat = (await c.get(f"{K}/catalogo/gestiones", headers=ha)).json()
     check("catálogo: incluye las gestiones con datos", {x["id_gestion"] for x in gest if x["id_gestion"]} <= {x["id_subarea"] for x in cat},

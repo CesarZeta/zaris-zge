@@ -44,7 +44,7 @@ Un número de 0 a 100 por gestión para compararlas (César, 2026-12-07 y 2026-1
   - reclamos: `_where_ej`/`_agregado`/`_encuestas` del Ejecutivo; sin relevamientos, porque el router no lleva `clase_bi`;
   - trámites: `base_tr`;
   - turnos: `_JOIN_TURNOS`/`_where_turnos` de Atención;
-  - entradas: `_JOIN_EVENTOS`/`_where_eventos`, una fila por reserva.
+  - entradas: `_JOIN_EVENTOS`/`_where_eventos`, una fila por reserva; la encuesta de cada reserva, `LATERAL_ENC_RESERVA` de Atención (la misma que la dona de satisfacción de Eventos).
   - Cambiar una definición en esos tableros cambia el KPI. `smoke_kpi_gestion.py` exige que eventuales = Ejecutivo.
 - **Programados:**
   - Solo lo ya ocurrido (`fecha < hoy_local()`).
@@ -57,13 +57,14 @@ Un número de 0 a 100 por gestión para compararlas (César, 2026-12-07 y 2026-1
   - Un componente sin datos reparte su peso y la fuente queda `parcial`.
   - Menos de 20 casos: `muestra_chica`, que se muestra en gris.
   - **El KPI de un área o del municipio es el promedio de sus gestiones ponderado por volumen** (César, 2026-12-09), por fuente y por familia, en el resumen, el período anterior y la evolución (`promediar_gestiones`). Los componentes que se muestran son los totales del área. Con una sola gestión coincide con su fila de `/gestiones`.
-- **Catálogo de gestiones:** activas con alguna fuente, más las dadas de baja que tienen datos (en Datos nada desaparece).
+- **Catálogo de gestiones:** activas con alguna fuente, más toda gestión (activa o dada de baja) que los **mismos conteos del KPI, sin período**, ponen con volumen (en Datos nada desaparece). No se escribe otra regla de gestión para el catálogo: hasta el 2026-12-09 tenía una propia y perdía las gestiones de baja cuyos turnos llegan por la ubicación o cuyos trámites llegan por el tipo.
 - **Evolución:** 12 meses que ignoran el período y respetan área y gestión.
 - **Pantalla:**
   - Gestiones = barras con toggle de familia + tabla ordenable de 3 columnas (KPI y casos en la misma celda, área bajo el nombre), sin scroll horizontal a 733 px.
   - CSV con los componentes por fuente.
 - **Pruebas:**
-  - `backend/smoke_kpi_gestion.py` (64 casos: fórmulas, cuadre contra SQL escrito aparte y contra los Ejecutivos, casos sembrados de cancelación y evento cancelado, permisos y supervisor con gestión vacía).
+  - `backend/smoke_kpi_gestion.py` (86 casos: fórmulas, cuadre contra SQL escrito aparte y contra los Ejecutivos, casos sembrados de cancelación, evento cancelado y gestiones de baja en el catálogo, `anterior`/`ant` contra el mismo endpoint del período anterior —también cruzando de año—, cada mes de `/evolucion` contra `/resumen` de ese mes, permisos y supervisor con gestión vacía).
+  - Medido 2026-12-09 en local: `/resumen` ~40 ms, `/gestiones` ~55 ms, `/evolucion` ~100 ms, catálogo ~90 ms. Que `/resumen` y `/gestiones` cuenten cada uno el período actual y el anterior no justifica compartir el cálculo.
   - `smoke_alcance_datos.py` recorre sus rutas.
 
 **Encuestas de turnos demo (2026-12-09):** desde el cron diario (2026-10-21) los turnos demo se completaban el mismo día y quedaban sin encuesta. Ahora las decide **solo** `demo_atencion.completar_encuestas_turnos`:
@@ -450,7 +451,7 @@ score/matriz/series/composición entre sí y contra la DB).
   multiplica el cupo); `% asistencia` = asistieron / vigentes SOLO de eventos ya realizados
   (`fecha < hoy_local()`); `% cupo` = vigentes / `capacidad_ciudadanos`; series mensual/diaria
   con `HAVING reservas > 0`; `por_estado` = asistió / reservada (vigentes − asistieron) /
-  cancelada.
+  cancelada. **Satisfacción de las entradas (2026-12-09):** `/eventos` trae `niveles` (respuestas 1-5 de la última encuesta activa de cada reserva, `LATERAL_ENC_RESERVA`), `respuestas`, `satisfechos` y `pct_sat`; la sección la muestra en la dona «Niveles de satisfacción», junto a «Reservas por estado» (las dos donas debajo del histograma, que va a todo el ancho).
 - **Período anterior**: reusa `_rango_anterior` del Ejecutivo (score, `ant` de la matriz,
   guardia, eventos) y `periodoEnLetras` en el front — **4ª punta de la regla espejada** (tocar
   una ⇒ tocar las cuatro). Las variaciones de VOLUMEN (otorgados, derivaciones, reservas) van

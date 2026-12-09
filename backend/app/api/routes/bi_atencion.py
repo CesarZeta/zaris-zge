@@ -698,6 +698,17 @@ _LATERAL_RESERVAS = """
 """
 
 
+# Encuesta de una reserva (fila `rv` de evento_reservas): la última activa y su respuesta. La usan
+# la satisfacción de Eventos y el KPI de gestión (bi_kpi.py): una sola definición.
+LATERAL_ENC_RESERVA = """
+    LEFT JOIN LATERAL (
+        SELECT rp.clasificacion_inicial
+          FROM encuesta_envio e LEFT JOIN encuesta_respuesta rp ON rp.id_envio = e.id_encuesta_envio
+         WHERE e.id_evento_reserva = rv.id_evento_reserva AND e.activo
+         ORDER BY e.id_encuesta_envio DESC LIMIT 1) enc ON TRUE
+"""
+
+
 def _where_eventos(
     desde, hasta, anio, meses, id_area, id_espacio_ubicacion, id_tipo_prestacion, id_municipio,
     *, pares=None, mes=None,
@@ -785,6 +796,18 @@ async def at_eventos(
         m["pct_cupo"] = _pct(m["vigentes"], m["cupo"] or 0)
         m["pct_asistencia"] = _pct(m["asistieron"], m["vigentes"]) if m["realizado"] else None
         por_evento.append(m)
+    # Satisfacción de las entradas: respuestas 1-5 de las encuestas de las reservas del período.
+    r = await db.execute(text(f"""
+        SELECT enc.clasificacion_inicial AS clasificacion, COUNT(*) AS total
+          FROM evento_reservas rv
+          JOIN eventos ev ON ev.id_evento = rv.id_evento
+          {_JOIN_EVENTOS} {LATERAL_ENC_RESERVA}
+         WHERE {' AND '.join(cond)} AND rv.activo = TRUE AND enc.clasificacion_inicial IS NOT NULL
+         GROUP BY 1 ORDER BY 1
+    """), params)
+    niveles = [{"clasificacion": int(x.clasificacion), "total": int(x.total)} for x in r.fetchall()]
+    respuestas = sum(x["total"] for x in niveles)
+    satisfechos = sum(x["total"] for x in niveles if x["clasificacion"] >= 4)
     sin_asistencia = actual["vigentes"] - actual["asistieron"]
     por_estado = [
         {"estado": "asistio", "total": actual["asistieron"]},
@@ -797,6 +820,10 @@ async def at_eventos(
         "anterior": anterior,
         "por_estado": [x for x in por_estado if x["total"]],
         "por_evento": por_evento,
+        "niveles": niveles,
+        "respuestas": respuestas,
+        "satisfechos": satisfechos,
+        "pct_sat": _pct(satisfechos, respuestas),
     }
 
 
