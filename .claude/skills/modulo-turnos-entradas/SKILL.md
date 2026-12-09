@@ -152,6 +152,19 @@ La **historia clínica** (HC) es la unión, por ciudadano BUC, de `turno_atencio
   - `HistorialAtenciones` ofrece el mismo formulario si las atenciones vienen reservadas.
 - **El export PDF de «Prestaciones realizadas» no pide motivo:** para el super administrador sale con el contenido reservado.
 
+## Confirmación, desistimiento y quién canceló (mig 149, 2026-12-09)
+
+Spec `docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md`. Reglas:
+
+- **Toda cancelación y confirmación de un turno o una reserva pasa por `services/confirmacion_turnos.py`** (`cancelar_*`, `confirmar_*`, `desistir_*`): CAS de estado, filtro por `id_municipio` y liberación de la ocupación. Ninguna vía nueva escribe esas columnas por su cuenta.
+- **Causas:** `vecino` | `municipio` | `sin_confirmar`. El backoffice solo elige las dos primeras; `PATCH /turnos/{id}/cancelar` y `PATCH /agenda/reservas/{id}/cancelar` sin body valen `municipio`. `sin_confirmar` solo la pone el proceso.
+- **`motivo_cancelacion` es interno** (máx. 500 caracteres): solo lo ve el backoffice. Nunca en el portal (`/api/v1/publico/*`), en las rutas públicas por código, en avisos, en correos ni en el Vecino 360 del vecino.
+- **El texto HTTP de los errores vive en `api/routes/_confirmacion_http.py`**; el servicio no importa fastapi.
+- **Proceso `procesar_confirmaciones`** (`services/avisos_turnos.py`, `recordatorios.yml` cada 30 min): solo entre las 8 y las 22 h locales; pide la confirmación a 48 h del inicio, manda el último aviso a 36 h (solo si el primer pedido salió antes) y desiste a 24 h, con 12 h de margen mínimo desde el pedido. **Todo paso exige cuenta activada**: sin cuenta activada no se pide ni se desiste. El recordatorio del día anterior va solo a lo confirmado.
+- **Reprogramar** usa `campos_al_reprogramar` (reinicia la confirmación según el nuevo inicio); **reservar a menos de 48 h ya cuenta como confirmado** (`confirmado_al_reservar`).
+- **Demo:** modo `completar_confirmacion` de `POST /demo/poblar` (dry-run por defecto; workflow `demo-datos.yml`) completa causas y confirmaciones del histórico.
+- Smoke `smoke_confirmacion_turnos.py`.
+
 ## Avisos al vecino (mig 144, 2026-11-24, `planes/PLAN_AVISOS_TURNOS_ENTRADAS.md`)
 
 `services/avisos_turnos.py` es la única fuente: `avisar_turno`, `avisar_entrada` y `avisar_evento`, con los momentos `confirmado`, `cambiado`, `cancelado` (por el municipio) y `recordatorio`. Se encolan con `BackgroundTasks` después del commit.

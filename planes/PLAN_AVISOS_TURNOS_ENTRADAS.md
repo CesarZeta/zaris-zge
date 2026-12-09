@@ -1,5 +1,7 @@
 # Avisos de turnos y entradas al vecino — propuesta
 
+> **Actualización (2026-12-09):** el recordatorio del día anterior va solo a lo confirmado, y el proceso diario fue reemplazado por `procesar_confirmaciones` cada 30 min (spec `docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md`).
+
 > **Estado (2026-11-24): en producción** (mig 144, `420a49f`; PWA `f8d95c4`). `smoke_avisos_turnos.py` 35/35 con y sin barrera; la tarea `recordatorios.yml` corrió en OK con 0 envíos. Sin verificar en producción un aviso real.
 
 ## Situación verificada

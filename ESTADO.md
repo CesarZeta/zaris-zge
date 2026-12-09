@@ -18,7 +18,10 @@
 
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
-0. **PRÓXIMA SESIÓN — ejecutar el plan de confirmación de turnos y entradas** (decisión de César del 2026-12-07: **por tareas con revisión**, `superpowers:subagent-driven-development`). Spec [`docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md`](docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md), plan [`docs/superpowers/plans/2026-12-07-confirmacion-turnos-entradas.md`](docs/superpowers/plans/2026-12-07-confirmacion-turnos-entradas.md) (8 tareas, empieza por la mig 149). **Es un intercalado:** al terminarlo se retoma el **tablero del KPI de gestión** (pendientes, abajo). Decisión de Claude en el plan, a revisar: el proceso solo avisa entre las 8 y las 22 h.
+0. **Confirmación de turnos y entradas: en producción desde el 2026-12-09, sin recorrer con cuentas reales.** Para César:
+   - **a) Recorrido en prod:** backoffice `https://zge.zaris.com.ar` → Turnos (cancelar eligiendo la causa, «Confirmó», filtro «Desistido»), Entradas (modal de reservas) y Vecino 360; portal `https://vecinos.zaris.com.ar` → Mis turnos / Mis entradas. Recomendación: recorrerlo.
+   - **b) PWA vieja ya instalada:** el link del correo muestra «No encontramos esta página» hasta tocar «Actualizar». Recomendación: que la página 404 del portal se actualice sola cuando hay una versión nueva esperando (cambio chico en `zaris-vecinos`).
+   - **c) Planes y specs de `docs/superpowers/`** se publican en zge.zaris.com.ar y la regla nueva dice que los planes van en `planes/`. ¿Se mueven todos? Recomendación: moverlos a `planes/superpowers/` en una sesión aparte.
 1. **Modo escritorio del portal: publicado el 2026-12-06** (`zaris-vecinos` `9974404`). César lo mira en la PC (`https://vecinos.zaris.com.ar`, ventana ancha y achicándola por debajo de 900 px) y en el celular (igual que antes, salvo el botón «Nuevo» de reclamos y trámites debajo del título). Decisión de Claude a revisar: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. Desde el 2026-12-07 los conteos largos de la tarjeta del teléfono bajan de línea en vez de cortarse. **La base de conocimiento queda para después** (César, 2026-12-07).
 2. **Vecino 360: todas las fases en producción (2026-12-05).** Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md) (§8.1b quién ve Datos y Encuestas; §8.2 el tablero).
    - **Sin recorrer en prod con cuentas reales:** Datos → «Vecino 360» y los otros tableros como administrador y como supervisor («solo tu gestión»); el tilde «Jerárquico» en Usuarios (Encuestas aparece al volver a ingresar); los pedidos de contacto como supervisor; la pestaña «Interacciones» con un nivel 3; el selector de empresas del portal (el vecino demo no representa ninguna).
@@ -43,7 +46,7 @@
 ## 🟠 Pendientes (backoffice / backend)
 
 **Aprobado por César el 2026-11-23, sin empezar**
-- 🟠 **KPI de gestión — tablero (se retoma después de la confirmación de turnos y entradas).** Definido por César el 2026-12-07: dos KPI, con tarjeta grande, evolución y comparación entre gestiones en un tablero propio.
+- 🟠 **KPI de gestión — tablero (**próximo trabajo**).** Definido por César el 2026-12-07: dos KPI, con tarjeta grande, evolución y comparación entre gestiones en un tablero propio.
   - **Eventuales (reclamos y trámites):** 45 % satisfacción + 35 % tasa de cierre + 20 % cumplimiento del SLA.
   - **Programados (turnos y entradas, sin SLA):** fórmula a cerrar con César sobre los datos de la confirmación. Propuesta de Claude: satisfacción, cumplimiento del municipio (sin contar lo cancelado por el vecino) y puntualidad. Falta sumar la satisfacción de entradas a Datos (la encuesta existe, no se muestra).
   - **Emergencias, relevamientos y la Guardia quedan afuera** del modelo de análisis y sin encuesta.
@@ -59,6 +62,7 @@
 - 🟠 **Config/UX — reunión 2026-07-06** (ClickUp, lista CONFIGURACION y UX): **IT-01** (ver En curso) · **IT-08** botón SOS de la PWA · **IT-07** accesibilidad móvil (PWA) · **IT-09** módulo de Obras (backlog sin alcance).
 - 🟢 **Baja de cuenta del vecino:** sin endpoint ni definición; obligatoria si la app va a las stores.
 - 🟠 **IT-01 — menores diferidos de las revisiones finales (F1+F2, F3, F3b, F4+F5):** lista en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos». Ninguno afecta a San Andrés solo.
+- 🟢 **Menores de la confirmación de turnos (2026-12-09):** `smoke_confirmacion_turnos.py` caso «portal < 48 h» frágil con datos locales · `smoke_interacciones.py` falla «salud: enmascarado» (ya fallaba antes) · `/reservas/{id}/asistio`, `acreditar-qr` y crear reserva sin guard de gestión (preexistente) · `_turno_publico_out` sin uso en `turnos_publico.py` · Mesa del día («Atención del día») sin marca de confirmación · eventos suspendidos siguen «Reservada» en Mis entradas del portal.
 - 🟢 **`smoke_publico_turnos.py` en rojo por datos locales** (el 6.º intento choca con el límite de 5 reservas por minuto); no es del código.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
 
@@ -84,9 +88,9 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
-- **2026-12-06:** **Menores de Vecino 360** (`bb17afb` y `zaris-vecinos` `89fd515`): el portal no muestra el número del llamador como número del turno; una empresa que el vecino ya no representa avisa eso en vez de «Revisá tu conexión»; lo cargado en el alta de la empresa vinculada cuenta como cambio sin guardar en la ficha.
-- **2026-12-07:** **Confirmación de turnos y entradas: spec y plan aprobados**; se ejecuta en la próxima sesión. Portal del vecino: conteos largos sin corte y menús del encabezado con teclado (`zaris-vecinos` `7980cc9`). Tableros de trámites **aprobados por César**.
-- **2026-12-06:** **Tableros de trámites en Datos** (spec `docs/superpowers/specs/2026-12-06-tablero-tramites-design.md`): «Trámites — Operativo» y «Trámites — Ejecutivo», el mismo tratamiento que los reclamos; `bi_tramites.py`, `smoke_bi_tramites.py` 63/63 con y sin barrera. Además: exportación de las listas de Vecino 360 y título con la cuenta en el detalle de Usuarios.
+- **2026-12-09:** **Confirmación de turnos y entradas en producción** (migs 149/149b, `9fd58c6`, `4eb8b32`; portal `zaris-vecinos` `391a10c`): pedido a 48 h, desistimiento automático, causa de cancelación, «Confirmó» en el backoffice y página pública del correo; el proceso corre cada 30 min (`recordatorios.yml`). Spec y plan en `docs/superpowers/`.
+- **2026-12-07:** Tableros de trámites **aprobados por César**.
+- **2026-12-06:** **Tableros de trámites en Datos** («Trámites — Operativo» y «— Ejecutivo»; `bi_tramites.py`, `smoke_bi_tramites.py` 63/63) y menores de Vecino 360 (`bb17afb`).
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
