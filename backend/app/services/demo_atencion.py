@@ -392,25 +392,80 @@ def _desenlace(rnd: random.Random, cat: _Catalogos, t: dict, ahora: datetime) ->
         t["atencion"] = {"intervencion": rnd.choice(INTERVENCIONES_VACUNACION if es_vacuna else INTERVENCIONES),
                          "recomendaciones": rnd.choice(RECOMENDACIONES_VACUNACION if es_vacuna else RECOMENDACIONES),
                          "fecha": fin_atencion}
-    if cat.id_plantilla_turnos and rnd.random() < 0.85:
-        fecha_envio = fin_atencion + timedelta(days=1, hours=rnd.uniform(0, 6))
-        if fecha_envio > ahora - timedelta(hours=1):
-            return  # todavia no salio (el dispatcher real tambien espera 24 h)
-        expiracion = fecha_envio + timedelta(days=15)
-        reciente = expiracion > ahora
-        envio = {"id_plantilla": cat.id_plantilla_turnos, "id_ciudadano": t["id_ciudadano"],
-                 "email": t["email"], "fecha_envio": fecha_envio, "fecha_apertura": None,
-                 "fecha_completada": None, "fecha_expiracion": expiracion,
-                 "estado": "enviada" if reciente else "expirada", "id_subarea": p.id_subarea, "uid": cat.uid}
-        if rnd.random() < (0.30 if not reciente else 0.25):
-            apertura = _clamp(fecha_envio + timedelta(hours=rnd.uniform(1, 72)), ahora - timedelta(minutes=30))
-            completada = _clamp(apertura + timedelta(minutes=rnd.uniform(2, 25)), ahora)
-            clasificacion = _elegir(rnd, demo_datos.SCORES)
-            envio.update({"estado": "completada", "fecha_apertura": apertura, "fecha_completada": completada})
-            t["respuesta"] = {"clasificacion": clasificacion, "rama": demo_datos._rama(clasificacion),
-                              "tiempo": rnd.randint(45, 420), "id_subarea": p.id_subarea,
-                              "fecha": completada, "uid": cat.uid}
-        t["envio"] = envio
+    t["envio"], t["respuesta"] = _encuesta_turno(rnd, cat, t["id_ciudadano"], t["email"], p.id_subarea,
+                                                 fin_atencion, ahora)
+
+
+def _encuesta_turno(rnd: random.Random, cat: _Catalogos, id_ciudadano: int, email: Optional[str],
+                    id_subarea: Optional[int], fin_atencion: datetime, ahora: datetime,
+                    ) -> tuple[Optional[dict], Optional[dict]]:
+    """Encuesta CSAT de un turno cumplido: (envio, respuesta) o (None, None). 85 % la recibe, sale
+    un dia despues de la atencion y vence a los 15; nunca nace `pendiente`. Si todavia no salio
+    (atendido hace menos de un dia), None: la crea despues `completar_encuestas_turnos`."""
+    if not (cat.id_plantilla_turnos and rnd.random() < 0.85):
+        return None, None
+    fecha_envio = fin_atencion + timedelta(days=1, hours=rnd.uniform(0, 6))
+    if fecha_envio > ahora - timedelta(hours=1):
+        return None, None  # todavia no salio (el dispatcher real tambien espera 24 h)
+    expiracion = fecha_envio + timedelta(days=15)
+    reciente = expiracion > ahora
+    envio = {"id_plantilla": cat.id_plantilla_turnos, "id_ciudadano": id_ciudadano,
+             "email": email, "fecha_envio": fecha_envio, "fecha_apertura": None,
+             "fecha_completada": None, "fecha_expiracion": expiracion,
+             "estado": "enviada" if reciente else "expirada", "id_subarea": id_subarea, "uid": cat.uid}
+    respuesta = None
+    if rnd.random() < (0.30 if not reciente else 0.25):
+        apertura = _clamp(fecha_envio + timedelta(hours=rnd.uniform(1, 72)), ahora - timedelta(minutes=30))
+        completada = _clamp(apertura + timedelta(minutes=rnd.uniform(2, 25)), ahora)
+        clasificacion = _elegir(rnd, demo_datos.SCORES)
+        envio.update({"estado": "completada", "fecha_apertura": apertura, "fecha_completada": completada})
+        respuesta = {"clasificacion": clasificacion, "rama": demo_datos._rama(clasificacion),
+                     "tiempo": rnd.randint(45, 420), "id_subarea": id_subarea,
+                     "fecha": completada, "uid": cat.uid}
+    return envio, respuesta
+
+
+# SQL compartido por el paso 1 de `avanzar_pendientes_atencion` y `completar_encuestas_turnos`.
+_SQL_INSERT_ENVIO_TURNO = text("""
+    INSERT INTO encuesta_envio (id_plantilla, id_ciudadano, id_turno, email_destino_snapshot,
+                                fecha_envio, fecha_apertura, fecha_completada, fecha_expiracion,
+                                estado, id_subarea, fecha_alta, fecha_modificacion, id_usuario_alta,
+                                id_municipio)
+    VALUES (:id_plantilla, :id_ciudadano, :it, :email, :fecha_envio, :fecha_apertura,
+            :fecha_completada, :fecha_expiracion, :estado, :id_subarea, :fecha_envio, :fecha_envio, :uid,
+            (SELECT id_municipio FROM turnos WHERE id_turno = :it))
+    RETURNING id_encuesta_envio
+""")
+
+
+async def completar_encuestas_turnos(db: AsyncSession, cat: _Catalogos, uid: int, ahora: datetime,
+                                     ventana_dias: int = 60) -> int:
+    """Crea la encuesta de los turnos demo cumplidos que quedaron sin ella porque se completaron
+    el mismo dia (cron diario, desde 2026-10-21): la decision y la respuesta salen de un sorteo
+    con semilla en el id del turno, asi re-correrlo no suma nada. Ventana corta a proposito: el
+    15 % de los turnos viejos que no la recibio no se vuelve a sortear. Sin commit."""
+    filas = (await db.execute(text("""
+        SELECT t.id_turno, t.id_ciudadano, c.email, tp.id_subarea, t.fecha_modificacion
+          FROM turnos t
+          JOIN ciudadanos c ON c.id_ciudadano = t.id_ciudadano
+          LEFT JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
+         WHERE t.activo AND t.estado = 'cumplido' AND t.id_usuario_alta = :uid AND t.id_municipio = :mun
+           AND t.fecha >= CAST(:desde AS date) AND t.fecha_modificacion < :tope
+           AND NOT EXISTS (SELECT 1 FROM encuesta_envio e WHERE e.id_turno = t.id_turno AND e.activo)
+         ORDER BY t.id_turno
+    """), {"uid": uid, "mun": cat.id_municipio, "desde": (ahora - timedelta(days=ventana_dias)).date(),
+           "tope": ahora - timedelta(hours=25)})).fetchall()
+    n = 0
+    for f in filas:
+        envio, respuesta = _encuesta_turno(random.Random(f.id_turno), cat, f.id_ciudadano, f.email,
+                                           f.id_subarea, f.fecha_modificacion, ahora)
+        if not envio:
+            continue
+        id_env = await db.scalar(_SQL_INSERT_ENVIO_TURNO, {**envio, "it": f.id_turno})
+        if respuesta:
+            await db.execute(demo_datos._SQL_INSERT_RESPUESTA, {**respuesta, "id_envio": id_env})
+        n += 1
+    return n
 
 
 # Confirmacion de turnos y entradas (spec 2026-12-07 §4, §5). Escritura directa en las
@@ -1035,22 +1090,16 @@ async def avanzar_pendientes_atencion(db: AsyncSession, semilla: Optional[int] =
             """), aten)
         for t in pend:
             if t["envio"]:
-                id_env = await db.scalar(text("""
-                    INSERT INTO encuesta_envio (id_plantilla, id_ciudadano, id_turno, email_destino_snapshot,
-                                                fecha_envio, fecha_apertura, fecha_completada, fecha_expiracion,
-                                                estado, id_subarea, fecha_alta, fecha_modificacion, id_usuario_alta,
-                                                id_municipio)
-                    VALUES (:id_plantilla, :id_ciudadano, :it, :email, :fecha_envio, :fecha_apertura,
-                            :fecha_completada, :fecha_expiracion, :estado, :id_subarea, :fecha_envio, :fecha_envio, :uid,
-                            (SELECT id_municipio FROM turnos WHERE id_turno = :it))
-                    RETURNING id_encuesta_envio
-                """), {**t["envio"], "it": t["id_turno"]})
+                id_env = await db.scalar(_SQL_INSERT_ENVIO_TURNO, {**t["envio"], "it": t["id_turno"]})
                 if t["respuesta"]:
                     await db.execute(demo_datos._SQL_INSERT_RESPUESTA, {**t["respuesta"], "id_envio": id_env})
         out["turnos"] = {"resueltos": len(pend),
                          "cumplidos": sum(1 for t in pend if t["estado"] == "cumplido"),
                          "ausentes": sum(1 for t in pend if t["estado"] == "ausente"),
                          "cancelados": len(canc)}
+
+    # 1b) Encuestas de los turnos demo que se completaron el mismo dia y quedaron sin ella.
+    out["turnos"]["encuestas_atrasadas"] = await completar_encuestas_turnos(db, cat, uid, ahora)
 
     # 2) Derivaciones demo pendientes de mas de un dia.
     r = await db.execute(text("""
