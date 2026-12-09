@@ -515,6 +515,30 @@ class CiudadanoEmpresaCreate(BaseModel):
     id_tipo_representacion: int
 
 
+class CiudadanoEmpresaTipoIn(BaseModel):
+    id_tipo_representacion: int = Field(..., ge=1, le=2_147_483_647)
+
+
+class RepresentacionValidacionOut(BaseModel):
+    fecha: datetime
+    agente_nombre: Optional[str] = None
+    documento_presentado: str
+
+
+class RepresentanteEmpresaOut(BaseModel):
+    """Una vinculación activa persona–empresa, como la ve la ficha de la empresa (mig 150)."""
+    id: int
+    id_ciudadano: int
+    apellido: Optional[str] = None
+    nombre: Optional[str] = None
+    doc_nro: Optional[str] = None
+    id_tipo_representacion: int
+    tipo_representacion: str
+    puede_actuar: bool
+    tiene_cuenta: bool
+    validacion: Optional[RepresentacionValidacionOut] = None
+
+
 class CiudadanoEmpresaOut(BaseModel):
     id: int
     id_ciudadano: int

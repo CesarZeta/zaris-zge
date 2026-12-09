@@ -27,11 +27,12 @@ from app.schemas.buc import (
     NacionalidadOut, TipoRepresentacionOut, ActividadOut,
     CiudadanoCreate, CiudadanoUpdate, CiudadanoOut, CiudadanoConNacionalidad,
     EmpresaCreate, EmpresaUpdate, EmpresaOut, EmpresaConActividad,
-    CiudadanoEmpresaCreate, CiudadanoEmpresaOut,
+    CiudadanoEmpresaCreate, CiudadanoEmpresaOut, CiudadanoEmpresaTipoIn, RepresentanteEmpresaOut,
     CuentaZarisIn, CuentaZarisOut, CuentasCiudadanoOut, CuentaVecinoEstado, CuentaZarisEstado,
     IdentidadValidarIn, IdentidadRevocarIn,
 )
 from app.services import identidad as svc_identidad
+from app.services import representacion as svc_representacion
 from app.services.tramites import auth as svc_tramites_auth
 from app.services.cuenta_vecino import (
     MSG_FICHA_DEMO, asegurar_cuenta_vecino, es_ficha_demo, vecinos_con_cuenta,
@@ -1311,48 +1312,63 @@ async def cambiar_estado_empresa(
 # CIUDADANO-EMPRESA (relación)
 # ═══════════════════════════════════════════════════════════════
 
+@router.get("/empresas/{id}/representantes", response_model=list[RepresentanteEmpresaOut])
+async def listar_representantes_empresa(
+    id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+    id_municipio: int = Depends(municipio_actual),
+):
+    """Vinculaciones activas de la empresa con su tipo, si actúan, si tienen cuenta y su validación."""
+    return await svc_representacion.listar_vinculaciones(db, id, id_municipio)
+
+
 @router.post("/ciudadano-empresa", response_model=CiudadanoEmpresaOut, status_code=201,
-             dependencies=ESCRITURA_PADRON)
+             dependencies=ESCRITURA_PADRON,
+             responses={409: {"description": svc_representacion.MSG_YA_VINCULADA}})
 async def crear_relacion_ciudadano_empresa(
     data: CiudadanoEmpresaCreate,
     db: AsyncSession = Depends(get_db),
     id_municipio: int = Depends(municipio_actual),
 ):
-    """Crear relación ciudadano-empresa con tipo de representación."""
-    cid = await db.execute(
-        select(Ciudadano).where(Ciudadano.id_ciudadano == data.id_ciudadano, Ciudadano.activo == True,
-                                Ciudadano.id_municipio == id_municipio)
-    )
-    if not cid.scalars().first():
-        raise HTTPException(status_code=404, detail="Ciudadano no encontrado")
-
-    emp = await db.execute(
-        select(Empresa).where(Empresa.id_empresa == data.id_empresa, Empresa.activo == True,
-                              Empresa.id_municipio == id_municipio)
-    )
-    if not emp.scalars().first():
-        raise HTTPException(status_code=404, detail="Empresa no encontrada")
-
-    existing = await db.execute(
-        select(CiudadanoEmpresa).where(
-            CiudadanoEmpresa.id_ciudadano == data.id_ciudadano,
-            CiudadanoEmpresa.id_empresa == data.id_empresa,
-            CiudadanoEmpresa.id_tipo_representacion == data.id_tipo_representacion
-        )
-    )
-    if existing.scalars().first():
-        raise HTTPException(
-            status_code=409,
-            detail="Ya existe esta relación ciudadano-empresa con ese tipo de representación"
-        )
-
-    relacion = CiudadanoEmpresa(**data.model_dump(), id_municipio=id_municipio)
-    db.add(relacion)
+    """Vincula a una persona con cuenta del portal a una empresa (una vinculación activa por persona)."""
+    id_rel = await svc_representacion.vincular(
+        db, id_empresa=data.id_empresa, id_ciudadano=data.id_ciudadano,
+        id_tipo_representacion=data.id_tipo_representacion, id_municipio=id_municipio)
     await db.commit()
-    await db.refresh(relacion)
-
+    relacion = (await db.execute(select(CiudadanoEmpresa).where(CiudadanoEmpresa.id == id_rel))).scalars().first()
     logger.info(
         "VINCULACION ciudadano-empresa | ciudadano_id=%s | empresa_id=%s | tipo_rep=%s",
         relacion.id_ciudadano, relacion.id_empresa, relacion.id_tipo_representacion
     )
     return relacion
+
+
+@router.put("/ciudadano-empresa/{id}/tipo", response_model=CiudadanoEmpresaOut, dependencies=ESCRITURA_PADRON)
+async def cambiar_tipo_representacion(
+    id: int,
+    data: CiudadanoEmpresaTipoIn,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+    id_municipio: int = Depends(municipio_actual),
+):
+    """Cambia el tipo de representación: da de baja la vinculación y crea la nueva (la validación no pasa)."""
+    id_rel = await svc_representacion.cambiar_tipo(
+        db, id_vinculacion=id, id_tipo_representacion=data.id_tipo_representacion,
+        id_municipio=id_municipio, id_usuario=current_user["id_usuario"])
+    await db.commit()
+    return (await db.execute(select(CiudadanoEmpresa).where(CiudadanoEmpresa.id == id_rel))).scalars().first()
+
+
+@router.put("/ciudadano-empresa/{id}/baja", dependencies=ESCRITURA_PADRON)
+async def baja_vinculacion_empresa(
+    id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+    id_municipio: int = Depends(municipio_actual),
+):
+    """Baja lógica de la vinculación: la persona deja de ver y de actuar en nombre de la empresa."""
+    await svc_representacion.dar_de_baja(db, id_vinculacion=id, id_municipio=id_municipio,
+                                         id_usuario=current_user["id_usuario"])
+    await db.commit()
+    return {"id": id, "activo": False}
