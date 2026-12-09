@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19, react-router-dom 7, TypeScript, Leaflet (`MapaPicker`), FastAPI (los dos cambios de backend).
 
-**Spec:** [`docs/superpowers/specs/2026-11-21-tramites-vecino-design.md`](../specs/2026-11-21-tramites-vecino-design.md) §5.3-§5.5, §5.8, §5.9 y §6 fase 3. Contrato: [`docs/contrato_api_publica.md`](../../contrato_api_publica.md) §12. Leer antes la skill `modulo-app-vecinos` y `zaris-vecinos/ESTADO.md`.
+**Spec:** [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](../specs/2026-11-21-tramites-vecino-design.md) §5.3-§5.5, §5.8, §5.9 y §6 fase 3. Contrato: [`docs/contrato_api_publica.md`](../../../docs/contrato_api_publica.md) §12. Leer antes la skill `modulo-app-vecinos` y `zaris-vecinos/ESTADO.md`.
 
 ## Global Constraints
 

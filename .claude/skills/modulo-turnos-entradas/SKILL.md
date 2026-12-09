@@ -154,7 +154,7 @@ La **historia clínica** (HC) es la unión, por ciudadano BUC, de `turno_atencio
 
 ## Confirmación, desistimiento y quién canceló (mig 149, 2026-12-09)
 
-Spec `docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md`. Reglas:
+Spec `planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md`. Reglas:
 
 - **Toda cancelación y confirmación de un turno o una reserva pasa por `services/confirmacion_turnos.py`** (`cancelar_*`, `confirmar_*`, `desistir_*`): CAS de estado, filtro por `id_municipio` y liberación de la ocupación. Ninguna vía nueva escribe esas columnas por su cuenta.
 - **Causas:** `vecino` | `municipio` | `sin_confirmar`. El backoffice solo elige las dos primeras; `PATCH /turnos/{id}/cancelar` y `PATCH /agenda/reservas/{id}/cancelar` sin body valen `municipio`. `sin_confirmar` solo la pone el proceso.

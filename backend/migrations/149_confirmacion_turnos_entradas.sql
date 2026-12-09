@@ -1,5 +1,5 @@
 -- Migración 149 — Confirmación de turnos y entradas, desistimiento y quién canceló
--- (spec docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md, §5).
+-- (spec planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md, §5).
 --
 -- Qué hace, en `turnos` y en `evento_reservas`:
 --   1. confirmacion_pedida_en / confirmacion_reiterada_en: cuándo se le pidió (y reiteró) al vecino

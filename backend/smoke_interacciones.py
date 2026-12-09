@@ -6,7 +6,7 @@ Smoke in-process — Vecino 360, fase 2: interacciones de una persona o empresa 
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_interacciones.py
 
 SOLO LOCAL. Correr con DB_BARRERA=true y con false. Lo que crea o cambia para probar, lo repone al final.
-Plan: docs/superpowers/plans/2026-12-05-vecino-360-fase-2.md · Spec: docs/superpowers/specs/2026-11-24-vecino-360-design.md
+Plan: planes/superpowers/plans/2026-12-05-vecino-360-fase-2.md · Spec: planes/superpowers/specs/2026-11-24-vecino-360-design.md
 """
 import asyncio
 import datetime as dt

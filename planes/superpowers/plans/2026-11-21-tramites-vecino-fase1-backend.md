@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI + SQLAlchemy async (`text()`), asyncpg, PostgreSQL 17 (Supabase), Supabase Storage; smokes in-process con `httpx.ASGITransport`.
 
-**Spec:** [`docs/superpowers/specs/2026-11-21-tramites-vecino-design.md`](../specs/2026-11-21-tramites-vecino-design.md). Leer antes también las skills `modulo-tramites` y `modulo-app-vecinos`, y CLAUDE.md §5, §10, §21, §24.
+**Spec:** [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](../specs/2026-11-21-tramites-vecino-design.md). Leer antes también las skills `modulo-tramites` y `modulo-app-vecinos`, y CLAUDE.md §5, §10, §21, §24.
 
 ## Global Constraints
 

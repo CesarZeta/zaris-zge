@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI + SQLAlchemy async (texto SQL) + PostgreSQL; React 19 + react-query (backoffice `web-app/`); React (portal `zaris-vecinos/`); GitHub Actions (cron).
 
-**Spec:** `docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md` — leerlo antes de cada tarea; este plan argumenta desde ahí.
+**Spec:** `planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md` — leerlo antes de cada tarea; este plan argumenta desde ahí.
 
 ## Global Constraints
 

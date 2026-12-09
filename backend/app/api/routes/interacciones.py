@@ -1,6 +1,6 @@
 """Vecino 360, fase 2: interacciones de una persona o de una empresa para la ficha del backoffice.
 
-Spec: docs/superpowers/specs/2026-11-24-vecino-360-design.md §5 y §6. El servicio aplica los
+Spec: planes/superpowers/specs/2026-11-24-vecino-360-design.md §5 y §6. El servicio aplica los
 permisos de cada módulo; acá se exige el padrón, se valida la ficha y se suman los vínculos.
 """
 from __future__ import annotations

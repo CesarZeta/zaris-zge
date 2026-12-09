@@ -1,5 +1,5 @@
 // Vecino 360, fase 2: interacciones de una persona o empresa (GET /api/v1/interacciones/*).
-// Spec: docs/superpowers/specs/2026-11-24-vecino-360-design.md §6.
+// Spec: planes/superpowers/specs/2026-11-24-vecino-360-design.md §6.
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from '../../../lib/api'
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI + SQLAlchemy async (`text()`), PostgreSQL; React 19 + react-query + Recharts 2.15.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-tablero-tramites-design.md`
+**Spec:** `planes/superpowers/specs/2026-12-06-tablero-tramites-design.md`
 
 ## Global Constraints
 

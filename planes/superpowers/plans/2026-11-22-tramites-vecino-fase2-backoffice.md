@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19 + TypeScript, react-query, CSS en línea con tokens del DS (patrón vigente del módulo), `web-app/src/lib/api.ts`.
 
-**Spec:** [`docs/superpowers/specs/2026-11-21-tramites-vecino-design.md`](../specs/2026-11-21-tramites-vecino-design.md) §5.1, §5.2, §5.6, §5.10 y §6 fase 2. Plan anterior: [`2026-11-21-tramites-vecino-fase1-backend.md`](2026-11-21-tramites-vecino-fase1-backend.md). Leer antes las skills `modulo-tramites` y `modulo-usuarios`, y CLAUDE.md §3 (niveles), §23 (modales: cerrar al confirmar) y §41 (verificar navegando).
+**Spec:** [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](../specs/2026-11-21-tramites-vecino-design.md) §5.1, §5.2, §5.6, §5.10 y §6 fase 2. Plan anterior: [`2026-11-21-tramites-vecino-fase1-backend.md`](2026-11-21-tramites-vecino-fase1-backend.md). Leer antes las skills `modulo-tramites` y `modulo-usuarios`, y CLAUDE.md §3 (niveles), §23 (modales: cerrar al confirmar) y §41 (verificar navegando).
 
 ## Global Constraints
 

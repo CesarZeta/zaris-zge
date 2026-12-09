@@ -1,6 +1,6 @@
 """
 ZARIS API — Confirmación y cancelación de turnos y entradas (spec
-docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §4-§6.1, mig 149).
+planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §4-§6.1, mig 149).
 
 Un solo camino para cancelar, confirmar y desistir: lo usan el backoffice, el portal del vecino, la página
 del correo y el proceso automático. «Desistido» no es un estado: es una cancelación con causa

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Smoke in-process — servicio de confirmación y cancelación de turnos y entradas
-(spec docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §4-§6.1, mig 149).
+(spec planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §4-§6.1, mig 149).
 
     cd backend
     $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_confirmacion_turnos.py

@@ -1,6 +1,6 @@
 """
 ZARIS API — Confirmación y recordatorio de turnos y entradas (cron cada 30 min; planes/PLAN_AVISOS_TURNOS_ENTRADAS.md
-y spec docs/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §6.4).
+y spec planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md §6.4).
 
 Cada pasada, por municipio: desiste lo que no se confirmó a tiempo, pide la confirmación (48 h antes),
 reitera el pedido (36 h antes) y recuerda lo confirmado para mañana. Solo actúa entre las 8 y las 22 h

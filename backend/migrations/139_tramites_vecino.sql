@@ -1,5 +1,5 @@
 -- Migración 139 — Trámites del vecino, fase 1 backend: el vecino como actor de los trámites y
--- los pedidos al iniciador. Spec: docs/superpowers/specs/2026-11-21-tramites-vecino-design.md.
+-- los pedidos al iniciador. Spec: planes/superpowers/specs/2026-11-21-tramites-vecino-design.md.
 --
 -- Qué hace:
 --   1. tramite.id_agente_iniciador, tramite_movimiento.id_agente y tramite_documento.id_agente_subio
