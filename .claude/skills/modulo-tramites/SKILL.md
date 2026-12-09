@@ -133,6 +133,17 @@ Spec: `planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`. Contrato 
 - **Visibilidad:** el vecino solo ve lo suyo (404 idéntico a inexistente), el historial es una lista cerrada de tipos de movimiento, y un estado `oculto_para_iniciador` nunca se expone.
 - El timer de `espera_iniciador` se congela si el vecino ya subió documentos: regla ya descripta en «Ciclo de vida hacia el vecino».
 
+### Trámites de empresa desde el portal (mig 150, 2026-12-09)
+
+Spec: `planes/superpowers/specs/2026-12-09-tramites-empresa-portal-design.md`. Contrato: `docs/contrato_api_publica.md` §12 bis. Smokes: `smoke_tramites_empresa.py` y `smoke_representantes_empresa.py` (correr con y sin `DB_BARRERA`).
+
+- **Toda ruta de `/publico/tramites` pasa por `services/tramites/titular.py::resolver_titular`** con el `empresa` opcional (query en GET, form en POST): sin empresa = el vecino; con empresa que no representa (vinculación inactiva, empresa de baja o de otro municipio) = 404 «Empresa no encontrada». Ruta nueva del portal ⇒ también lo llama.
+- **Quién actúa:** `tipo_representacion.puede_actuar` (Representante Legal y Apoderado Especial, sembrados por nombre en la 150b); el Contacto autorizado ve y recibe avisos pero las escrituras le dan 403. Cuentan solo las vinculaciones ACTIVAS.
+- **Representación validada:** `ciudadano_empresa_validacion` (una activa por vinculación); `tipo_tramite.exige_representacion_validada` la exige para iniciar, subir y responder (422). La identidad validada del tipo es la de la persona que actúa.
+- **Vinculaciones:** `services/representacion.py` (una activa por persona y empresa; cambiar el tipo = baja + alta, la validación no pasa; la baja revoca la validación). Backoffice: Empresas → ficha → «Representantes».
+- **Lo que ve la empresa:** todos sus trámites (también de ventanilla); documentos solo los subidos por algún vinculado desde el portal; el historial nombra al representante.
+- **Avisos:** a cada vinculado con cuenta — bandeja y push si la activó, mail aunque esté pendiente — con url `/tramites/{id}?empresa={id}` (`destinatarios.py`); el mail a `empresas.email` sale como siempre y no depende de esa búsqueda. Un pedido a la empresa exige alguien que pueda responder (`alguien_puede_responder`). La encuesta va al `id_ciudadano_representante`.
+
 ### Gestión responsable del tipo (mig 104, ordenamiento de César 2026-09-06)
 
 `tipo_tramite.id_subarea` = **la gestión que tramita ese tipo**. NO es el destinatario del expediente (ese sigue siendo polimórfico en `tramite`: `id_subarea_actual` / `id_equipo_actual` / `id_agente_actual`) ni cambia el FSM ni el scoping de §3.

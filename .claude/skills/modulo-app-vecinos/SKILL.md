@@ -120,6 +120,10 @@ Tres pendientes del traspaso de la PWA cerrados en una sola entrega (contrato: `
 
 Backend en `publico_tramites.py` (`/api/v1/publico/tramites`, módulo `tramites`, rate limit `trampub:`; pantallas en la PWA desde el 2026-11-22). Reglas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12. Avisos de pedidos: tipo `tramite_pedido` en la bandeja, url `/tramites/{id}`.
 
+### Trámites a nombre de una empresa (2026-12-09, mig 150)
+
+Las rutas de `/publico/tramites` aceptan `empresa` (§12 bis del contrato); `GET /publico/empresas` trae `puede_actuar` y `representacion_validada`, y `mi-resumen` suma los trámites de las empresas donde el vecino actúa. Reglas en la skill `modulo-tramites` → «Trámites de empresa desde el portal».
+
 ### Quirks
 - **DNI digit-only** (`_solo_digitos()` normaliza antes de comparar con `ciudadanos.doc_nro`). **CUIL placeholder** en `/registrar`: `'20'+dni.zfill(8)+'9'` (`cuil` es UNIQUE NOT NULL). **Defaults pragmáticos** del alta: `doc_tipo='DNI'`, `sexo='OTROS'`, `fecha_nac='1900-01-01'`, `id_nacionalidad=1`, `*_chk=FALSE`.
 - **SQL con `text()`**: `CAST(:token AS uuid)` no `:token::uuid` ([[feedback_sqlalchemy_cast_uuid]]); `INTERVAL` con duración variable → f-string literal, no bind param ([[feedback_asyncpg_extract_cast_date]]).

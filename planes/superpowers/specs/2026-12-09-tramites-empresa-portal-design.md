@@ -1,6 +1,6 @@
 # Trámites de empresa desde el portal del vecino — diseño
 
-Fecha: 2026-12-09. Estado: **aprobado por César el 2026-12-09** (revisado por un lector externo antes de la aprobación). Segunda etapa de
+Fecha: 2026-12-09. Estado: **hecho y en producción el 2026-12-09** (aprobado por César ese día; revisado por un lector externo antes de la aprobación y por un revisor de código al final). Segunda etapa de
 [`2026-11-21-tramites-vecino-design.md`](2026-11-21-tramites-vecino-design.md) (la primera, trámites a nombre propio, está en prod).
 
 ## 1. Intención

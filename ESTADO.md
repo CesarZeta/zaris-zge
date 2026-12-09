@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-09 noche (Cesar). Pendientes chicos cerrados (ver «Hecho reciente»); antes, ese día, KPI de gestión y confirmación de turnos y entradas en producción.
+**Última actualización:** 2026-12-09 noche (Cesar). Trámites de empresa desde el portal en producción (backend, backoffice y app); antes, ese día, cron de confirmación en Cloudflare, pendientes chicos, KPI de gestión y confirmación de turnos y entradas.
 
 ---
 
@@ -32,7 +32,8 @@
    - **c)** «Atención del día» muestra solo «Confirmado» (no «No requiere», que el día del turno saldría en todas las filas).
 1. **Modo escritorio del portal (publicado el 2026-12-06):** que César lo mire en la PC (`https://vecinos.zaris.com.ar`, ancha y por debajo de 900 px) y en el celular. Decisión de Claude: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. La base de conocimiento queda para después (César, 2026-12-07).
 2. **Vecino 360 (en prod desde el 2026-12-05), sin recorrer con cuentas reales:** Datos → «Vecino 360» como administrador y supervisor; tilde «Jerárquico» en Usuarios; pedidos de contacto como supervisor; «Interacciones» con un nivel 3. **Sin verificar de antes:** un aviso real de turno y un reporte real con el catálogo nuevo de emergencias. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1`.
-3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (quedan los trámites de empresa, segunda etapa del spec) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
+02. **Trámites de empresa desde el portal (en prod desde el 2026-12-09, spec `planes/superpowers/specs/2026-12-09-tramites-empresa-portal-design.md`), sin recorrer con cuentas reales:** backoffice → Empresas → ficha → «Representantes» (vincular, validar, cambiar tipo, baja); configurador de tipos → «Exige representación validada»; portal → Mis trámites con selector de CUIT y «¿A nombre de quién?». Menores anotados para después en el ledger de la revisión: índice único de una vinculación activa por persona y empresa, deduplicar mails si la casilla de la empresa coincide con la de un representante, texto del aviso de pedido al Contacto autorizado, `mi-resumen` con empresas dadas de baja.
+3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (también los trámites de empresa, 2026-12-09) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
 4. **Para otra sesión** (César, 2026-10-23): app del vecino con email además de DNI · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (local, 2026-12-05). La app de agentes está aprobada y cerrada (no pedir pruebas).
 5. **Arreglos que dejó la prueba de cierre:** quedan menores del 10 y 11 (el 9, hecho el 2026-11-24), en `planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «Prueba de cierre — hallazgos» → «2026-11-19».
 
