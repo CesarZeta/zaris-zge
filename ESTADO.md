@@ -18,23 +18,20 @@
 
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
-00. **KPI de gestión: publicado el 2026-12-09, sin recorrer con cuentas reales.** `https://zge.zaris.com.ar` → Datos → «KPI de gestión». Decisiones de Claude para revisar (detalle en `planes/PLAN_KPI_GESTION_DISENO.md`):
-   - **a)** Resuelto por César el 2026-12-09: el KPI de un área o del municipio es el promedio de sus gestiones según su volumen (no replantear).
-   - **b)** La tabla de gestiones muestra el KPI de cada familia con sus casos; los componentes (satisfacción, cierre, plazo…) quedan en las tarjetas del resumen y en el CSV, porque en pantallas angostas no entraban.
-   - **c)** Las entradas de un evento que el municipio canceló cuentan como falla del municipio (cancelar un evento no cancela sus reservas).
-   - **d)** En «Evolución», el selector muestra el KPI de cada fuente, no los componentes por mes.
-0. **Confirmación de turnos y entradas: en producción desde el 2026-12-09, sin recorrer con cuentas reales.** Para César:
-   - **a) Recorrido en prod:** backoffice `https://zge.zaris.com.ar` → Turnos (cancelar eligiendo la causa, «Confirmó», filtro «Desistido»), Entradas (modal de reservas) y Vecino 360; portal `https://vecinos.zaris.com.ar` → Mis turnos / Mis entradas. Recomendación: recorrerlo.
-   - **b) PWA vieja ya instalada:** el link del correo muestra «No encontramos esta página» hasta tocar «Actualizar». Recomendación: que la página 404 del portal se actualice sola cuando hay una versión nueva esperando (cambio chico en `zaris-vecinos`).
-   - **d) Sin verificar:** que el cron «Confirmación y recordatorio» corra solo cada 30 min. El horario nuevo llegó a `main` el 9/12 a las 15:05 (hora argentina) y hasta las 16:30 no había corrido ninguna vez por horario (solo el disparo a mano de las 15:10, OK). Si sigue sin correr, mirar en GitHub → Actions si el workflow quedó desactivado.
-   - **c) Planes y specs de `docs/superpowers/`** se publican en zge.zaris.com.ar y la regla nueva dice que los planes van en `planes/`. ¿Se mueven todos? Recomendación: moverlos a `planes/superpowers/` en una sesión aparte.
-1. **Modo escritorio del portal: publicado el 2026-12-06** (`zaris-vecinos` `9974404`). César lo mira en la PC (`https://vecinos.zaris.com.ar`, ventana ancha y achicándola por debajo de 900 px) y en el celular (igual que antes, salvo el botón «Nuevo» de reclamos y trámites debajo del título). Decisión de Claude a revisar: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. Desde el 2026-12-07 los conteos largos de la tarjeta del teléfono bajan de línea en vez de cortarse. **La base de conocimiento queda para después** (César, 2026-12-07).
-2. **Vecino 360: todas las fases en producción (2026-12-05).** Spec: [`docs/superpowers/specs/2026-11-24-vecino-360-design.md`](docs/superpowers/specs/2026-11-24-vecino-360-design.md) (§8.1b quién ve Datos y Encuestas; §8.2 el tablero).
-   - **Sin recorrer en prod con cuentas reales:** Datos → «Vecino 360» y los otros tableros como administrador y como supervisor («solo tu gestión»); el tilde «Jerárquico» en Usuarios (Encuestas aparece al volver a ingresar); los pedidos de contacto como supervisor; la pestaña «Interacciones» con un nivel 3; el selector de empresas del portal (el vecino demo no representa ninguna).
-   - **Sin verificar en prod (de antes):** un aviso real de turno (César: sacar un turno con su cuenta y mirar «Alertas» y el correo); un reporte real con el catálogo nuevo de emergencias.
-   - **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino) → Texto de ayuda) · borrar la rama remota `tramites-vecino-fase1`.
+00. **KPI de gestión (publicado el 2026-12-09), sin recorrer con cuentas reales:** `https://zge.zaris.com.ar` → Datos → «KPI de gestión», como administrador y como supervisor. Decisiones de Claude para revisar (`planes/PLAN_KPI_GESTION_DISENO.md`):
+   - **b)** La tabla de gestiones muestra KPI + casos; los componentes quedan en las tarjetas y en el CSV (en pantallas angostas no entraban).
+   - **c)** Las entradas de un evento cancelado por el municipio cuentan como falla suya (cancelar un evento no cancela sus reservas).
+   - **d)** «Evolución» alterna KPI / KPI por fuente, no componentes por mes.
+   - Resuelto por César (no replantear): el KPI de un área o del municipio es el promedio de sus gestiones según su volumen.
+0. **Confirmación de turnos y entradas (en prod desde el 2026-12-09), sin recorrer con cuentas reales:**
+   - **a)** Backoffice → Turnos (cancelar con causa, «Confirmó», filtro «Desistido»), Entradas y Vecino 360; portal → Mis turnos / Mis entradas.
+   - **b)** Con la PWA vieja instalada, el link del correo muestra «No encontramos esta página» hasta tocar «Actualizar». Recomendación: que la 404 del portal se actualice sola si hay versión nueva esperando.
+   - **c)** `docs/superpowers/` se publica y los planes van en `planes/`. Recomendación: moverlos a `planes/superpowers/` en una sesión aparte.
+   - **d)** El cron «Confirmación y recordatorio» (cada 30 min) figura activo en GitHub, pero hasta las 16:40 del 9/12 no había corrido ninguna vez por horario (el horario nuevo llegó a las 15:05; el disparo a mano de las 15:10 salió bien). Mirar en Actions al arrancar.
+1. **Modo escritorio del portal (publicado el 2026-12-06):** que César lo mire en la PC (`https://vecinos.zaris.com.ar`, ancha y por debajo de 900 px) y en el celular. Decisión de Claude: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. La base de conocimiento queda para después (César, 2026-12-07).
+2. **Vecino 360 (en prod desde el 2026-12-05), sin recorrer con cuentas reales:** Datos → «Vecino 360» como administrador y supervisor; tilde «Jerárquico» en Usuarios; pedidos de contacto como supervisor; «Interacciones» con un nivel 3. **Sin verificar de antes:** un aviso real de turno y un reporte real con el catálogo nuevo de emergencias. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1`.
 3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (quedan los trámites de empresa, segunda etapa del spec) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
-4. **App de agentes: circuito aprobado por César el 2026-11-23, cerrado** ([`planes/PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md`](planes/PLAN_APP_AGENTES_RECLAMOS_ENTRADAS.md)); no pedir más pruebas, lo cubre `smoke_agentes_app.py`. REL-SAN-2026-000001 queda sin asignar («Calles y veredas» asigna a mano y no tiene agentes de nivel Gestión). Para otra sesión (César, 2026-10-23): ¿app del vecino con email además de DNI? · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (visto en local con el navegador angosto, 2026-12-05).
+4. **Para otra sesión** (César, 2026-10-23): app del vecino con email además de DNI · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (local, 2026-12-05). La app de agentes está aprobada y cerrada (no pedir pruebas).
 5. **Arreglos que dejó la prueba de cierre:** quedan menores del 10 y 11 (el 9, hecho el 2026-11-24), en `planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «Prueba de cierre — hallazgos» → «2026-11-19».
 
 ---
@@ -51,7 +48,7 @@
 
 ## 🟠 Pendientes (backoffice / backend)
 
-**Aprobado por César el 2026-11-23, sin empezar**
+**KPI de gestión y agenda**
 - 🟢 **KPI de gestión — menores diferidos de la revisión final (2026-12-09):** el catálogo de gestiones dadas de baja usa otra regla que los conteos (puede faltar una en el selector) · `/resumen` y `/gestiones` cuentan dos veces (actual y anterior) · el smoke no cuadra `ant` ni `/evolucion` · la satisfacción de entradas todavía no tiene su propia vista en Datos (sí entra en el KPI).
 - La agenda en la app de agentes no se promete.
 
@@ -90,10 +87,9 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
-- **2026-12-09:** **KPI de gestión** en Datos (`bi_kpi.py`, `services/kpi_gestion.py`, `KpiPage`): eventuales 45/35/20 y programados 45/35/20 (entradas 56,25/43,75 sin puntualidad), evolución y comparación entre gestiones; `smoke_kpi_gestion.py` 65/65. Arreglo del generador demo: las encuestas de turnos las decide un sorteo por id desde el 21/10 (`completar_encuestas_turnos`).
+- **2026-12-09:** **KPI de gestión** en Datos (`bi_kpi.py`, `services/kpi_gestion.py`, `KpiPage`, hasta `d1d1d33`): eventuales 45/35/20 y programados 45/35/20 (entradas 56,25/43,75 sin puntualidad), evolución y comparación entre gestiones; el de un área o del municipio = promedio de sus gestiones por volumen; `smoke_kpi_gestion.py` 76/76. Arreglo del generador demo: las encuestas de turnos las decide un sorteo por id desde el 21/10 (`completar_encuestas_turnos`).
 - **2026-12-09:** **Confirmación de turnos y entradas en producción** (migs 149/149b, `9fd58c6`, `4eb8b32`; portal `zaris-vecinos` `391a10c`): pedido a 48 h, desistimiento automático, causa de cancelación, «Confirmó» en el backoffice y página pública del correo; el proceso corre cada 30 min (`recordatorios.yml`). Spec y plan en `docs/superpowers/`.
 - **2026-12-09:** Los 26 `PLAN_*.md` de la raíz pasaron a `planes/` y lo histórico (prompt de la etapa 1 de la PWA, 2 reportes de QA) a `planes/archivo/` (`cedf6f9`; referencias en los tres repos y en las memorias). En la raíz quedan `CLAUDE.md`, `ESTADO.md`, `HISTORIAL_MIGRACIONES.md`, `CONTRIBUTING.md` y `ONBOARDING.md`; regla nueva al inicio de CLAUDE.md: los planes nunca en `docs/`, que se publica.
-- **2026-12-06/07:** Tableros de trámites en Datos (Operativo y Ejecutivo; `bi_tramites.py`), aprobados por César.
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
