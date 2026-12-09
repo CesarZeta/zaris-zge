@@ -103,7 +103,7 @@ El municipio sale del slug `?m=<codigo_corto>` o, sin él, del `Origin`.
 
 | Verbo | Ruta | Auth | Para qué |
 |---|---|---|---|
-| GET | `` | publico | Mis reservas. |
+| GET | `` | publico | Mis reservas. Desde el 2026-12-09 trae `estado_evento` (`activo` · `cancelado` · `finalizado`): con `cancelado` el evento está **suspendido**, la reserva sigue `reservada` y no se ofrece confirmarla (`vence_confirmacion` nulo); la app la muestra como «Evento suspendido», sin QR ni botones. |
 | GET | `/eventos` | publico | Cartelera con cupo disponible. |
 | POST | `/eventos/{id_evento}/reservar` | publico | Reserva entrada → genera QR. |
 | PATCH | `/{id_evento_reserva}/cancelar` | publico | Cancela una reserva. |

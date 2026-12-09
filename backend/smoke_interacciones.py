@@ -167,6 +167,18 @@ async def recorrer(uid: int, sujeto, paso: int, **kw) -> list:
             return claves
 
 
+async def todos(uid: int, sujeto, **kw) -> list:
+    """Todos los ítems recorriendo de a 100. Para buscar un ítem puntual: el vecino de prueba acumula
+    cientos de turnos de otras pruebas locales y el que se busca puede no estar en la primera página."""
+    items, offset = [], 0
+    while True:
+        r = await listar(uid, sujeto, limit=100, offset=offset, **kw)
+        items += r["items"]
+        offset += 100
+        if offset >= r["total"]:
+            return items
+
+
 async def conteo_sql(cid: int) -> dict:
     """Cuadre del spec §10: lo que hay del ciudadano, contado a mano, para el administrador."""
     q = {
@@ -229,7 +241,7 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
         check("paginado: recorrer de a 7 da el mismo conjunto que de una vez",
               de_a_7 == todo and len(set(todo)) == len(todo) == todo_r["total"], (len(de_a_7), len(set(todo)), len(todo)))
 
-        turnos = {i["id"]: i for i in (await listar(adm, ("ciudadano", cid), tipos=["turno"], limit=100))["items"]}
+        turnos = {i["id"]: i for i in await todos(adm, ("ciudadano", cid), tipos=["turno"])}
         ay, hy = turnos.get(turno_ayer, {}), turnos.get(turno_hoy, {})
         check("abiertos: turno reservado de ayer es sin_registrar",
               ay.get("sin_registrar") is True and ay.get("abierto") is False and ay.get("estado") == "Sin registrar", ay)
@@ -243,7 +255,7 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
                                   "AND id_ciudadano_iniciador = :c AND resultado IN ('desistido', 'aprobado', 'rechazado') "
                                   "ORDER BY fecha_alta DESC LIMIT 1", m=MUN, c=cid)
         if con_resultado:
-            tr_items = (await listar(adm, ("ciudadano", cid), tipos=["tramite"], limit=100))["items"]
+            tr_items = await todos(adm, ("ciudadano", cid), tipos=["tramite"])
             it = next((i for i in tr_items if i["id"] == con_resultado[0]["id_tramite"]), {})
             check("trámite: el estado muestra el resultado, como el expediente",
                   con_resultado[0]["resultado"].capitalize() in (it.get("estado") or ""), it.get("estado"))
@@ -268,14 +280,14 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
              ORDER BY t.id_turno LIMIT 1""", c=cid, m=MUN)
         check("hay un turno de Salud para probar", bool(salud))
         if salud:
-            r = await listar(sup, ("ciudadano", cid), tipos=["turno"], limit=100)
-            crudo = json.dumps(r, ensure_ascii=False, default=str)
-            it = next((i for i in r["items"] if i["id"] == salud[0]["id_turno"]), {})
+            items_sup = await todos(sup, ("ciudadano", cid), tipos=["turno"])
+            crudo = json.dumps(items_sup, ensure_ascii=False, default=str)
+            it = next((i for i in items_sup if i["id"] == salud[0]["id_turno"]), {})
             check("salud: el JSON crudo no contiene el nombre de la prestación", salud[0]["nombre"] not in crudo)
             check("salud: enmascarado sin calificación ni gestión",
                   it.get("titulo") == "Turno de Salud" and it.get("enmascarado") is True and it.get("calificacion") is None
                   and it.get("gestion") is None and it.get("detalle") is None, it)
-            it_adm = next(i for i in (await listar(adm, ("ciudadano", cid), tipos=["turno"], limit=100))["items"]
+            it_adm = next(i for i in await todos(adm, ("ciudadano", cid), tipos=["turno"])
                           if i["id"] == salud[0]["id_turno"])
             check("salud: el administrador lo ve completo", it_adm["titulo"] == salud[0]["nombre"] and not it_adm["enmascarado"])
 
@@ -299,10 +311,10 @@ async def seccion_lista(c: dict, cl: httpx.AsyncClient) -> None:
                 VALUES (:c, :tp, :ag, :f, :h, :h2, 'cumplido', 'backoffice', :s, :m) RETURNING id_turno""",
                 c=cid, tp=tp_hueco, ag=base["id_agente"] or c["gestion"]["id_agente"], f=hoy_local() - dt.timedelta(days=3),
                 h=dt.time(23, 11), h2=dt.time(23, 16), s=sub_salud, m=MUN))[0]["id_turno"]
-            r = await listar(c["supervisor_no_salud"]["id_usuario"], ("ciudadano", cid), tipos=["turno"], limit=100)
-            it = next((i for i in r["items"] if i["id"] == turno_hueco), {})
+            items_sup = await todos(c["supervisor_no_salud"]["id_usuario"], ("ciudadano", cid), tipos=["turno"])
+            it = next((i for i in items_sup if i["id"] == turno_hueco), {})
             check("salud: turno con la gestión de Salud solo en el turno también se enmascara",
-                  it.get("enmascarado") is True and nombre_hueco not in json.dumps(r, ensure_ascii=False), it)
+                  it.get("enmascarado") is True and nombre_hueco not in json.dumps(items_sup, ensure_ascii=False, default=str), it)
         finally:
             if turno_hueco:
                 await sql("DELETE FROM turnos WHERE id_turno = :t", t=turno_hueco)
@@ -486,8 +498,8 @@ async def seccion_vista_vecino(c: dict) -> None:
         check("portal: el título del trámite es el tipo, sin el asunto",
               tramites and all(i["titulo"] == nombres[i["id"]] for i in tramites.values()),
               [(i["titulo"], nombres[i["id"]]) for i in tramites.values() if i["titulo"] != nombres[i["id"]]][:2])
-        it_adm = next((i for i in (await listar(c["admin"]["id_usuario"], ("ciudadano", cid), tipos=["tramite"],
-                                                limit=100))["items"] if i["id"] == tr["id_tramite"]), None)
+        it_adm = next((i for i in await todos(c["admin"]["id_usuario"], ("ciudadano", cid), tipos=["tramite"])
+                       if i["id"] == tr["id_tramite"]), None)
         if it_adm:
             check("backoffice sin cambios: el admin ve el estado real", it_adm["estado"].startswith(tr["etiqueta"]))
     finally:
@@ -511,15 +523,16 @@ async def seccion_vista_vecino(c: dict) -> None:
         cumplidos = [i for i in turnos.values() if i["estado"] == "Atendido"]
         check("portal: turno cumplido dice Atendido", cumplidos and not any(i["estado"] == "Cumplido" for i in turnos.values()))
         check("portal: turnos de Salud completos", not any(i["enmascarado"] for i in turnos.values()))
-        it_adm = next(i for i in (await listar(c["admin"]["id_usuario"], ("ciudadano", cid), tipos=["turno"],
-                                               limit=100))["items"] if i["id"] == vencido)
+        it_adm = next(i for i in await todos(c["admin"]["id_usuario"], ("ciudadano", cid), tipos=["turno"])
+                      if i["id"] == vencido)
         check("backoffice sin cambios: el admin ve «Sin registrar»", it_adm["estado"] == "Sin registrar")
     finally:
         await sql("DELETE FROM turnos WHERE id_turno = :t", t=vencido)
 
     entradas = await todos_vecino(("ciudadano", cid), tipos=["entrada"])
     check("portal: entradas con las etiquetas de la app",
-          entradas and {i["estado"] for i in entradas} <= {"Reservada", "Utilizada", "Cancelada"},
+          # «Desistida»: cancelada por no confirmar a tiempo (confirmación de turnos y entradas, 2026-12-09).
+          entradas and {i["estado"] for i in entradas} <= {"Reservada", "Utilizada", "Cancelada", "Desistida"},
           {i["estado"] for i in entradas})
     # Colores como la app de hoy (src/lib/turnos.ts, entradas.ts, emergencias.ts): sin ellos la chapa
     # cae en un gris casi invisible en el tema oscuro.

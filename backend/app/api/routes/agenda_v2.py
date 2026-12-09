@@ -961,6 +961,8 @@ async def crear_reserva(
         raise HTTPException(409, "Evento dado de baja")
     if ev["estado_codigo"] in ("cancelado", "finalizado"):
         raise HTTPException(409, f"Evento en estado {ev['estado_codigo']}, no acepta reservas")
+    # Scope-subarea (CLAUDE.md §3): solo eventos del alcance del usuario, como cancelar y confirmar.
+    await _validar_scope_evento(db, current_user, id_evento)
     # Anti-sobrecupo (mig 95): row-lock del evento ANTES de contar el cupo.
     # Serializa las reservas concurrentes de las 3 vias (backoffice, autoservicio
     # anonimo, vecino) — todas lockean la misma fila antes del COUNT.
@@ -1031,6 +1033,9 @@ async def crear_reserva(
 # para el vencimiento.
 _COLUMNAS_CONFIRMACION = ("r.confirmacion_pedida_en, r.confirmado_en, r.causa_cancelacion, "
                           "r.motivo_cancelacion, ev.fecha AS evento_fecha, ev.hora_inicio AS evento_hora_inicio, "
+                          # Evento suspendido: la reserva no se ofrece para «Confirmó» (daría 409).
+                          "(SELECT x.codigo FROM estado_evento x WHERE x.id_estado_evento = ev.id_estado_evento) "
+                          "AS estado_evento, "
                           + conf.sql_pide_confirmacion("r.id_ciudadano"))
 
 
@@ -1241,7 +1246,7 @@ async def acreditar_reserva_qr(
         raise HTTPException(422, "qr_codigo vacio")
 
     row = (await db.execute(text("""
-        SELECT r.id_evento_reserva, er.codigo AS estado_codigo
+        SELECT r.id_evento_reserva, r.id_evento, er.codigo AS estado_codigo
         FROM evento_reservas r
         LEFT JOIN estado_reserva er ON er.id_estado_reserva = r.id_estado_reserva
         WHERE r.qr_codigo = :q AND r.activo = TRUE AND r.id_municipio = :m
@@ -1249,6 +1254,8 @@ async def acreditar_reserva_qr(
     """), {"q": qr, "m": id_municipio})).mappings().first()
     if not row:
         raise HTTPException(404, "El código QR no corresponde a ninguna reserva")
+    # Scope-subarea (CLAUDE.md §3): mismo guard que cancelar.
+    await _validar_scope_evento(db, current_user, int(row["id_evento"]))
     if row["estado_codigo"] == "cancelada":
         raise HTTPException(409, "La reserva fue cancelada, no se puede acreditar")
 
@@ -1275,6 +1282,8 @@ async def reserva_asistio(
     actual = await _reserva_to_out(db, id_evento_reserva, id_municipio)
     if not actual:
         raise HTTPException(404, "Reserva no encontrada")
+    # Scope-subarea (CLAUDE.md §3): mismo guard que cancelar.
+    await _validar_scope_evento(db, current_user, int(actual["id_evento"]))
     if actual["estado_codigo"] == "cancelada":
         raise HTTPException(409, "La reserva fue cancelada, no se puede acreditar")
     nueva = await _patch_reserva_estado(db, id_evento_reserva, "asistio", current_user["id_usuario"], id_municipio)

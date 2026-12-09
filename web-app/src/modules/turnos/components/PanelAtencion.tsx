@@ -14,6 +14,7 @@ import { Phone, RotateCw, Check, UserX, Monitor, Copy } from 'lucide-react'
 import { useTurnos, useLlamarTurno, useMarcarAusente, useCumplirTurno } from '../hooks/useTurnos'
 import { CumplirTurnoModal } from './CumplirTurnoModal'
 import { BotonHistoriaClinica, HistoriaClinicaModal } from './HistoriaClinica'
+import { EstadoConfirmacion } from './EstadoConfirmacion'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { useAuthStore } from '../../../stores/auth'
 import type { CumplirTurnoBody, EstadoTurno, Turno } from '../types/turno'
@@ -159,6 +160,11 @@ export function PanelAtencion({
                         <span style={vecesLlamado} title={`Llamado ${t.cant_llamados} veces`}>
                           ×{t.cant_llamados}
                         </span>
+                      )}
+                      {/* Solo «Confirmado»: para los turnos del día ya no se pide confirmación, así que
+                          «No requiere» en cada fila sería ruido (mig 149). */}
+                      {abierto && t.confirmado_en && (
+                        <div style={{ marginTop: 4 }}><EstadoConfirmacion {...t} /></div>
                       )}
                     </td>
                     <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>

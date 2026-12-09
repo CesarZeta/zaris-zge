@@ -77,10 +77,13 @@ async def listar_mis_entradas(
                r.confirmacion_pedida_en, r.confirmado_en, r.causa_cancelacion,
                e.id_evento, e.nombre AS evento_nombre, e.descripcion AS evento_descripcion,
                e.fecha, e.hora_inicio, e.hora_fin, e.tipo_qr,
-               esp.nombre AS espacio_nombre
+               esp.nombre AS espacio_nombre,
+               -- 'cancelado' = evento suspendido: sus reservas siguen «reservada» (2026-12-09).
+               ee.codigo AS estado_evento
         FROM evento_reservas r
         JOIN eventos e                ON e.id_evento = r.id_evento
         LEFT JOIN estado_reserva er   ON er.id_estado_reserva = r.id_estado_reserva
+        LEFT JOIN estado_evento ee    ON ee.id_estado_evento = e.id_estado_evento
         LEFT JOIN espacios_agenda esp ON esp.id_espacio = e.id_espacio
         WHERE r.activo = TRUE AND r.id_ciudadano = :c
         ORDER BY e.fecha DESC, e.hora_inicio DESC

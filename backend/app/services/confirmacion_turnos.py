@@ -126,9 +126,12 @@ def confirmacion_turno(fila: Mapping[str, Any], *, backoffice: bool) -> dict[str
 
 def confirmacion_reserva(fila: Mapping[str, Any], fecha_evento, hora_inicio_evento, *,
                          backoffice: bool) -> dict[str, Any]:
-    """`datos_confirmacion` de una reserva: la fila trae `estado_codigo`; el inicio es el del evento."""
+    """`datos_confirmacion` de una reserva: la fila trae `estado_codigo` (y, si la consulta lo suma,
+    `estado_evento`); el inicio es el del evento. La reserva de un evento suspendido no es vigente:
+    no se ofrece confirmarla (confirmar_reserva la rechaza con 409)."""
+    vigente = fila.get("estado_codigo") == "reservada" and fila.get("estado_evento") != "cancelado"
     return datos_confirmacion(fila, datetime.combine(fecha_evento, hora_inicio_evento),
-                              vigente=fila.get("estado_codigo") == "reservada", backoffice=backoffice)
+                              vigente=vigente, backoffice=backoffice)
 
 
 # ─── Validaciones ────────────────────────────────────────────────────────────

@@ -163,7 +163,9 @@ Spec `planes/superpowers/specs/2026-12-07-confirmacion-turnos-entradas-design.md
 - **Proceso `procesar_confirmaciones`** (`services/avisos_turnos.py`, `recordatorios.yml` cada 30 min): solo entre las 8 y las 22 h locales; pide la confirmación a 48 h del inicio, manda el último aviso a 36 h (solo si el primer pedido salió antes) y desiste a 24 h, con 12 h de margen mínimo desde el pedido. **Todo paso exige cuenta activada**: sin cuenta activada no se pide ni se desiste. El recordatorio del día anterior va solo a lo confirmado.
 - **Reprogramar** usa `campos_al_reprogramar` (reinicia la confirmación según el nuevo inicio); **reservar a menos de 48 h ya cuenta como confirmado** (`confirmado_al_reservar`).
 - **Demo:** modo `completar_confirmacion` de `POST /demo/poblar` (dry-run por defecto; workflow `demo-datos.yml`) completa causas y confirmaciones del histórico.
-- Smoke `smoke_confirmacion_turnos.py`.
+- **Evento suspendido** (estado del evento `cancelado`): sus reservas siguen `reservada` (suspender no cancela reservas). No son vigentes para la confirmación (`confirmacion_reserva` mira `estado_evento` si la fila lo trae; el proceso ya los excluía en `_RESERVA_VIGENTE`), «Mis entradas» manda `estado_evento` y el portal dice «Evento suspendido» sin QR ni botones, y en la línea de tiempo (`services/interacciones`, `_SUSPENDIDA_ENTRADA`, que también usa Vecino 360) dicen «Evento suspendido» y no están abiertas.
+- **«Atención del día»** (`PanelAtencion`) muestra «Confirmado» bajo el estado de los turnos abiertos; nada más, porque el día del turno ya no se pide confirmación.
+- Smoke `smoke_confirmacion_turnos.py` (180 casos con y sin barrera). El caso «portal < 48 h» elige un vecino sin turnos en esos días (`vecino_libre`): antes cada corrida le gastaba los días al vecino 3.
 
 ## Avisos al vecino (mig 144, 2026-11-24, `planes/PLAN_AVISOS_TURNOS_ENTRADAS.md`)
 

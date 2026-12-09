@@ -31,11 +31,15 @@ _ESTADO_RECLAMO_VECINO = "CASE WHEN r.estado IN ('En auditoría', 'Auditado') TH
 _COLOR_DESISTIDO = "'#78909c'"
 _DESISTIDO_TURNO = "t.causa_cancelacion = 'sin_confirmar'"
 _DESISTIDO_ENTRADA = "er.causa_cancelacion = 'sin_confirmar'"
+# Evento suspendido (estado del evento 'cancelado'): sus reservas siguen «reservada»; no está abierta,
+# no es «Sin registrar» y se nombra como en la app y la página del correo (2026-12-09).
+_SUSPENDIDA_ENTRADA = "(es.codigo = 'reservada' AND ee.codigo = 'cancelado')"
 _COLOR_TURNO_VECINO = (f"CASE WHEN {_DESISTIDO_TURNO} THEN {_COLOR_DESISTIDO} ELSE "
                        "CASE t.estado WHEN 'reservado' THEN '#1565c0' WHEN 'llamado' THEN '#f57f17' "
                        "WHEN 'cumplido' THEN '#1f8a65' WHEN 'ausente' THEN '#c62828' "
                        "WHEN 'cancelado' THEN '#616161' END END")
-_COLOR_ENTRADA_VECINO = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN {_COLOR_DESISTIDO} ELSE "
+_COLOR_ENTRADA_VECINO = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN {_COLOR_DESISTIDO} "
+                         f"WHEN {_SUSPENDIDA_ENTRADA} THEN '#616161' ELSE "
                          "CASE es.codigo WHEN 'reservada' THEN '#1565c0' WHEN 'asistio' THEN '#1f8a65' "
                          "WHEN 'cancelada' THEN '#616161' END END")
 _COLOR_EMERGENCIA = ("CASE est.codigo WHEN 'PENDIENTE' THEN '#c62828' WHEN 'EN_PREPARACION' THEN '#f57f17' "
@@ -156,24 +160,25 @@ def fuente_turno(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]
 def fuente_entrada(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict]]:
     if sujeto[0] != "ciudadano":
         return None
-    vencida = "es.codigo = 'reservada' AND ev.fecha < :hoy"
+    vencida = f"es.codigo = 'reservada' AND ev.fecha < :hoy AND NOT {_SUSPENDIDA_ENTRADA}"
     if alcance.vista == "vecino":
         # Como lo muestra hoy la app (zaris-vecinos src/lib/entradas.ts): sin «Sin registrar».
-        estado = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN 'Desistida' "
+        estado = (f"CASE WHEN {_DESISTIDO_ENTRADA} THEN 'Desistida' WHEN {_SUSPENDIDA_ENTRADA} THEN 'Evento suspendido' "
                   "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Utilizada' "
                   "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
         vencida = "FALSE"
         color_entrada = _COLOR_ENTRADA_VECINO
     else:
-        color_entrada = f"CASE WHEN {_DESISTIDO_ENTRADA} THEN {_COLOR_DESISTIDO} END"
+        color_entrada = f"CASE WHEN {_DESISTIDO_ENTRADA} THEN {_COLOR_DESISTIDO} WHEN {_SUSPENDIDA_ENTRADA} THEN '#616161' END"
         estado = (f"CASE WHEN {vencida} THEN 'Sin registrar' WHEN {_DESISTIDO_ENTRADA} THEN 'Desistida' "
+                  f"WHEN {_SUSPENDIDA_ENTRADA} THEN 'Evento suspendido' "
                   "ELSE CASE es.codigo WHEN 'reservada' THEN 'Reservada' WHEN 'asistio' THEN 'Asistió' "
                   "WHEN 'cancelada' THEN 'Cancelada' ELSE es.descripcion END END")
     sql = f"""
         SELECT 'entrada' AS tipo, er.id_evento_reserva AS id, CAST(NULL AS text) AS numero, ev.nombre AS titulo,
                {estado} AS estado,
                {color_entrada} AS color,
-               es.codigo = 'reservada' AND ev.fecha >= :hoy AS abierto,
+               es.codigo = 'reservada' AND ev.fecha >= :hoy AND NOT {_SUSPENDIDA_ENTRADA} AS abierto,
                {vencida} AS sin_registrar, FALSE AS enmascarado,
                (ev.fecha + ev.hora_inicio) AT TIME ZONE {TZ} AS fecha, er.fecha_alta AS fecha_alta,
                CAST(NULL AS timestamptz) AS fecha_cierre,
@@ -184,6 +189,7 @@ def fuente_entrada(alcance: Alcance, sujeto: Sujeto) -> Optional[tuple[str, dict
           FROM evento_reservas er
           JOIN eventos ev ON ev.id_evento = er.id_evento AND ev.activo
           JOIN estado_reserva es ON es.id_estado_reserva = er.id_estado_reserva
+          LEFT JOIN estado_evento ee ON ee.id_estado_evento = ev.id_estado_evento
           LEFT JOIN espacios_agenda esp ON esp.id_espacio = ev.id_espacio
           LEFT JOIN subarea s ON s.id_subarea = ev.id_subarea
          WHERE er.activo AND er.id_municipio = :mun AND er.id_ciudadano = :suj

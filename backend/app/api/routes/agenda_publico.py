@@ -165,8 +165,9 @@ async def _reserva_publica_out(db: AsyncSession, token_reserva: str) -> ReservaP
     if not ev_row:
         raise HTTPException(404, "Evento no encontrado")
     evento_dict = dict(ev_row)
-    confirmacion = conf.confirmacion_reserva(rsv, evento_dict["fecha"], evento_dict["hora_inicio"],
-                                             backoffice=False)
+    # Con el estado del evento: si está suspendido, la reserva no se ofrece para confirmar.
+    confirmacion = conf.confirmacion_reserva({**rsv, "estado_evento": evento_dict["estado_codigo"]},
+                                             evento_dict["fecha"], evento_dict["hora_inicio"], backoffice=False)
     return ReservaPublicaOut(
         id_evento_reserva=int(rsv["id_evento_reserva"]),
         token_reserva=str(rsv["token_reserva"]),

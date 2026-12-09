@@ -253,26 +253,6 @@ async def listar_slots_publico(
 # =============================================================================
 # 3. Reservar turno
 # =============================================================================
-async def _turno_publico_out(db: AsyncSession, id_turno: int) -> Optional[dict[str, Any]]:
-    row = (await db.execute(text("""
-        SELECT t.id_turno, CAST(t.token_turno AS TEXT) AS token_turno,
-               t.estado, t.fecha, t.hora_inicio, t.hora_fin,
-               tp.nombre AS prestacion_nombre,
-               CASE WHEN t.id_espacio IS NOT NULL THEN e.nombre
-                    ELSE COALESCE(a.apellido, '') || ', ' || COALESCE(a.nombre, '') END AS recurso_nombre,
-               c.apellido AS ciudadano_apellido,
-               c.nombre   AS ciudadano_nombre,
-               c.doc_nro  AS ciudadano_dni
-        FROM turnos t
-        LEFT JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
-        LEFT JOIN agentes         a  ON a.id_agente            = t.id_agente
-        LEFT JOIN espacios_agenda e  ON e.id_espacio           = t.id_espacio
-        LEFT JOIN ciudadanos      c  ON c.id_ciudadano         = t.id_ciudadano
-        WHERE t.id_turno = :id
-    """), {"id": id_turno})).mappings().first()
-    return dict(row) if row else None
-
-
 @router.post("/reservar", status_code=410)
 async def reservar_turno_publico():
     """Cerrado: la reserva sin cuenta creaba personas con solo el DNI y datos de relleno."""

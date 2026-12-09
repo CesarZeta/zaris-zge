@@ -25,8 +25,11 @@
    - Resuelto por César (no replantear): el KPI de un área o del municipio es el promedio de sus gestiones según su volumen.
 0. **Confirmación de turnos y entradas (en prod desde el 2026-12-09), sin recorrer con cuentas reales:**
    - **a)** Backoffice → Turnos (cancelar con causa, «Confirmó», filtro «Desistido»), Entradas y Vecino 360; portal → Mis turnos / Mis entradas.
-   - **b)** Con la PWA vieja instalada, el link del correo muestra «No encontramos esta página» hasta tocar «Actualizar». Recomendación: que la 404 del portal se actualice sola si hay versión nueva esperando.
-   - **c)** El cron «Confirmación y recordatorio» (cada 30 min) figura activo en GitHub, pero hasta las 16:40 del 9/12 no había corrido ninguna vez por horario (el horario nuevo llegó a las 15:05; el disparo a mano de las 15:10 salió bien). Mirar en Actions al arrancar.
+   - **b)** El cron «Confirmación y recordatorio» (cada 30 min) figura activo en GitHub, pero hasta las 16:40 del 9/12 no había corrido ninguna vez por horario (el horario nuevo llegó a las 15:05; el disparo a mano de las 15:10 salió bien). Mirar en Actions al arrancar.
+01. **Pendientes chicos cerrados el 2026-12-09 (tarde) — decisiones de Claude para revisar:**
+   - **a)** Datos → Atención → Eventos: dona nueva «Niveles de satisfacción» de las entradas; para que entre, el histograma pasó a todo el ancho y las dos donas quedaron juntas debajo.
+   - **b)** La lectura del QR en la puerta desde la app de agentes **no** controla la gestión del evento (quien controla la entrada puede ser de otra gestión); las tres vías del backoffice sí. Recomendación: dejarla así.
+   - **c)** «Atención del día» muestra solo «Confirmado» (no «No requiere», que el día del turno saldría en todas las filas).
 1. **Modo escritorio del portal (publicado el 2026-12-06):** que César lo mire en la PC (`https://vecinos.zaris.com.ar`, ancha y por debajo de 900 px) y en el celular. Decisión de Claude: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. La base de conocimiento queda para después (César, 2026-12-07).
 2. **Vecino 360 (en prod desde el 2026-12-05), sin recorrer con cuentas reales:** Datos → «Vecino 360» como administrador y supervisor; tilde «Jerárquico» en Usuarios; pedidos de contacto como supervisor; «Interacciones» con un nivel 3. **Sin verificar de antes:** un aviso real de turno y un reporte real con el catálogo nuevo de emergencias. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1`.
 3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (quedan los trámites de empresa, segunda etapa del spec) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
@@ -48,7 +51,7 @@
 ## 🟠 Pendientes (backoffice / backend)
 
 **KPI de gestión y agenda**
-- 🟢 **KPI de gestión — menores diferidos de la revisión final (2026-12-09):** el catálogo de gestiones dadas de baja usa otra regla que los conteos (puede faltar una en el selector) · `/resumen` y `/gestiones` cuentan dos veces (actual y anterior) · el smoke no cuadra `ant` ni `/evolucion` · la satisfacción de entradas todavía no tiene su propia vista en Datos (sí entra en el KPI).
+- 🟢 **Datos — tabla «Ubicación / prestación» del Resumen de Atención:** con el área de contenido por debajo de ~650 px desborda a lo ancho (visto en local el 2026-12-09, previo; la regla del módulo es sin scroll horizontal).
 - La agenda en la app de agentes no se promete.
 
 **Decisiones de negocio pendientes (César)**
@@ -61,7 +64,6 @@
 - 🟠 **Config/UX — reunión 2026-07-06** (ClickUp, lista CONFIGURACION y UX): **IT-01** (ver En curso) · **IT-08** botón SOS de la PWA · **IT-07** accesibilidad móvil (PWA) · **IT-09** módulo de Obras (backlog sin alcance).
 - 🟢 **Baja de cuenta del vecino:** sin endpoint ni definición; obligatoria si la app va a las stores.
 - 🟠 **IT-01 — menores diferidos de las revisiones finales (F1+F2, F3, F3b, F4+F5):** lista en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos». Ninguno afecta a San Andrés solo.
-- 🟢 **Menores de la confirmación de turnos (2026-12-09):** smokes frágiles con datos locales (`smoke_confirmacion_turnos.py` «portal < 48 h», `smoke_publico_turnos.py` límite de 5 reservas/min; `smoke_interacciones.py` «salud: enmascarado» ya fallaba) · `/asistio`, `acreditar-qr` y crear reserva sin guard de gestión (previo) · `_turno_publico_out` sin uso · «Atención del día» sin marca de confirmación · eventos suspendidos siguen «Reservada» en Mis entradas.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
 
 **Infra / operativo**
@@ -86,6 +88,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-09 (tarde):** pendientes chicos: la 404 del portal aplica sola la versión nueva (`zaris-vecinos` `ffef368`); specs y planes de superpowers a `planes/superpowers/` (`00bbe53`); KPI: catálogo de gestiones con la regla de los conteos, satisfacción de entradas en Atención → Eventos y smoke con `ant`/`/evolucion` (`cf9711b`); reservas de eventos con guard de gestión en crear/acreditar; evento suspendido = «Evento suspendido» en el portal, el historial y Vecino 360 (sin pedir confirmación); «Confirmado» en «Atención del día»; `_turno_publico_out` borrado; smokes frágiles arreglados de raíz (confirmación 180, interacciones 88, portal 12).
 - **2026-12-09:** **KPI de gestión** en Datos (`bi_kpi.py`, `services/kpi_gestion.py`, `KpiPage`, hasta `d1d1d33`): eventuales 45/35/20 y programados 45/35/20 (entradas 56,25/43,75 sin puntualidad), evolución y comparación entre gestiones; el de un área o del municipio = promedio de sus gestiones por volumen; `smoke_kpi_gestion.py` 76/76. Arreglo del generador demo: las encuestas de turnos las decide un sorteo por id desde el 21/10 (`completar_encuestas_turnos`).
 - **2026-12-09:** **Confirmación de turnos y entradas en producción** (migs 149/149b, `9fd58c6`, `4eb8b32`; portal `zaris-vecinos` `391a10c`): pedido a 48 h, desistimiento automático, causa de cancelación, «Confirmó» en el backoffice y página pública del correo; el proceso corre cada 30 min (`recordatorios.yml`). Spec y plan en `planes/superpowers/`.
 - **2026-12-09:** Los 26 `PLAN_*.md` de la raíz pasaron a `planes/` y lo histórico (prompt de la etapa 1 de la PWA, 2 reportes de QA) a `planes/archivo/` (`cedf6f9`; referencias en los tres repos y en las memorias). En la raíz quedan `CLAUDE.md`, `ESTADO.md`, `HISTORIAL_MIGRACIONES.md`, `CONTRIBUTING.md` y `ONBOARDING.md`; regla nueva al inicio de CLAUDE.md: los planes nunca en `docs/`, que se publica.

@@ -518,6 +518,35 @@ async def main() -> int:
             check("«Mis entradas» trae la confirmación y el vencimiento", item.get("confirmacion_pedida_en")
                   and item.get("vence_confirmacion") and "confirmado_en" in item and "causa_cancelacion" in item, item)
 
+            # Evento suspendido (2026-12-09): la reserva sigue «reservada», pero no se ofrece confirmarla y
+            # el historial no la muestra como reservada ni abierta.
+            ev_susp = await nuevo_evento(estado="cancelado")
+            ir_s = await nueva_reserva(ev_susp, pedido=True)
+            r = await c.get("/api/v1/publico/entradas", headers=HV)
+            item = next((x for x in r.json() if x["id_evento_reserva"] == ir_s), {}) if r.status_code == 200 else {}
+            check("«Mis entradas»: evento suspendido trae estado_evento y no pide confirmar",
+                  item.get("estado_evento") == "cancelado" and item.get("vence_confirmacion") is None, item)
+
+            async def item_historial(url: str, headers: dict, id_reserva: int) -> dict:
+                offset, paso = 0, 50  # el portal admite hasta 50 por página
+                while True:
+                    rr = await c.get(url, headers=headers, params={"tipos": "entrada", "limit": paso, "offset": offset})
+                    if rr.status_code != 200:
+                        return {"status": rr.status_code}
+                    j = rr.json()
+                    hit = next((x for x in j["items"] if x["id"] == id_reserva), None)
+                    if hit or offset + paso >= j["total"]:
+                        return hit or {}
+                    offset += paso
+
+            for nombre, url, h in (("portal", "/api/v1/publico/interacciones", HV),
+                                   ("Vecino 360", f"/api/v1/interacciones/ciudadano/{VECINO}", HA)):
+                it_s = await item_historial(url, h, ir_s)
+                # El portal no manda `abierto` (solo estado y color); el backoffice sí.
+                check(f"historial {nombre}: «Evento suspendido», no abierta",
+                      it_s.get("estado") == "Evento suspendido" and it_s.get("abierto", False) is False
+                      and (nombre == "portal") == ("abierto" not in it_s), it_s)
+
             print("12. Página del correo (por código)")
             t = await nuevo_turno(pedido=True)
             antes = await turno(t)
@@ -664,23 +693,39 @@ async def main() -> int:
                 random.shuffle(out)
                 return out
 
-            async def reservar_portal(candidatos) -> tuple:
+            async def vecino_libre(desde: date, dias: int) -> int:
+                """Un vecino con la cuenta activada, la ficha completa y SIN turnos vigentes entre `desde` y
+                `desde + dias` (prefiere al de siempre). Antes el caso usaba siempre el mismo vecino y
+                cada corrida local le gastaba los días libres siguientes («un turno por día»)."""
+                f = await sql("""
+                    SELECT c.id_ciudadano FROM ciudadanos c
+                      JOIN ciudadano_credencial cc ON cc.id_ciudadano = c.id_ciudadano AND cc.activo AND cc.activado
+                     WHERE c.id_municipio = :m AND c.activo AND c.ficha_completa
+                       AND NOT EXISTS (SELECT 1 FROM turnos t WHERE t.id_ciudadano = c.id_ciudadano AND t.activo
+                                          AND t.estado IN ('reservado', 'llamado')
+                                          AND t.fecha BETWEEN :d AND :h)
+                     ORDER BY (c.id_ciudadano = :v) DESC, c.id_ciudadano LIMIT 1""",
+                                m=MUN, d=desde, h=desde + timedelta(days=dias), v=VECINO)
+                return f[0]["id_ciudadano"] if f else VECINO
+
+            async def reservar_portal(candidatos, vecino: int = VECINO) -> tuple:
                 # Un turno por día: se saltean los días en que el vecino ya tiene uno reservado (datos de
                 # otras pruebas locales), si no el portal responde 409 y el caso falla por el entorno.
+                hv = HV if vecino == VECINO else {"Authorization": "Bearer " + crear_token_ciudadano(vecino, MUN)}
                 ocupados = {str(f["fecha"]) for f in await sql(
                     "SELECT DISTINCT fecha FROM turnos WHERE id_ciudadano = :c AND activo AND estado = 'reservado' "
-                    "AND fecha >= :h", c=VECINO, h=hoy_local())}
+                    "AND fecha >= :h", c=vecino, h=hoy_local())}
                 candidatos = [x for x in candidatos if x[1]["fecha"] not in ocupados]
                 r = None
                 for p, s in candidatos[:12]:
-                    r = await c.post("/api/v1/publico/turnos/reservar", headers={**HV, **xff()}, json={
+                    r = await c.post("/api/v1/publico/turnos/reservar", headers={**hv, **xff()}, json={
                         "id_tipo_prestacion": p, "fecha": s["fecha"], "hora_inicio": s["hora_inicio"]})
                     if r.status_code == 201:
                         await registrar_turno_api(r.json()["id_turno"])
                         return r.json()["id_turno"], r
                 return None, r
 
-            it, r = await reservar_portal(await slots(hoy_local(), 3, 1, 46))
+            it, r = await reservar_portal(await slots(hoy_local(), 3, 1, 46), await vecino_libre(hoy_local(), 3))
             check("portal, turno a menos de 48 h: confirmado_en no nulo", it
                   and (await turno(it))["confirmado_en"] is not None,
                   (r.status_code, detalle(r)) if r is not None else "sin horarios libres a menos de 48 h")
@@ -816,12 +861,40 @@ async def main() -> int:
                 r = await c.patch(f"/api/v1/agenda/reservas/{rj}/cancelar", headers=HS)
                 check("cancelarla → 403 y sigue reservada", r.status_code == 403
                       and (await reserva(rj))["codigo"] == "reservada", (r.status_code, detalle(r)))
+                # Las otras tres vías del backoffice con el mismo guard (2026-12-09).
+                r = await c.patch(f"/api/v1/agenda/reservas/{rj}/asistio", headers=HS)
+                check("acreditarla por id → 403 y sigue reservada", r.status_code == 403
+                      and (await reserva(rj))["codigo"] == "reservada", (r.status_code, detalle(r)))
+                qr_ajeno = f"smoke-scope-{rj}"
+                await sql("UPDATE evento_reservas SET qr_codigo = :cod WHERE id_evento_reserva = :i", cod=qr_ajeno, i=rj)
+                r = await c.post("/api/v1/agenda/reservas/acreditar-qr", headers=HS, json={"qr_codigo": qr_ajeno})
+                check("acreditarla por QR → 403 y sigue reservada", r.status_code == 403
+                      and (await reserva(rj))["codigo"] == "reservada", (r.status_code, detalle(r)))
+                # Evento ajeno SIN reservas: con el código anterior la reserva se creaba (201).
+                ev_ajeno_vacio = await nuevo_evento()
+                await sql("UPDATE eventos SET id_subarea = :s WHERE id_evento = :e", s=otra_sub[0]["id_subarea"], e=ev_ajeno_vacio)
+                r = await c.post(f"/api/v1/agenda/eventos/{ev_ajeno_vacio}/reservas", headers=HS,
+                                 json={"id_ciudadano": VECINO, "origen": "backoffice"})
+                if r.status_code == 201:
+                    CREADOS["reservas"].append(r.json()["id_evento_reserva"])
+                despues = await sql("SELECT COUNT(*) AS n FROM evento_reservas WHERE id_evento = :e", e=ev_ajeno_vacio)
+                check("reservar en un evento de otra gestión → 403 y no crea nada", r.status_code == 403
+                      and despues[0]["n"] == 0, (r.status_code, detalle(r)))
                 ev_propio = await nuevo_evento()
                 await sql("UPDATE eventos SET id_subarea = :s WHERE id_evento = :e", s=sup[0]["id_subarea"], e=ev_propio)
                 rp = await nueva_reserva(ev_propio)
                 r = await c.patch(f"/api/v1/agenda/reservas/{rp}/confirmar", headers=HS)
                 check("la de un evento de su gestión sí la confirma", r.status_code == 200
                       and (await reserva(rp))["confirmado_en"] is not None, (r.status_code, detalle(r)))
+                r = await c.patch(f"/api/v1/agenda/reservas/{rp}/asistio", headers=HS)
+                check("y la acredita", r.status_code == 200 and (await reserva(rp))["codigo"] == "asistio", (r.status_code, detalle(r)))
+                ev_propio_vacio = await nuevo_evento()
+                await sql("UPDATE eventos SET id_subarea = :s WHERE id_evento = :e", s=sup[0]["id_subarea"], e=ev_propio_vacio)
+                r = await c.post(f"/api/v1/agenda/eventos/{ev_propio_vacio}/reservas", headers=HS,
+                                 json={"id_ciudadano": VECINO, "origen": "backoffice"})
+                if r.status_code == 201:
+                    CREADOS["reservas"].append(r.json()["id_evento_reserva"])
+                check("y reserva en un evento de su gestión", r.status_code == 201, (r.status_code, detalle(r)))
 
             print("20. Proceso automático: pedido, último aviso, desistimiento y recordatorio")
             # `ahora` inyectado en días lejanos (1000+), uno por escenario: las ventanas del proceso solo
@@ -1029,6 +1102,8 @@ async def main() -> int:
                   "OR (tipo = 'entrada' AND recurso_id = ANY(:r))", t=CREADOS["turnos"], r=CREADOS["reservas"])
         await sql("DELETE FROM agenda_audit_log WHERE entidad = 'reserva' AND id_entidad = ANY(:i)", i=CREADOS["reservas"])
         await sql("DELETE FROM agenda_audit_log WHERE entidad = 'evento' AND id_entidad = ANY(:i)", i=CREADOS["eventos"])
+        # Acreditar una reserva dispara su encuesta (mig 98): se borra antes que la reserva.
+        await sql("DELETE FROM encuesta_envio WHERE id_evento_reserva = ANY(:i)", i=CREADOS["reservas"])
         await sql("DELETE FROM evento_reservas WHERE id_evento_reserva = ANY(:i)", i=CREADOS["reservas"])
         await sql("DELETE FROM eventos WHERE id_evento = ANY(:i)", i=CREADOS["eventos"])
         await sql("DELETE FROM turnos WHERE id_turno = ANY(:i)", i=CREADOS["turnos"])

@@ -36,6 +36,7 @@ from app.core.auth import require_modulo
 from app.core.config_municipio import leer_config
 from app.core.database import get_db
 from app.core.municipio import municipio_actual
+from app.services.interacciones.fuentes import _SUSPENDIDA_ENTRADA
 from app.utils.fechas import hoy_local
 from app.utils.orden import clausula_orden, descripcion_orden
 
@@ -91,14 +92,16 @@ def _universo(sujeto: Sujeto) -> str:
           LEFT JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
           LEFT JOIN espacios_agenda ub ON ub.id_espacio = COALESCE(t.id_espacio_ubicacion, tp.id_espacio_ubicacion, t.id_espacio)
          WHERE t.activo AND t.id_municipio = :mun AND t.id_ciudadano IS NOT NULL""")
-        partes.append("""
+        # «Abierta» como en la línea de tiempo: la de un evento suspendido no lo está.
+        partes.append(f"""
         SELECT 'entrada', er.id_evento_reserva, er.id_ciudadano, ev.fecha, er.fecha_alta,
-               es.codigo = 'reservada' AND ev.fecha >= :hoy,
+               es.codigo = 'reservada' AND ev.fecha >= :hoy AND NOT {_SUSPENDIDA_ENTRADA},
                CASE WHEN er.origen = 'autoservicio' THEN 'autoservicio' ELSE 'atencion_municipal' END,
                COALESCE(ev.id_subarea, esp.id_subarea)
           FROM evento_reservas er
           JOIN eventos ev ON ev.id_evento = er.id_evento AND ev.activo
           JOIN estado_reserva es ON es.id_estado_reserva = er.id_estado_reserva
+          LEFT JOIN estado_evento ee ON ee.id_estado_evento = ev.id_estado_evento
           LEFT JOIN espacios_agenda esp ON esp.id_espacio = ev.id_espacio
          WHERE er.activo AND er.id_municipio = :mun AND er.id_ciudadano IS NOT NULL""")
         partes.append(f"""

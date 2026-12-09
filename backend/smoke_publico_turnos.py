@@ -27,6 +27,18 @@ if ES_PROD and not QA_PASS:
 
 ok_count = 0
 fail_count = 0
+_n_ip = 0
+
+
+def xff() -> dict:
+    """En local, una IP de origen distinta por reserva: el límite de 5 reservas por minuto es por
+    IP (`turnovec:`) y los 409 de días ocupados también lo gastan. En prod Envoy la recalcula y
+    este header no cambia nada."""
+    global _n_ip
+    if ES_PROD:
+        return {}
+    _n_ip += 1
+    return {"X-Forwarded-For": f"10.78.{_n_ip // 250}.{_n_ip % 250 + 1}"}
 
 
 def check(nombre: str, cond: bool, extra: str = "") -> None:
@@ -77,12 +89,18 @@ def main() -> int:
         por_fecha.setdefault(s["fecha"], s)
     fechas = list(por_fecha.keys())
 
-    # 4. Reservar turno A (primer dia con slot libre y sin turno previo del vecino)
+    # 4. Reservar turno A (primer dia con slot libre y sin turno previo del vecino). Los días en que
+    # ya tiene un turno vigente (de corridas anteriores) se saltean: darían 409 «un turno por día».
+    r = c.get(f"{BASE}/api/v1/publico/turnos", headers=H)
+    ya_ocupados = {str(t["fecha"])[:10] for t in (r.json() if r.status_code == 200 else [])
+                   if t["estado"] not in ("cancelado",)}
     turno_a = None
     slot_a = None
     for f in fechas:
+        if f in ya_ocupados:
+            continue
         s = por_fecha[f]
-        r = c.post(f"{BASE}/api/v1/publico/turnos/reservar", headers=H, json={
+        r = c.post(f"{BASE}/api/v1/publico/turnos/reservar", headers={**H, **xff()}, json={
             "id_tipo_prestacion": prest["id_tipo_prestacion"],
             "fecha": s["fecha"], "hora_inicio": s["hora_inicio"],
             "observaciones": "Prueba E2E etapa C (app vecinos)",
@@ -98,7 +116,7 @@ def main() -> int:
         return 1
 
     # 5. Mismo slot de nuevo -> 409 (solape con la ocupacion espejo)
-    r = c.post(f"{BASE}/api/v1/publico/turnos/reservar", headers=H, json={
+    r = c.post(f"{BASE}/api/v1/publico/turnos/reservar", headers={**H, **xff()}, json={
         "id_tipo_prestacion": prest["id_tipo_prestacion"],
         "fecha": slot_a["fecha"], "hora_inicio": slot_a["hora_inicio"],
     })
@@ -143,7 +161,7 @@ def main() -> int:
         if f == slot_a["fecha"] or f in dias_ocupados:
             continue
         s = por_fecha[f]
-        r = c.post(f"{BASE}/api/v1/publico/turnos/reservar", headers=H, json={
+        r = c.post(f"{BASE}/api/v1/publico/turnos/reservar", headers={**H, **xff()}, json={
             "id_tipo_prestacion": prest["id_tipo_prestacion"],
             "fecha": s["fecha"], "hora_inicio": s["hora_inicio"],
             "observaciones": "Demo app vecinos (etapa C)",
