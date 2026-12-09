@@ -8,7 +8,7 @@
 > - Convertir fechas relativas a absolutas.
 > - Verificar contra git/prod antes de declarar algo hecho (`feedback_verificar_siempre_antes_de_opinar`).
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
-> - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `PLAN_*.md`).
+> - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
 **Última actualización:** 2026-12-09 (Cesar). **Confirmación de turnos y entradas en producción** (mig 149/149b por MCP; pedido 48 h, último aviso 36 h, desistimiento 24 h, solo 8-22 h y solo cuentas activadas; quién canceló; página del correo `/confirmar/…` en el portal; pasada demo aplicada). Próximo: tablero del KPI de gestión.
 
@@ -89,6 +89,7 @@
 ## ✅ Hecho reciente (últimas sesiones)
 
 - **2026-12-09:** **Confirmación de turnos y entradas en producción** (migs 149/149b, `9fd58c6`, `4eb8b32`; portal `zaris-vecinos` `391a10c`): pedido a 48 h, desistimiento automático, causa de cancelación, «Confirmó» en el backoffice y página pública del correo; el proceso corre cada 30 min (`recordatorios.yml`). Spec y plan en `docs/superpowers/`.
+- **2026-12-09:** Los 26 `PLAN_*.md` de la raíz pasaron a `planes/` y lo histórico (prompt de la etapa 1 de la PWA, 2 reportes de QA) a `planes/archivo/` (`cedf6f9`; referencias en los tres repos y en las memorias). En la raíz quedan `CLAUDE.md`, `ESTADO.md`, `HISTORIAL_MIGRACIONES.md`, `CONTRIBUTING.md` y `ONBOARDING.md`; regla nueva al inicio de CLAUDE.md: los planes nunca en `docs/`, que se publica.
 - **2026-12-06/07:** Tableros de trámites en Datos (Operativo y Ejecutivo; `bi_tramites.py`), aprobados por César.
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.

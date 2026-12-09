@@ -63,7 +63,7 @@ Es la **fuente de verdad COMPARTIDA** del estado de avance: En curso / Pendiente
   quedó abierto a "Pendientes") y **pushealo**. Es un archivo del repo, no una
   nota personal.
 - **Todo pendiente que el otro necesite saber va al `ESTADO.md`** (o al
-  `PLAN_*.md` del módulo), nunca solo en tu cabeza o en notas locales. Lo que no
+  `planes/PLAN_*.md` del módulo), nunca solo en tu cabeza o en notas locales. Lo que no
   está en el repo, el otro no lo ve → choque garantizado.
 - Es **corto y vivo** (foto del estado, no historia). El roadmap detallado de un
   módulo vive en su `planes/PLAN_*.md`; el detalle histórico en `HISTORIAL_MIGRACIONES.md`.
