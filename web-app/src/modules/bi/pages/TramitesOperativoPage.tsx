@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useMiArea } from '../hooks/useBi'
+import { useEffect, useState } from 'react'
+import { useColapsado, useDefectoGestion } from '../hooks/useDefectoGestion'
 import { AvisoAcceso } from '../components/AvisoAcceso'
 import { FiltrosTramites } from '../components/FiltrosTramites'
 import { TableroPagina, type SeccionTablero } from '../components/TableroPagina'
-import { periodoEjecutivoDefault } from '../lib/periodo'
-import { useTrGestiones, type FiltrosTr, type GestionCatalogo } from '../lib/tramites'
+import { useTrGestiones, type FiltrosTr } from '../lib/tramites'
 import { CircuitoTrSection, PendientesTrSection, RespuestaTrSection, ResumenTrSection } from '../sections/TramitesOperativoSections'
-import { esAdministrador, useAuthStore } from '../../../stores/auth'
 
 // «Trámites — Operativo» (spec 2026-12-06 §5): el mismo tratamiento que el Operativo de reclamos.
 // La GESTIÓN es el selector principal: el administrador y el jerárquico arrancan en «Todas las
@@ -20,38 +18,9 @@ const SECCIONES: SeccionTablero[] = [
 ]
 const COLAPSADO_KEY = 'zaris_bi_tr_filtros_colapsados'
 
-export function useDefectoTramites() {
-  const nivel = useAuthStore((s) => s.user?.nivel_acceso ?? 99)
-  const miArea = useMiArea()
-  const gestiones = useTrGestiones()
-  const veTodo = miArea.data?.todo_municipio ?? esAdministrador(nivel)
-  const [defecto, setDefecto] = useState<FiltrosTr | null>(null)
-  // Una cuenta recortada ve SIEMPRE su gestión, aunque todavía no tenga trámites (el catálogo solo
-  // trae gestiones con tipos o trámites): se suma para que el selector y el título la nombren.
-  const cat = useMemo<GestionCatalogo[]>(() => {
-    const base = gestiones.data ?? []
-    const propia = miArea.data?.todo_municipio === false ? miArea.data : null
-    if (!propia?.id_subarea || base.some((g) => g.id_subarea === propia.id_subarea)) return base
-    return [...base, { id_subarea: propia.id_subarea, subarea: propia.subarea ?? '—', id_area: propia.id_area ?? null, area: propia.nombre ?? null }]
-  }, [gestiones.data, miArea.data])
-  useEffect(() => {
-    if (defecto || miArea.isLoading || gestiones.isLoading) return
-    const propia = cat.find((g) => g.id_subarea === miArea.data?.id_subarea)?.id_subarea
-    const id_subarea = veTodo ? undefined : (propia ?? cat[0]?.id_subarea)
-    setDefecto({ ...periodoEjecutivoDefault(), id_subarea })
-  }, [defecto, miArea.isLoading, gestiones.isLoading, miArea.data, cat, veTodo])
-  return { defecto, veTodo, miArea, gestiones: cat }
-}
-
-export function useColapsado(clave: string) {
-  const [colapsado, setColapsado] = useState<boolean>(() => {
-    try { return localStorage.getItem(clave) === '1' } catch { return false }
-  })
-  useEffect(() => {
-    try { localStorage.setItem(clave, colapsado ? '1' : '0') } catch { /* sin persistencia */ }
-  }, [clave, colapsado])
-  return [colapsado, setColapsado] as const
-}
+// Los defaults y el panel contraído son compartidos con el KPI de gestión (hooks/useDefectoGestion).
+export const useDefectoTramites = () => useDefectoGestion(useTrGestiones())
+export { useColapsado }
 
 export function TramitesOperativoPage() {
   const { defecto, veTodo, miArea, gestiones } = useDefectoTramites()

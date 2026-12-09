@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Activity, CalendarCheck, ClipboardList, Crown, Database, FileText, UsersRound } from 'lucide-react'
+import { Activity, CalendarCheck, ClipboardList, Crown, Database, FileText, Gauge, UsersRound } from 'lucide-react'
 import { shellGoInicio } from '../../../lib/shellNav'
 import s from './DatosLanding.module.css'
 
@@ -78,6 +78,15 @@ export function DatosLanding() {
           <span className={s.cardDesc}>
             Quiénes interactúan con el municipio: vecinos y empresas con actividad, asuntos abiertos,
             recurrentes y satisfacción, con las listas para abrir cada ficha.
+          </span>
+        </button>
+
+        <button type="button" className={s.card} onClick={() => navigate('/bi/kpi')}>
+          <Gauge className={s.icon} aria-hidden="true" />
+          <span className={s.cardTitle}>KPI de gestión</span>
+          <span className={s.cardDesc}>
+            Un número por gestión para compararlas: satisfacción, cierre y plazos de reclamos y
+            trámites; cumplimiento, puntualidad y satisfacción de turnos y entradas.
           </span>
         </button>
       </div>

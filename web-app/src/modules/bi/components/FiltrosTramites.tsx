@@ -14,7 +14,7 @@ const TODOS_LOS_MESES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 export function FiltrosTramites({
   variante, filtros, onChange, defecto, gestiones, permiteTodas, colapsado, onColapsar,
 }: {
-  variante: 'operativo' | 'ejecutivo'
+  variante: 'operativo' | 'ejecutivo' | 'kpi'
   filtros: FiltrosTr
   onChange: (f: FiltrosTr) => void
   /** Al que vuelve «Limpiar filtros». */
@@ -26,6 +26,8 @@ export function FiltrosTramites({
   onColapsar: (v: boolean) => void
 }) {
   const set = (patch: Partial<FiltrosTr>) => onChange({ ...filtros, ...patch })
+  // Ejecutivo y KPI: área + gestión (el KPI no tiene iniciador: es de la gestión entera).
+  const conArea = variante !== 'operativo'
   const tipos = useTrTipos(variante === 'operativo' ? filtros.id_subarea : undefined)
   const anioActual = new Date().getFullYear()
   const anios = [anioActual - 2, anioActual - 1, anioActual]
@@ -37,7 +39,7 @@ export function FiltrosTramites({
     gestiones.forEach((g) => { if (g.id_area != null) m.set(g.id_area, g.area ?? '—') })
     return [...m].map(([id_area, nombre]) => ({ id_area, nombre }))
   }, [gestiones])
-  const gestionesVisibles = variante === 'ejecutivo' && filtros.id_area
+  const gestionesVisibles = conArea && filtros.id_area
     ? gestiones.filter((g) => g.id_area === filtros.id_area) : gestiones
   const porArea = useMemo(() => {
     const out = new Map<string, GestionCatalogo[]>()
@@ -59,7 +61,7 @@ export function FiltrosTramites({
   const nombreGestion = filtros.id_subarea ? gestiones.find((g) => g.id_subarea === filtros.id_subarea)?.subarea : 'Todas las gestiones'
   const nombreTipo = filtros.id_tipo_tramite ? tipos.data?.find((t) => t.id_tipo_tramite === filtros.id_tipo_tramite)?.nombre : undefined
   const resumen = [
-    variante === 'ejecutivo' && filtros.id_area ? areas.find((a) => a.id_area === filtros.id_area)?.nombre : undefined,
+    conArea && filtros.id_area ? areas.find((a) => a.id_area === filtros.id_area)?.nombre : undefined,
     nombreGestion, nombreTipo, labelPeriodo(filtros) ?? 'todo el período',
     filtros.iniciador && LABEL_INICIADOR[filtros.iniciador], filtros.canal && LABEL_CANAL_TR[filtros.canal],
     filtros.situacion && LABEL_SITUACION[filtros.situacion],
@@ -104,7 +106,7 @@ export function FiltrosTramites({
 
       {!colapsado && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
-          {variante === 'ejecutivo' && permiteTodas && (
+          {conArea && permiteTodas && (
             <div>
               <label style={labelStyle}>Área</label>
               <select value={filtros.id_area ?? ''} style={{ ...inputStyle, minWidth: 220, fontWeight: 600, borderColor: 'var(--zaris-orange)', borderWidth: 2 }}
@@ -154,14 +156,14 @@ export function FiltrosTramites({
             <label style={labelStyle}>Hasta</label>
             <input type="date" value={filtros.hasta ?? ''} onChange={(e) => setRango({ desde: filtros.desde, hasta: e.target.value || undefined })} style={inputStyle} />
           </div>
-          <div>
+          {variante !== 'kpi' && <div>
             <label style={labelStyle}>Iniciador</label>
             <select value={filtros.iniciador ?? ''} style={inputStyle}
               onChange={(e) => set({ iniciador: (e.target.value || undefined) as IniciadorTr | undefined })}>
               <option value="">Todos</option>
               {Object.entries(LABEL_INICIADOR).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-          </div>
+          </div>}
           {variante === 'operativo' && (
             <>
               <div>

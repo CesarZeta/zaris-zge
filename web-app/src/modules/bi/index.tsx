@@ -8,6 +8,7 @@ import { AtencionPage } from './pages/AtencionPage'
 import { Vecino360Page } from './pages/Vecino360Page'
 import { TramitesOperativoPage } from './pages/TramitesOperativoPage'
 import { TramitesEjecutivoPage } from './pages/TramitesEjecutivoPage'
+import { KpiPage } from './pages/KpiPage'
 import { useAuthStore } from '../../stores/auth'
 
 // Módulo DATOS: landing con dos tableros analíticos sobre reclamos.
@@ -96,6 +97,19 @@ function WrapTramitesEjecutivo() {
   )
 }
 
+// KPI de gestión (planes/PLAN_KPI_GESTION_DISENO.md, 2026-12-09).
+function WrapKpi() {
+  const ok = useNivelOk()
+  return (
+    <BiLayout
+      titulo="KPI de gestión"
+      subtitulo="Un número por gestión para compararlas: satisfacción, cierre y plazos de reclamos y trámites; cumplimiento, puntualidad y satisfacción de turnos y entradas."
+    >
+      {ok ? <KpiPage /> : <SinAcceso />}
+    </BiLayout>
+  )
+}
+
 // Landing: sin el BiLayout.
 function WrapLanding() {
   const ok = useNivelOk()
@@ -132,6 +146,7 @@ export const biModule: ModuleManifest = {
     { path: 'vecino360', element: WrapVecino360, handle: { breadcrumb: 'Datos · Vecino 360' } },
     { path: 'tramites/operativo', element: WrapTramitesOperativo, handle: { breadcrumb: 'Datos · Trámites · Operativo' } },
     { path: 'tramites/ejecutivo', element: WrapTramitesEjecutivo, handle: { breadcrumb: 'Datos · Trámites · Ejecutivo' } },
+    { path: 'kpi', element: WrapKpi, handle: { breadcrumb: 'Datos · KPI de gestión' } },
     // Compat con las rutas de los tabs viejos: misma página, desplazada a la sección.
     { path: 'operativo/resueltos', element: WrapOperativo('respuesta'), handle: { breadcrumb: 'Datos · Operativo · Respuesta' } },
     { path: 'operativo/pendientes', element: WrapOperativo('pendientes'), handle: { breadcrumb: 'Datos · Operativo · Pendientes' } },
