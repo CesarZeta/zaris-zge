@@ -54,6 +54,7 @@ En las entradas no hay puntualidad: su 20 % se reparte entre los otros dos en la
   - en programados, por lo comprometido.
   Así una gestión que solo tiene entradas usa la fórmula de entradas, y una que tiene las dos mezcla según cuánto hace de cada una.
 - **Componente sin datos** (por ejemplo, ninguna encuesta respondida en el período): el KPI se calcula con los componentes que hay, repartiendo su peso en proporción, y la pantalla lo marca («sin encuestas»). Es la misma regla que César aprobó para las entradas.
+- **Área o municipio (César, 2026-12-09, después de publicar):** el KPI de varias gestiones es el promedio de los KPI de cada gestión ponderado por su volumen, por fuente y por familia. Antes juntaba los casos (como el score de los Ejecutivos) y una sola encuesta podía arrastrar al área. Los componentes que muestran las tarjetas siguen siendo los totales del área.
 - **Muestra chica:** la gestión con menos de 20 casos en el período se muestra en gris con la leyenda «pocos casos». No se oculta: nada desaparece.
 - Los pesos viven en el código, en un solo lugar (`services/kpi_gestion.py`), y la pantalla los muestra en «Cómo se calcula». No se editan desde Configuración (no se pidió).
 

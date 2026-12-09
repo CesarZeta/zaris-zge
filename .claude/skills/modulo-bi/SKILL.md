@@ -56,7 +56,7 @@ Un número de 0 a 100 por gestión para compararlas (César, 2026-12-07 y 2026-1
   - Cada fuente calcula su KPI con sus conteos y la familia promedia sus fuentes por volumen (eventuales: ingresados; programados: comprometidos).
   - Un componente sin datos reparte su peso y la fuente queda `parcial`.
   - Menos de 20 casos: `muestra_chica`, que se muestra en gris.
-  - **El resumen de un área o del municipio junta los casos de todas sus gestiones por fuente**, como el score de los Ejecutivos; no promedia los KPI de la tabla. Con encuestas escasas, una sola respuesta pesa mucho.
+  - **El KPI de un área o del municipio es el promedio de sus gestiones ponderado por volumen** (César, 2026-12-09), por fuente y por familia, en el resumen, el período anterior y la evolución (`promediar_gestiones`). Los componentes que se muestran son los totales del área. Con una sola gestión coincide con su fila de `/gestiones`.
 - **Catálogo de gestiones:** activas con alguna fuente, más las dadas de baja que tienen datos (en Datos nada desaparece).
 - **Evolución:** 12 meses que ignoran el período y respetan área y gestión.
 - **Pantalla:**

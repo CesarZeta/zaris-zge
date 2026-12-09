@@ -80,3 +80,17 @@ def combinar(fuentes: dict[str, dict]) -> dict:
         "muestra_chica": _chica(volumen),
         "fuentes": fuentes,
     }
+
+
+def promediar_gestiones(por_gestion: list[dict], total: dict) -> dict:
+    """KPI de UNA fuente para varias gestiones (un área o el municipio): el promedio de los KPI de
+    cada gestión ponderado por su volumen (César, 2026-12-09: así una gestión con pocos casos no
+    arrastra al área con una sola encuesta). `total` es `kpi_fuente` sobre los conteos sumados:
+    aporta el volumen y los componentes que se muestran, que son los totales del área."""
+    validas = [g for g in por_gestion if g["kpi"] is not None and g["volumen"] > 0]
+    peso = sum(g["volumen"] for g in validas)
+    return {
+        **total,
+        "kpi": round(sum(g["kpi"] * g["volumen"] for g in validas) / peso, 1) if peso else None,
+        "parcial": total["parcial"] or any(g["parcial"] or (g["volumen"] > 0 and g["kpi"] is None) for g in por_gestion),
+    }

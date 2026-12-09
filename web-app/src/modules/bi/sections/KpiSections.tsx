@@ -327,7 +327,7 @@ export function CalculoKpiSection() {
           <li>Las <strong>ausencias</strong> del vecino no cuentan en contra del municipio.</li>
           <li>Las <strong>entradas</strong> no tienen puntualidad: su 20 % se reparte entre satisfacción y cumplimiento en la misma proporción.</li>
           <li>Cada fuente calcula su KPI y el de la gestión es el promedio de sus fuentes según cuánto hace de cada una.</li>
-          <li>El KPI de un área o del municipio entero se calcula con todos sus casos juntos, como los tableros Ejecutivos; no es el promedio de las gestiones de la tabla.</li>
+          <li>El KPI de un área o del municipio entero es el promedio de sus gestiones según cuánto hace cada una. Los componentes que muestran sus tarjetas son los totales del área.</li>
           <li>Si a una fuente le falta un componente (por ejemplo, ninguna encuesta respondida), el KPI se calcula con los demás repartiendo su peso, y se marca como <strong>parcial</strong> (*).</li>
           <li>Con menos de 20 casos en el período, la gestión se muestra en gris como <strong>pocos casos</strong>.</li>
         </ul>

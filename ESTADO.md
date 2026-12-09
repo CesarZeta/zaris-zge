@@ -19,7 +19,7 @@
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
 00. **KPI de gestión: publicado el 2026-12-09, sin recorrer con cuentas reales.** `https://zge.zaris.com.ar` → Datos → «KPI de gestión». Decisiones de Claude para revisar (detalle en `planes/PLAN_KPI_GESTION_DISENO.md`):
-   - **a)** El KPI de un área o del municipio junta los casos de todas sus gestiones (como el score de los Ejecutivos), no promedia la tabla. Con encuestas escasas, una sola respuesta pesa mucho. Alternativa: promedio de las gestiones según su volumen.
+   - **a)** Resuelto por César el 2026-12-09: el KPI de un área o del municipio es el promedio de sus gestiones según su volumen (no replantear).
    - **b)** La tabla de gestiones muestra el KPI de cada familia con sus casos; los componentes (satisfacción, cierre, plazo…) quedan en las tarjetas del resumen y en el CSV, porque en pantallas angostas no entraban.
    - **c)** Las entradas de un evento que el municipio canceló cuentan como falla del municipio (cancelar un evento no cancela sus reservas).
    - **d)** En «Evolución», el selector muestra el KPI de cada fuente, no los componentes por mes.

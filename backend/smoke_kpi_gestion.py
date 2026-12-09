@@ -24,7 +24,7 @@ if "zaris_dev" not in settings.ASYNC_DATABASE_URI:
     sys.exit("ABORT: este smoke es SOLO LOCAL (la DB configurada no es zaris_dev).")
 
 from app.services.kpi_gestion import (  # noqa: E402
-    MUESTRA_MINIMA, PESOS_ENTRADAS, PESOS_EVENTUALES, PESOS_TURNOS, combinar, kpi_fuente,
+    MUESTRA_MINIMA, PESOS_ENTRADAS, PESOS_EVENTUALES, PESOS_TURNOS, combinar, kpi_fuente, promediar_gestiones,
 )
 
 RES: list[bool] = []
@@ -80,6 +80,15 @@ def parte_a() -> None:
     c = combinar({"reclamos": chica, "tramites": vacio})
     check("familia con 6 casos: muestra chica", c["muestra_chica"] is True, c)
     parcial = kpi_fuente({"satisfaccion": (0, 0), "cierre": (80, 100), "plazo": (50, 100)}, PESOS_EVENTUALES, 100)
+    total = kpi_fuente({"satisfaccion": (140, 200), "cierre": (280, 400), "plazo": (200, 280)}, PESOS_EVENTUALES, 400)
+    pg = promediar_gestiones([fr, ft], total)
+    check("varias gestiones: KPI = promedio de sus KPI por volumen (75.0)", pg["kpi"] == 75.0, pg)
+    check("varias gestiones: componentes y volumen del total", pg["componentes"] is total["componentes"] and pg["volumen"] == 400)
+    pg = promediar_gestiones([fr, parcial], total)
+    check("varias gestiones: alguna parcial ⇒ parcial", pg["parcial"] is True, pg)
+    sin = kpi_fuente({"satisfaccion": (0, 0), "cierre": (0, 0), "plazo": (0, 0)}, PESOS_EVENTUALES, 0)
+    pg = promediar_gestiones([sin], sin)
+    check("varias gestiones sin datos: KPI None", pg["kpi"] is None, pg)
     check("familia con una fuente parcial: parcial", combinar({"reclamos": fr, "tramites": parcial})["parcial"] is True)
 
 
@@ -254,6 +263,17 @@ async def parte_b(c, ha, anio: int) -> None:
 K = "/api/v1/bi/kpi"
 
 
+def _promedio(pares) -> float | None:
+    """Promedio de KPI ponderado por volumen, escrito aparte del código (los None no pesan)."""
+    v = [(k, n) for k, n in pares if k is not None and n]
+    return round(sum(k * n for k, n in v) / sum(n for _, n in v), 1) if v else None
+
+
+def _cerca(a, b) -> bool:
+    # Las filas llegan redondeadas a un decimal: el promedio de redondeados puede correr 0,1.
+    return (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= 0.1)
+
+
 def _esperado(cn: dict, g) -> dict:
     """KPI de cada familia de la gestión g, recalculado desde los conteos con las fórmulas."""
     from app.services.kpi_gestion import FAMILIAS, FUENTES, combinar, kpi_fuente
@@ -320,8 +340,32 @@ async def parte_c(c, ha, hn3, anio: int, sup: dict, sql) -> None:
     check("/resumen del municipio: volumen = suma de /gestiones",
           tot["eventuales"]["volumen"] == sum(x["eventuales"]["volumen"] for x in gest)
           and tot["programados"]["volumen"] == sum(x["programados"]["volumen"] for x in gest))
+    # Área o municipio = promedio de sus gestiones ponderado por volumen (César, 2026-12-09).
+    for fam in ("eventuales", "programados"):
+        esp = _promedio([(x[fam]["kpi"], x[fam]["volumen"]) for x in gest])
+        check(f"/resumen del municipio, {fam} = promedio de las gestiones por volumen",
+              _cerca(tot[fam]["kpi"], esp), (tot[fam]["kpi"], esp))
+    for fu, fam in (("reclamos", "eventuales"), ("turnos", "programados")):
+        esp = _promedio([(x[fam]["fuentes"][fu]["kpi"], x[fam]["fuentes"][fu]["volumen"]) for x in gest])
+        check(f"/resumen del municipio, fuente {fu} = promedio de las gestiones", _cerca(tot[fam]["fuentes"][fu]["kpi"], esp),
+              (tot[fam]["fuentes"][fu]["kpi"], esp))
+    por_area: dict = {}
+    for x in gest:
+        if x["id_area"]:
+            por_area.setdefault(x["id_area"], []).append(x)
+    area, filas_area = max(por_area.items(), key=lambda kv: len(kv[1]))
+    ra = (await c.get(f"{K}/resumen", headers=ha, params={**p, "id_area": area})).json()
+    esp = _promedio([(x["eventuales"]["kpi"], x["eventuales"]["volumen"]) for x in filas_area])
+    check(f"/resumen de un área con {len(filas_area)} gestiones = su promedio", _cerca(ra["eventuales"]["kpi"], esp),
+          (ra["eventuales"]["kpi"], esp))
     r = await c.get(f"{K}/resumen", headers=ha, params={"anio": anio, "meses": "11"})
     check("/resumen de noviembre trae el período anterior", r.status_code == 200 and r.json()["anterior"] is not None, r.text[:200])
+    nov = (await c.get(f"{K}/gestiones", headers=ha, params={"anio": anio, "meses": "11"})).json()
+    ev_nov = next((x for x in (await c.get(f"{K}/evolucion", headers=ha)).json() if x["mes"] == f"{anio}-11"), None)
+    for fam in ("eventuales", "programados"):
+        esp = _promedio([(x[fam]["kpi"], x[fam]["volumen"]) for x in nov])
+        check(f"/evolucion de noviembre, {fam} = promedio de las gestiones del mes",
+              ev_nov is not None and _cerca(ev_nov[fam], esp), (ev_nov and ev_nov[fam], esp))
 
     r = await c.get(f"{K}/evolucion", headers=ha)
     ev = r.json()

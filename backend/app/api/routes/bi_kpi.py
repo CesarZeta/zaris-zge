@@ -37,7 +37,7 @@ from app.api.routes.bi_tramites import USAR_FILTROS, _agregado as agregado_tr, b
 from app.core.auth import require_modulo
 from app.core.database import get_db
 from app.core.municipio import municipio_actual
-from app.services.kpi_gestion import FAMILIAS, FUENTES, combinar, kpi_fuente
+from app.services.kpi_gestion import FAMILIAS, FUENTES, combinar, kpi_fuente, promediar_gestiones
 from app.utils.fechas import hoy_local
 
 router = APIRouter(
@@ -215,16 +215,30 @@ def _sumar(filas: list[dict]) -> tuple[int, dict]:
 
 
 def _familias(cn: dict[str, list[dict]], filtro=lambda fila: True) -> dict[str, dict]:
-    """KPI de las dos familias sobre las filas de `cn` que pasan `filtro`."""
+    """KPI de las dos familias sobre las filas de `cn` que pasan `filtro` (filas por gestión).
+    Cada fuente: el KPI de cada gestión con sus conteos y, si hay varias (un área o el
+    municipio), su promedio ponderado por volumen (César, 2026-12-09); los componentes que se
+    muestran son los totales. Con una sola gestión, es exactamente su fila de /gestiones."""
     out = {}
     for fam in FAMILIAS:
         fuentes = {}
         for fuente, (familia, pesos) in FUENTES.items():
-            if familia == fam:
-                volumen, partes = _sumar([x for x in cn[fuente] if filtro(x)])
-                fuentes[fuente] = kpi_fuente(partes, pesos, volumen)
+            if familia != fam:
+                continue
+            filas = [x for x in cn[fuente] if filtro(x)]
+            volumen, partes = _sumar(filas)
+            total = kpi_fuente(partes, pesos, volumen)
+            gestiones = {x["id_gestion"] for x in filas}
+            if len(gestiones) > 1:
+                por_gestion = []
+                for g in gestiones:
+                    vol_g, partes_g = _sumar([x for x in filas if x["id_gestion"] == g])
+                    por_gestion.append(kpi_fuente(partes_g, pesos, vol_g))
+                total = promediar_gestiones(por_gestion, total)
+            fuentes[fuente] = total
         out[fam] = combinar(fuentes)
     return out
+
 
 
 def _anterior(f: dict) -> Optional[dict]:
@@ -261,7 +275,7 @@ async def kpi_evolucion(f: dict = Depends(filtros_kpi), mun: int = Depends(munic
     meses con algún dato."""
     hoy = hoy_local()
     per = {"desde": _primero_hace_11_meses(hoy), "hasta": hoy}
-    cn = await conteos(db, f, mun, (GRP_MES,), per)
+    cn = await conteos(db, f, mun, (GRP_GESTION, GRP_MES), per)
     meses = sorted({x["mes"] for filas in cn.values() for x in filas if x["volumen"]})
     out = []
     for mes in meses:
