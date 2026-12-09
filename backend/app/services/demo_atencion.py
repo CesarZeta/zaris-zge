@@ -413,6 +413,63 @@ def _desenlace(rnd: random.Random, cat: _Catalogos, t: dict, ahora: datetime) ->
         t["envio"] = envio
 
 
+# Confirmacion de turnos y entradas (spec 2026-12-07 §4, §5). Escritura directa en las
+# columnas: sin avisos ni correos. Plazos: pedido a las 48 h, segundo pedido a las 36 h,
+# desistimiento a las 24 h del inicio.
+CAUSAS_CANCELACION = [("vecino", 55), ("municipio", 25), ("sin_confirmar", 20)]
+PROB_CONFIRMA = 0.85
+PROB_REITERADA = 0.20
+
+
+def _confirmacion_demo(rnd: random.Random, inicio: datetime, alta: datetime,
+                       cancelado: bool, cancelado_orig: Optional[datetime], ahora: datetime) -> dict:
+    """Historia de confirmacion creible de UN turno o reserva (todo en UTC).
+    Devuelve cp/cr/ce/cc/cau (pedida, reiterada, confirmado, cancelado_en, causa) y, solo
+    para `sin_confirmar`, `fm` (la fecha de la cancelacion). `sin_confirmar` nunca tiene
+    `ce`: tiene el pedido y `cc = inicio - 24 h`. `cau` solo en lo cancelado (CHECK)."""
+    out: dict = {"cp": None, "cr": None, "ce": None, "cc": None, "cau": None, "fm": None}
+    pedido = inicio - timedelta(hours=48)
+    segundo = inicio - timedelta(hours=36)
+    elegible = alta <= pedido  # reservado con mas de 48 h de anticipacion
+    if cancelado:
+        causa = _elegir(rnd, CAUSAS_CANCELACION)
+        if causa == "sin_confirmar" and not (elegible and inicio - timedelta(hours=24) <= ahora):
+            causa = "vecino" if rnd.random() < 55 / 80 else "municipio"
+        out["cau"] = causa
+        if causa == "sin_confirmar":
+            out["cp"] = pedido
+            out["cc"] = out["fm"] = inicio - timedelta(hours=24)
+            if rnd.random() < 0.5:
+                out["cr"] = segundo
+        else:
+            out["cc"] = cancelado_orig
+            if elegible and cancelado_orig is not None and pedido < cancelado_orig and pedido <= ahora:
+                out["cp"] = pedido
+        return out
+    if not elegible:
+        out["ce"] = alta  # reservo con menos de 48 h: queda confirmado al reservar
+        return out
+    if pedido > ahora:
+        return out
+    out["cp"] = pedido
+    if rnd.random() < PROB_CONFIRMA:
+        if rnd.random() < PROB_REITERADA and segundo <= ahora:
+            out["cr"] = segundo
+            ce = segundo + timedelta(hours=rnd.uniform(0.5, 10))
+        else:
+            ce = pedido + timedelta(hours=rnd.uniform(0.25, 11))
+        out["ce"] = min(ce, ahora, inicio - timedelta(hours=24))
+    return out
+
+
+def _aplicar_confirmacion(rnd: random.Random, t: dict, ahora: datetime) -> None:
+    c = _confirmacion_demo(rnd, t["slot_utc"], t["fecha_alta"], t["estado"] == "cancelado",
+                           t["fecha_modificacion"], ahora)
+    t["conf"] = c
+    if c["fm"] is not None:
+        t["fecha_modificacion"] = c["fm"]
+
+
 async def _recursos_ya_demo(db: AsyncSession, uid: int, desde: date, hasta: date) -> set[tuple[str, int, date]]:
     """(recurso, dia) que ya tienen turnos demo: se saltean al re-generar un
     rango (idempotencia por dia — sin esto cada corrida vuelve a ocupar el
@@ -457,6 +514,7 @@ def _armar_turnos_dia(rnd: random.Random, cat: _Catalogos, dia: date,
                  "numero": None, "llamados": [], "atencion": None, "envio": None, "respuesta": None}
             if datetime.combine(dia, hi) < ahora_loc - timedelta(hours=1):
                 _desenlace(rnd, cat, t, ahora)
+            _aplicar_confirmacion(rnd, t, ahora)
             turnos.append(t)
     return turnos
 
@@ -486,6 +544,7 @@ _TIPOS = {
     "fecha_envio": "timestamptz", "fecha_apertura": "timestamptz", "fecha_completada": "timestamptz",
     "fecha_expiracion": "timestamptz", "estado": "text", "id_subarea": "int",
     "ev": "int", "er": "int", "tok": "boolean",
+    "cp": "timestamptz", "cr": "timestamptz", "ce": "timestamptz", "cc": "timestamptz", "cau": "text",
 }
 
 
@@ -535,17 +594,21 @@ async def _insertar_turnos(db: AsyncSession, cat: _Catalogos, turnos: list[dict]
                 "f": t["fecha"], "hi": t["hora_inicio"], "hf": t["hora_fin"], "es": t["estado"],
                 "num": t["numero"], "ori": t["origen"], "isa": p.id_subarea,
                 "fa": t["fecha_alta"], "fm": t["fecha_modificacion"], "uid": cat.uid,
+                "cp": t["conf"]["cp"], "cr": t["conf"]["cr"], "ce": t["conf"]["ce"],
+                "cc": t["conf"]["cc"], "cau": t["conf"]["cau"],
             })
-        cols = ["ic", "ia", "ie", "iu", "itp", "io", "f", "hi", "hf", "es", "num", "ori", "isa", "fa", "fm", "uid"]
+        cols = ["ic", "ia", "ie", "iu", "itp", "io", "f", "hi", "hf", "es", "num", "ori", "isa", "fa", "fm", "uid",
+                "cp", "cr", "ce", "cc", "cau"]
         vals, params = _values(filas, cols, "t")
         params["mun"] = cat.id_municipio
         r = await db.execute(text(f"""
             INSERT INTO turnos (id_ciudadano, id_agente, id_espacio, id_espacio_ubicacion, id_tipo_prestacion,
                                 id_ocupacion, fecha, hora_inicio, hora_fin, estado, numero_diario, origen,
                                 id_subarea, fecha_alta, fecha_modificacion, id_usuario_alta, id_usuario_modificacion,
-                                id_municipio)
+                                id_municipio, confirmacion_pedida_en, confirmacion_reiterada_en, confirmado_en,
+                                cancelado_en, causa_cancelacion)
             SELECT v.ic, v.ia, v.ie, v.iu, v.itp, v.io, v.f, v.hi, v.hf, v.es, v.num, v.ori,
-                   v.isa, v.fa, v.fm, v.uid, v.uid, CAST(:mun AS int)
+                   v.isa, v.fa, v.fm, v.uid, v.uid, CAST(:mun AS int), v.cp, v.cr, v.ce, v.cc, v.cau
               FROM (VALUES {vals}) AS v({', '.join(cols)})
             RETURNING id_turno, id_ocupacion
         """), params)
@@ -807,17 +870,24 @@ async def _generar_eventos(db: AsyncSession, cat: _Catalogos, rnd: random.Random
                 fm = inicio_utc + timedelta(minutes=rnd.uniform(-20, 40))
             elif estado == "cancelada":
                 fm = _clamp(fa + timedelta(hours=rnd.uniform(2, 96)), ahora)
+            conf = _confirmacion_demo(rnd, inicio_utc, fa, estado == "cancelada", fm, ahora)
+            if conf["fm"] is not None:
+                fm = conf["fm"]
             filas.append({"ev": id_ev, "ic": id_c, "er": er[estado], "ori": ori, "tok": ori == "autoservicio",
-                          "fa": fa, "fm": fm, "uid": cat.uid, "estado": estado})
+                          "fa": fa, "fm": fm, "uid": cat.uid, "estado": estado,
+                          "cp": conf["cp"], "cr": conf["cr"], "ce": conf["ce"], "cc": conf["cc"],
+                          "cau": conf["cau"]})
         if filas:
-            cols = ["ev", "ic", "er", "ori", "tok", "fa", "fm", "uid"]
+            cols = ["ev", "ic", "er", "ori", "tok", "fa", "fm", "uid", "cp", "cr", "ce", "cc", "cau"]
             vals, params = _values(filas, cols, "r")
             params["mun"] = cat.id_municipio
             r = await db.execute(text(f"""
                 INSERT INTO evento_reservas (id_evento, id_ciudadano, id_estado_reserva, origen, token_reserva,
-                                             fecha_alta, fecha_modificacion, id_usuario_alta, id_municipio)
+                                             fecha_alta, fecha_modificacion, id_usuario_alta, id_municipio,
+                                             confirmacion_pedida_en, confirmacion_reiterada_en, confirmado_en,
+                                             cancelado_en, causa_cancelacion)
                 SELECT v.ev, v.ic, v.er, v.ori, CASE WHEN v.tok THEN gen_random_uuid() ELSE NULL END,
-                       v.fa, v.fm, v.uid, CAST(:mun AS int)
+                       v.fa, v.fm, v.uid, CAST(:mun AS int), v.cp, v.cr, v.ce, v.cc, v.cau
                   FROM (VALUES {vals}) AS v({', '.join(cols)})
                 RETURNING id_evento_reserva
             """), params)
@@ -921,13 +991,18 @@ async def avanzar_pendientes_atencion(db: AsyncSession, semilla: Optional[int] =
                  "hora_fin": f.hora_fin, "slot_utc": _a_utc(f.fecha, f.hora_inicio), "id_ciudadano": f.id_ciudadano,
                  "email": f.email, "fecha_alta": f.fecha_alta, "numero": f.numero_diario}
             _desenlace(rnd, cat, t, ahora)
+            _aplicar_confirmacion(rnd, t, ahora)
             pend.append(t)
         _numerar([t for t in pend if not t["numero"]], cat, maximos)
         await db.execute(text("""
             UPDATE turnos SET estado = :es, numero_diario = COALESCE(numero_diario, :num),
-                   fecha_modificacion = :fm, id_usuario_modificacion = :uid
+                   fecha_modificacion = :fm, id_usuario_modificacion = :uid,
+                   confirmacion_pedida_en = :cp, confirmacion_reiterada_en = :cr, confirmado_en = :ce,
+                   cancelado_en = :cc, causa_cancelacion = :cau
              WHERE id_turno = :id AND estado IN ('reservado', 'llamado')
-        """), [{"es": t["estado"], "num": t["numero"], "fm": t["fecha_modificacion"], "uid": uid, "id": t["id_turno"]}
+        """), [{"es": t["estado"], "num": t["numero"], "fm": t["fecha_modificacion"], "uid": uid, "id": t["id_turno"],
+                "cp": t["conf"]["cp"], "cr": t["conf"]["cr"], "ce": t["conf"]["ce"], "cc": t["conf"]["cc"],
+                "cau": t["conf"]["cau"]}
                for t in pend])
         canc = [t["id_turno"] for t in pend if t["estado"] == "cancelado"]
         if canc:
@@ -1156,5 +1231,89 @@ async def cerrar_atraso_emergencias(db: AsyncSession, dias: int = 21, aplicar: b
                        fecha_modificacion = CAST(:fm AS timestamptz), id_usuario_modificacion = :uid
                  WHERE id_emergencia_atencion = :id AND estado = 'pendiente'
             """), {"fm": a.derivado_en + timedelta(hours=2), "uid": uid, "id": a.id_emergencia_atencion})
+        await db.commit()
+    return out
+
+
+async def completar_confirmacion_demo(db: AsyncSession, aplicar: bool = False,
+                                      semilla: Optional[int] = None,
+                                      ahora: Optional[datetime] = None) -> dict:
+    """Pasada unica (2026-12-07): llena la historia de confirmacion y la causa de
+    cancelacion en los turnos y reservas DEMO (id_usuario_alta = generador) que todavia
+    no la tienen. Escritura directa a las columnas: sin avisos, sin correos, sin filas
+    en ciudadano_aviso. Idempotente (solo toma lo cancelado sin causa y lo no cancelado
+    sin pedido ni confirmacion) y estable por semilla (un RNG por fila). Dry-run salvo
+    `aplicar`: devuelve los conteos de lo que escribiria. Commitea si aplica."""
+    ahora = ahora or datetime.now(UTC)
+    uid = await demo_datos._usuario_generador(db, crear=False)
+    if uid is None:
+        return {"detalle": "sin usuario generador: nada que completar"}
+    id_mun = await demo_datos.municipio_demo(db)
+    out: dict = {"aplicado": aplicar}
+
+    def _resumen(cambios: list[dict], candidatos: int) -> dict:
+        r = {"candidatos": candidatos, "a_completar": len(cambios),
+             "pedidos": sum(1 for c in cambios if c["cp"]), "reiterados": sum(1 for c in cambios if c["cr"]),
+             "confirmados": sum(1 for c in cambios if c["ce"]),
+             "causas": {k: sum(1 for c in cambios if c["cau"] == k) for k, _ in CAUSAS_CANCELACION}}
+        return r
+
+    # Turnos
+    r = await db.execute(text("""
+        SELECT id_turno, fecha, hora_inicio, estado, fecha_alta, fecha_modificacion
+          FROM turnos
+         WHERE activo AND id_usuario_alta = :uid AND id_municipio = :mun
+           AND ((estado = 'cancelado' AND causa_cancelacion IS NULL)
+             OR (estado <> 'cancelado' AND confirmacion_pedida_en IS NULL AND confirmado_en IS NULL))
+    """), {"uid": uid, "mun": id_mun})
+    filas = r.fetchall()
+    cambios: list[dict] = []
+    for f in filas:
+        rnd = random.Random(f"{semilla}-t-{f.id_turno}")
+        c = _confirmacion_demo(rnd, _a_utc(f.fecha, f.hora_inicio), f.fecha_alta,
+                               f.estado == "cancelado", f.fecha_modificacion, ahora)
+        if any(c[k] is not None for k in ("cp", "cr", "ce", "cc", "cau")):
+            cambios.append({**c, "id": f.id_turno})
+    out["turnos"] = _resumen(cambios, len(filas))
+    if aplicar and cambios:
+        await db.execute(text("""
+            UPDATE turnos SET confirmacion_pedida_en = :cp, confirmacion_reiterada_en = :cr, confirmado_en = :ce,
+                   cancelado_en = :cc, causa_cancelacion = :cau,
+                   fecha_modificacion = COALESCE(:fm, fecha_modificacion)
+             WHERE id_turno = :id AND activo
+               AND ((estado = 'cancelado' AND causa_cancelacion IS NULL)
+                 OR (estado <> 'cancelado' AND confirmacion_pedida_en IS NULL AND confirmado_en IS NULL))
+        """), cambios)
+
+    # Reservas de entradas
+    r = await db.execute(text("""
+        SELECT rv.id_evento_reserva AS id, e.fecha, e.hora_inicio, (er.codigo = 'cancelada') AS cancelada,
+               rv.fecha_alta, rv.fecha_modificacion
+          FROM evento_reservas rv
+          JOIN eventos e ON e.id_evento = rv.id_evento
+          JOIN estado_reserva er ON er.id_estado_reserva = rv.id_estado_reserva
+         WHERE rv.activo AND rv.id_usuario_alta = :uid AND rv.id_municipio = :mun
+           AND ((er.codigo = 'cancelada' AND rv.causa_cancelacion IS NULL)
+             OR (er.codigo <> 'cancelada' AND rv.confirmacion_pedida_en IS NULL AND rv.confirmado_en IS NULL))
+    """), {"uid": uid, "mun": id_mun})
+    filas = r.fetchall()
+    cambios = []
+    for f in filas:
+        rnd = random.Random(f"{semilla}-r-{f.id}")
+        c = _confirmacion_demo(rnd, _a_utc(f.fecha, f.hora_inicio), f.fecha_alta,
+                               f.cancelada, f.fecha_modificacion, ahora)
+        if any(c[k] is not None for k in ("cp", "cr", "ce", "cc", "cau")):
+            cambios.append({**c, "id": f.id, "canc": bool(f.cancelada)})
+    out["reservas"] = _resumen(cambios, len(filas))
+    if aplicar and cambios:
+        await db.execute(text("""
+            UPDATE evento_reservas SET confirmacion_pedida_en = :cp, confirmacion_reiterada_en = :cr,
+                   confirmado_en = :ce, cancelado_en = :cc, causa_cancelacion = :cau,
+                   fecha_modificacion = COALESCE(:fm, fecha_modificacion)
+             WHERE id_evento_reserva = :id AND activo
+               AND ((CAST(:canc AS boolean) AND causa_cancelacion IS NULL)
+                 OR (NOT CAST(:canc AS boolean) AND confirmacion_pedida_en IS NULL AND confirmado_en IS NULL))
+        """), cambios)
+    if aplicar:
         await db.commit()
     return out

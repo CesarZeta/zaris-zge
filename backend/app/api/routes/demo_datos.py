@@ -85,8 +85,10 @@ class PoblarIn(BaseModel):
     # Tramites: banda del volumen mensual de expedientes.
     tramites_min_mensual: int = Field(60, ge=1, le=600)
     tramites_max_mensual: int = Field(120, ge=1, le=600)
-    # 'poblar' (generar + avanzar) | 'cerrar_atraso' (cierra lo viejo abierto; ignora desde/hasta).
-    modo: Literal["poblar", "cerrar_atraso"] = "poblar"
+    # 'poblar' (generar + avanzar) | 'cerrar_atraso' (cierra lo viejo abierto; ignora desde/hasta) |
+    # 'completar_confirmacion' (pasada unica: historia de confirmacion y causa de cancelacion de los
+    # turnos y reservas demo ya generados; dry-run salvo `aplicar`; ignora desde/hasta/modulos).
+    modo: Literal["poblar", "cerrar_atraso", "completar_confirmacion"] = "poblar"
     # cerrar_atraso: False = dry-run (solo conteos). True = escribe.
     aplicar: bool = False
     dias_atraso: int = Field(21, ge=7, le=365)
@@ -217,6 +219,9 @@ async def _ejecutar_corrida(id_corrida: str, body: PoblarIn, desde: date, hasta:
             await fijar_municipio(db, await municipio_demo(db))
             if body.modo == "cerrar_atraso":
                 await _correr_atraso(db, body, modulos, resultado)
+            elif body.modo == "completar_confirmacion":
+                resultado["confirmacion"] = await demo_atencion.completar_confirmacion_demo(
+                    db, aplicar=body.aplicar, semilla=body.semilla)
             else:
                 await _correr_poblar(db, body, desde, hasta, modulos, resultado)
         corrida["estado"] = "ok"
@@ -251,6 +256,9 @@ async def _ejecutar_corrida(id_corrida: str, body: PoblarIn, desde: date, hasta:
                              "(En auditoría / Auditado + retrabajos) y las envejece en 'avanzar'. "
                              "Desde 2026-10-21: cierres SLA-aware (60-85 % dentro del SLA por mes), "
                              "OT operativas, modulo 'tramites' y modo 'cerrar_atraso'."},
+        422: {"description": "Cuerpo invalido. `modo='completar_confirmacion'` (2026-12-07: pasada unica de "
+                             "confirmaciones y causas de cancelacion demo, dry-run salvo `aplicar`) es un valor "
+                             "del Literal: un deploy viejo lo rechaza con 422 en vez de correr 'poblar'."},
         409: {"description": "Rango invalido (desde > hasta o mayor a 45 dias), o ya hay una "
                              "corrida en curso en esta instancia"},
     },
@@ -302,7 +310,7 @@ async def poblar_demo(
         "modulos": sorted(modulos),
         "generar": body.generar,
         "avanzar": body.avanzar,
-        "aplicar": body.aplicar if body.modo == "cerrar_atraso" else None,
+        "aplicar": body.aplicar if body.modo != "poblar" else None,
         "consulta": f"/api/v1/demo/poblar/{id_corrida}",
         "resultado": None,
         "error": None,
