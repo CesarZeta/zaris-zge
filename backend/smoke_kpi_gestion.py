@@ -247,6 +247,123 @@ async def parte_b(c, ha, anio: int) -> None:
             await db.rollback()
 
 
+# ── C. Endpoints, permisos y alcance ────────────────────────────────────────────────────────────
+
+K = "/api/v1/bi/kpi"
+
+
+def _esperado(cn: dict, g) -> dict:
+    """KPI de cada familia de la gestión g, recalculado desde los conteos con las fórmulas."""
+    from app.services.kpi_gestion import FAMILIAS, FUENTES, combinar, kpi_fuente
+    out = {}
+    for fam in FAMILIAS:
+        fuentes = {}
+        for fuente, (familia, pesos) in FUENTES.items():
+            if familia != fam:
+                continue
+            x = next((r for r in cn[fuente] if r["id_gestion"] == g), None)
+            fuentes[fuente] = kpi_fuente(x["partes"] if x else {}, pesos, x["volumen"] if x else 0)
+        out[fam] = combinar(fuentes)["kpi"]
+    return out
+
+
+async def parte_c(c, ha, hn3, anio: int, sup: dict, sql) -> None:
+    from app.api.routes import bi as bi_mod
+    from app.api.routes.bi_kpi import conteos
+    from app.core.sistema import SesionSistema
+
+    print("C. Endpoints")
+    p = {"anio": anio}
+    for ruta in ("resumen", "evolucion", "gestiones", "catalogo/gestiones"):
+        r = await c.get(f"{K}/{ruta}", headers=ha, params=p if ruta != "catalogo/gestiones" else None)
+        check(f"admin /{ruta}: 200", r.status_code == 200, r.text[:300])
+    check("sin sesión: 401", (await c.get(f"{K}/resumen")).status_code == 401)
+    check("nivel 3: 403", (await c.get(f"{K}/resumen", headers=hn3)).status_code == 403)
+    check("anio basura: 422", (await c.get(f"{K}/resumen", headers=ha, params={"anio": 3_000_000_000})).status_code == 422)
+
+    r = await c.get(f"{K}/resumen", headers=ha, params={"anio": anio + 1})
+    j = r.json() if r.status_code == 200 else {}
+    check("período futuro: 200 y sin KPI", r.status_code == 200 and j["eventuales"]["kpi"] is None
+          and j["programados"]["kpi"] is None, r.text[:300])
+
+    f = {"anio": anio, "meses": None, "desde": None, "hasta": None, "id_area": None, "id_subarea": None}
+    bi_mod._ALCANCE_SUBAREA.set(None)
+    async with SesionSistema() as db:
+        cn = await conteos(db, f, M, ("gestion",))
+    gest = (await c.get(f"{K}/gestiones", headers=ha, params=p)).json()
+    check("/gestiones trae filas", len(gest) > 0, gest)
+    malos = []
+    for fila in gest:
+        esp = _esperado(cn, fila["id_gestion"])
+        if fila["eventuales"]["kpi"] != esp["eventuales"] or fila["programados"]["kpi"] != esp["programados"]:
+            malos.append((fila["gestion"], fila["eventuales"]["kpi"], fila["programados"]["kpi"], esp))
+    check("cada fila de /gestiones = fórmulas sobre los conteos", not malos, malos[:3])
+    check("familia sin volumen: KPI None (no 0)",
+          all(fila[fam]["kpi"] is None for fila in gest for fam in ("eventuales", "programados") if fila[fam]["volumen"] == 0))
+    check("al menos una gestión tiene una sola familia",
+          any((fila["eventuales"]["volumen"] == 0) != (fila["programados"]["volumen"] == 0) for fila in gest))
+    check("cada fila trae `ant`", all("ant" in fila["eventuales"] and "ant" in fila["programados"] for fila in gest))
+    check("nombres de gestión con texto", all(fila["gestion"] for fila in gest))
+
+    g = max((x for x in gest if x["id_gestion"]), key=lambda x: x["eventuales"]["volumen"] + x["programados"]["volumen"])
+    r = await c.get(f"{K}/resumen", headers=ha, params={**p, "id_subarea": g["id_gestion"]})
+    j = r.json()
+    check("/resumen de una gestión = su fila de /gestiones",
+          j["eventuales"]["kpi"] == g["eventuales"]["kpi"] and j["programados"]["kpi"] == g["programados"]["kpi"],
+          (j["eventuales"]["kpi"], j["programados"]["kpi"], g["eventuales"]["kpi"], g["programados"]["kpi"]))
+    check("/resumen trae las fuentes con sus componentes",
+          set(j["eventuales"]["fuentes"]) == {"reclamos", "tramites"} and set(j["programados"]["fuentes"]) == {"turnos", "entradas"}
+          and "puntualidad" in j["programados"]["fuentes"]["turnos"]["componentes"], list(j["programados"]["fuentes"]))
+    tot = (await c.get(f"{K}/resumen", headers=ha, params=p)).json()
+    check("/resumen del municipio: volumen = suma de /gestiones",
+          tot["eventuales"]["volumen"] == sum(x["eventuales"]["volumen"] for x in gest)
+          and tot["programados"]["volumen"] == sum(x["programados"]["volumen"] for x in gest))
+    r = await c.get(f"{K}/resumen", headers=ha, params={"anio": anio, "meses": "11"})
+    check("/resumen de noviembre trae el período anterior", r.status_code == 200 and r.json()["anterior"] is not None, r.text[:200])
+
+    r = await c.get(f"{K}/evolucion", headers=ha)
+    ev = r.json()
+    check("/evolucion: hasta 12 meses ordenados", 0 < len(ev) <= 12 and [x["mes"] for x in ev] == sorted(x["mes"] for x in ev), ev[:2])
+    check("/evolucion: fuentes por mes", all(set(x["fuentes"]) == {"reclamos", "tramites", "turnos", "entradas"} for x in ev))
+
+    cat = (await c.get(f"{K}/catalogo/gestiones", headers=ha)).json()
+    check("catálogo: incluye las gestiones con datos", {x["id_gestion"] for x in gest if x["id_gestion"]} <= {x["id_subarea"] for x in cat},
+          ({x["id_gestion"] for x in gest}, [x["id_subarea"] for x in cat]))
+
+    print("   Alcance del supervisor")
+    sub_orig = sup["id_subarea"]
+    from app.core.auth import create_access_token
+    hs = {"Authorization": "Bearer " + create_access_token({"sub": str(sup["id_usuario"]), "mun": M, "sf": True})}
+    try:
+        await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=g["id_gestion"], a=sup["id_agente"])
+        r = await c.get(f"{K}/gestiones", headers=hs, params=p)
+        check("supervisor: /gestiones solo su gestión", r.status_code == 200 and [x["id_gestion"] for x in r.json()] == [g["id_gestion"]],
+              r.text[:300])
+        r = await c.get(f"{K}/resumen", headers=hs, params=p)
+        check("supervisor: /resumen = su gestión", r.status_code == 200 and r.json()["eventuales"]["kpi"] == g["eventuales"]["kpi"]
+              and r.json()["programados"]["kpi"] == g["programados"]["kpi"], r.text[:300])
+        vacia = (await sql("""SELECT s.id_subarea FROM subarea s WHERE s.id_municipio = :m AND s.activo
+               AND NOT EXISTS (SELECT 1 FROM tipo_reclamo x WHERE x.id_subarea = s.id_subarea)
+               AND NOT EXISTS (SELECT 1 FROM tipo_tramite x WHERE x.id_subarea = s.id_subarea)
+               AND NOT EXISTS (SELECT 1 FROM tramite x WHERE x.id_subarea_actual = s.id_subarea)
+               AND NOT EXISTS (SELECT 1 FROM tipo_prestacion x WHERE x.id_subarea = s.id_subarea)
+               AND NOT EXISTS (SELECT 1 FROM espacios_agenda x WHERE x.id_subarea = s.id_subarea)
+               AND NOT EXISTS (SELECT 1 FROM eventos x WHERE x.id_subarea = s.id_subarea)
+             ORDER BY 1 LIMIT 1""", m=M))[0]["id_subarea"]
+        await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=vacia, a=sup["id_agente"])
+        r = await c.get(f"{K}/resumen", headers=hs, params=p)
+        j = r.json() if r.status_code == 200 else {}
+        check("gestión vacía: /resumen sin KPI ni volumen", r.status_code == 200 and j["eventuales"]["kpi"] is None
+              and j["programados"]["kpi"] is None and j["eventuales"]["volumen"] == 0 and j["programados"]["volumen"] == 0, r.text[:300])
+        for ruta in ("gestiones", "catalogo/gestiones"):
+            r = await c.get(f"{K}/{ruta}", headers=hs, params=p if ruta == "gestiones" else None)
+            check(f"gestión vacía: /{ruta} vacío", r.status_code == 200 and r.json() == [], r.text[:300])
+        r = await c.get(f"{K}/evolucion", headers=hs)
+        check("gestión vacía: /evolucion vacía", r.status_code == 200 and r.json() == [], r.text[:300])
+    finally:
+        await sql("UPDATE agentes SET id_subarea = :s WHERE id_agente = :a", s=sub_orig, a=sup["id_agente"])
+
+
 async def main() -> None:
     parte_a()
     import httpx
@@ -256,14 +373,31 @@ async def main() -> None:
     from app.core.sistema import SesionSistema
     from app.main import app
 
-    async with SesionSistema() as db:
-        admin = (await db.execute(text(
-            "SELECT id_usuario FROM usuarios WHERE id_municipio = :m AND nivel_acceso = 1 AND activo "
-            "AND NOT COALESCE(debe_cambiar_password, FALSE) ORDER BY id_usuario LIMIT 1"), {"m": M})).scalar()
-    ha = {"Authorization": "Bearer " + create_access_token({"sub": str(admin), "mun": M, "sf": True})}
+    async def sql(q: str, **p):
+        async with SesionSistema() as db:
+            r = await db.execute(text(q), p)
+            filas = r.mappings().all() if r.returns_rows else []
+            await db.commit()
+            return [dict(x) for x in filas]
+
+    def tok(uid):
+        return {"Authorization": "Bearer " + create_access_token({"sub": str(uid), "mun": M, "sf": True})}
+
+    usuario = ("SELECT id_usuario FROM usuarios WHERE id_municipio = :m AND nivel_acceso = :n AND activo "
+               "AND NOT COALESCE(debe_cambiar_password, FALSE) ORDER BY id_usuario LIMIT 1")
+    ha = tok((await sql(usuario, m=M, n=1))[0]["id_usuario"])
+    hn3 = tok((await sql(usuario, m=M, n=3))[0]["id_usuario"])
+    sup = (await sql("""
+        SELECT u.id_usuario, ag.id_agente, ag.id_subarea FROM usuarios u
+          JOIN agentes ag ON ag.id_usuario = u.id_usuario AND ag.activo AND ag.id_subarea IS NOT NULL
+         WHERE u.id_municipio = :m AND u.activo AND u.nivel_acceso = 2 AND NOT u.es_jerarquico
+           AND NOT COALESCE(u.debe_cambiar_password, FALSE)
+           AND NOT EXISTS (SELECT 1 FROM usuario_modulos x WHERE x.id_usuario = u.id_usuario AND x.activo)
+         ORDER BY u.id_usuario LIMIT 1""", m=M))[0]
     anio = date.today().year
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=180) as c:
         await parte_b(c, ha, anio)
+        await parte_c(c, ha, hn3, anio, sup, sql)
     print(f"\n{sum(RES)}/{len(RES)} OK")
     sys.exit(0 if all(RES) else 1)
 
