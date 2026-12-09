@@ -387,8 +387,100 @@ async def test_vecino_sin_cambios(c, x: Ctx) -> None:
     check(r.status_code == 200, "lista propia 200", f"{r.status_code}")
 
 
+
+# ── Task 6 ──────────────────────────────────────────────────────────────────
+
+MSG_PEDIDO_SIN_QUIEN_RESPONDA = ("Nadie puede responder este pedido en nombre de la empresa: revisá sus representantes "
+                                 "en la ficha de la empresa")
+
+
+async def _email(id_c: int) -> str:
+    return (await q1("SELECT email FROM ciudadanos WHERE id_ciudadano = :c", c=id_c))["email"]
+
+
+async def test_pedido_sin_quien_responda(c, x: Ctx) -> None:
+    print("[8] Pedido a una empresa donde nadie puede responder: 422")
+    tv = await _tramite_ventanilla(x, x.emp_ajena)   # sin vinculados
+    r = await c.post(f"/api/v1/tramites/{tv['numero']}/pedidos", headers=x.ha,
+                     json={"texto": "Necesitamos el plano", "pide_archivo": False})
+    check(r.status_code == 422 and r.json().get("detail") == MSG_PEDIDO_SIN_QUIEN_RESPONDA, "sin vinculados 422",
+          f"{r.status_code} {r.text[:200]}")
+    # Solo un Contacto autorizado: tampoco.
+    v = await ejecutar("INSERT INTO ciudadano_empresa (id_ciudadano, id_empresa, id_tipo_representacion, activo, "
+                       "id_municipio) VALUES (:c, :e, :t, TRUE, :m) RETURNING id",
+                       c=x.ajeno, e=x.emp_ajena, t=x.tipos["Contacto Autorizado"], m=x.mun)
+    r = await c.post(f"/api/v1/tramites/{tv['numero']}/pedidos", headers=x.ha,
+                     json={"texto": "Necesitamos el plano", "pide_archivo": False})
+    check(r.status_code == 422, "solo Contacto autorizado 422", f"{r.status_code} {r.text[:200]}")
+    await ejecutar("DELETE FROM ciudadano_empresa WHERE id = :i", i=v["id"])
+
+
+async def test_pedido_y_avisos(c, x: Ctx) -> None:
+    print("[9] Pedido a la empresa: avisos a cada vinculado y mail a la empresa; responde el Representante Legal")
+    tv = await _tramite_ventanilla(x, x.emp)
+    MAILS.clear()
+    r = await c.post(f"/api/v1/tramites/{tv['numero']}/pedidos", headers=x.ha,
+                     json={"texto": "Necesitamos el plano", "pide_archivo": False})
+    check(r.status_code == 200, "pedido 200", f"{r.status_code} {r.text[:200]}")
+    avisos = await qn("SELECT id_ciudadano, url_destino FROM ciudadano_aviso WHERE recurso_tipo = 'tramite' "
+                      "AND recurso_id = :t AND tipo = 'tramite_pedido'", t=tv["id"])
+    quienes = {a["id_ciudadano"] for a in avisos}
+    check(quienes == {x.rl, x.ca}, "aviso al Representante Legal y al Contacto autorizado", str(avisos))
+    check(all(a["url_destino"] == f"/tramites/{tv['id']}?empresa={x.emp}" for a in avisos), "link con la empresa",
+          str(avisos))
+    dest = {m["to"] for m in MAILS}
+    check({await _email(x.rl), await _email(x.ca), "empresa-smoke@example.com"} <= dest,
+          "mails a los dos y a la casilla de la empresa", str(dest))
+    p = await q1("SELECT id_tramite_pedido FROM tramite_pedido_iniciador WHERE id_tramite = :t AND estado = 'abierto'",
+                 t=tv["id"])
+    r = await c.post(f"/api/v1/publico/tramites/{tv['id']}/pedidos/{p['id_tramite_pedido']}/responder",
+                     headers=x.h["rl"], data={"texto": "Adjuntamos el plano", "empresa": str(x.emp)})
+    check(r.status_code == 200, "responde el Representante Legal 200", f"{r.status_code} {r.text[:200]}")
+    f = await q1("SELECT estado, id_ciudadano_responde FROM tramite_pedido_iniciador WHERE id_tramite_pedido = :p",
+                 p=p["id_tramite_pedido"])
+    check(f["estado"] == "respondido" and f["id_ciudadano_responde"] == x.rl, "respondido, con quién", str(f))
+    m = await q1("SELECT id_ciudadano_actor FROM tramite_movimiento WHERE id_tramite = :t AND tipo = 'respuesta_iniciador'",
+                 t=tv["id"])
+    check(m and m["id_ciudadano_actor"] == x.rl, "movimiento con el representante", str(m))
+    r = await c.get(f"/api/v1/publico/tramites/{tv['id']}", headers=x.h["ca"], params={"empresa": x.emp})
+    hist = [h["texto"] for h in r.json().get("historial", [])] if r.status_code == 200 else []
+    check(any("respondió el pedido" in h for h in hist), "el historial dice quién respondió", str(hist))
+
+
+async def test_fin_ventanilla_solo_mail_empresa(c, x: Ctx) -> None:
+    print("[10] Fin de un trámite de ventanilla sin vinculados: solo el mail a la empresa")
+    tv = await _tramite_ventanilla(x, x.emp_ajena)
+    await ejecutar("UPDATE tramite SET resultado = 'aprobado' WHERE id_tramite = :t", t=tv["id"])
+    MAILS.clear()
+    await _ciclo_vida.al_terminar(tv["id"], con_email=True)
+    dest = [m["to"] for m in MAILS]
+    check(dest == ["empresa-smoke@example.com"], "un mail, a la empresa", str(dest))
+    n = await q1("SELECT count(*) AS n FROM ciudadano_aviso WHERE recurso_tipo = 'tramite' AND recurso_id = :t",
+                 t=tv["id"])
+    check(n["n"] == 0, "sin avisos en ninguna bandeja", str(n))
+
+
+async def test_encuesta_empresa(c, x: Ctx) -> None:
+    print("[11] Encuesta: al representante del trámite; sin representante, no sale")
+    from app.services import encuestas_service as svc_enc
+    r = await _iniciar(c, x, "rl", emp=x.emp)
+    idt = r.json()["id_tramite"] if r.status_code == 201 else None
+    tv = await _tramite_ventanilla(x, x.emp)
+    for t_ in (idt, tv["id"]):
+        await ejecutar("UPDATE tramite SET resultado = 'aprobado' WHERE id_tramite = :t", t=t_)
+    async with AsyncSessionLocal() as s:
+        envio, motivo = await svc_enc.crear_envio_para_tramite(s, idt)
+    e = await q1("SELECT id_ciudadano FROM encuesta_envio WHERE id_tramite = :t", t=idt)
+    check(e is not None and e["id_ciudadano"] == x.rl, "encuesta al representante", f"{motivo} {e}")
+    async with AsyncSessionLocal() as s:
+        envio, motivo = await svc_enc.crear_envio_para_tramite(s, tv["id"])
+    check(envio is None, "ventanilla sin representante: no sale", str(motivo))
+
+
 CASOS = [test_ajena_404_en_todas, test_iniciar_representante_legal, test_contacto_autorizado,
-         test_representacion_e_identidad, test_lista_y_documentos, test_baja_corta_acceso, test_vecino_sin_cambios]
+         test_representacion_e_identidad, test_lista_y_documentos, test_baja_corta_acceso, test_vecino_sin_cambios,
+         test_pedido_sin_quien_responda, test_pedido_y_avisos, test_fin_ventanilla_solo_mail_empresa,
+         test_encuesta_empresa]
 
 
 async def main() -> int:

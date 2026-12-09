@@ -443,11 +443,14 @@ async def crear_envio_para_tramite(db: AsyncSession, id_tramite: int):
     try:
         r = (await db.execute(text("""
             SELECT t.id_tramite, t.resultado, t.iniciador_tipo,
-                   t.id_ciudadano_iniciador AS id_ciudadano, t.id_municipio,
+                   CASE WHEN t.iniciador_tipo = 'empresa' THEN t.id_ciudadano_representante
+                        ELSE t.id_ciudadano_iniciador END AS id_ciudadano, t.id_municipio,
                    COALESCE(t.id_subarea_actual, ag.id_subarea) AS id_subarea,
                    c.email AS email_ciudadano
               FROM tramite t
-              LEFT JOIN ciudadanos c ON c.id_ciudadano = t.id_ciudadano_iniciador
+              LEFT JOIN ciudadanos c ON c.id_ciudadano = CASE WHEN t.iniciador_tipo = 'empresa'
+                                                             THEN t.id_ciudadano_representante
+                                                             ELSE t.id_ciudadano_iniciador END
               LEFT JOIN agentes ag ON ag.id_agente = t.id_agente_actual
              WHERE t.id_tramite = :id AND t.activo = TRUE
              LIMIT 1
@@ -458,7 +461,8 @@ async def crear_envio_para_tramite(db: AsyncSession, id_tramite: int):
         if not await encuestas_estan_activas(db, id_municipio=r["id_municipio"]):
             logger.info("crear_envio_tramite: encuestas desactivadas, skip tramite=%s", id_tramite)
             return None, MOTIVO_DESACTIVADAS
-        if r["iniciador_tipo"] != "ciudadano" or not r["id_ciudadano"] \
+        # Trámite de empresa (2026-12-09): la encuesta va al representante que figura en el trámite.
+        if r["iniciador_tipo"] not in ("ciudadano", "empresa") or not r["id_ciudadano"] \
                 or r["resultado"] not in ("aprobado", "rechazado"):
             logger.info("crear_envio_tramite: tramite=%s no aplica (iniciador=%s resultado=%s)",
                         id_tramite, r["iniciador_tipo"], r["resultado"])

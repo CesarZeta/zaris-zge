@@ -619,6 +619,14 @@ async def notificar_comentario_a_tomador(
         return 0
 
 
+async def _vinculados_de(db: AsyncSession, id_empresa: Optional[int]) -> list[tuple[str, str]]:
+    """(email, nombre) de los vinculados de la empresa con cuenta del portal (trámites de empresa)."""
+    if not id_empresa:
+        return []
+    from app.services.tramites.destinatarios import vinculados_con_cuenta
+    return [(v.get("email"), v.get("nombre") or "") for v in await vinculados_con_cuenta(db, int(id_empresa))]
+
+
 async def notificar_inicio_a_iniciador(
     db: AsyncSession,
     id_tramite: int,
@@ -635,13 +643,14 @@ async def notificar_inicio_a_iniciador(
         if not tramite or tramite.get("iniciador_tipo") not in ("ciudadano", "empresa"):
             return 0
         if tramite["iniciador_tipo"] == "ciudadano":
-            destinatario = tramite.get("email_ciudadano_ini")
-            nombre = (tramite.get("nombre_ciudadano_ini") or "").split(" ")[0]
+            destinos = [(tramite.get("email_ciudadano_ini"), (tramite.get("nombre_ciudadano_ini") or "").split(" ")[0])]
         else:
-            destinatario = tramite.get("email_empresa_ini")
-            nombre = tramite.get("nombre_empresa_ini") or ""
+            # Empresa: su casilla, como siempre, y cada vinculado con cuenta del portal (2026-12-09).
+            destinos = [(tramite.get("email_empresa_ini"), tramite.get("nombre_empresa_ini") or "")]
+            destinos += await _vinculados_de(db, tramite.get("id_empresa_iniciadora"))
+        destinos = [(e.strip(), n) for e, n in destinos if (e or "").strip()]
         numero = tramite["numero_expediente"]
-        if not (destinatario or "").strip():
+        if not destinos:
             logger.info("notificar_inicio %s: iniciador sin email, no se envia", numero)
             return 0
         id_mun = tramite["id_municipio"]
@@ -655,17 +664,18 @@ async def notificar_inicio_a_iniciador(
         brand = await branding_municipio(db, id_mun)
         muni_nombre = brand.get("municipio_nombre") or (await db.execute(text(
             "SELECT nombre FROM municipios WHERE id_municipio = :m"), {"m": id_mun})).scalar() or ""
-        kwargs = dict(to=destinatario.strip(), nombre=nombre, numero_expediente=numero,
-                      tipo_nombre=tramite.get("tipo_nombre") or "trámite", municipio_nombre=muni_nombre,
-                      portal_url=portal, municipio_logo_url=brand.get("municipio_logo_url"),
-                      id_municipio=id_mun)
-        if background_tasks is not None:
-            background_tasks.add_task(enviar_mail_inicio_tramite, **kwargs)
-        else:
-            await enviar_mail_inicio_tramite(**kwargs)
-        logger.info("notificar_inicio %s: email a %s (%s)", numero, tramite["iniciador_tipo"],
-                    mask_email(destinatario))
-        return 1
+        for destinatario, nombre in destinos:
+            kwargs = dict(to=destinatario, nombre=nombre, numero_expediente=numero,
+                          tipo_nombre=tramite.get("tipo_nombre") or "trámite", municipio_nombre=muni_nombre,
+                          portal_url=portal, municipio_logo_url=brand.get("municipio_logo_url"),
+                          id_municipio=id_mun)
+            if background_tasks is not None:
+                background_tasks.add_task(enviar_mail_inicio_tramite, **kwargs)
+            else:
+                await enviar_mail_inicio_tramite(**kwargs)
+            logger.info("notificar_inicio %s: email a %s (%s)", numero, tramite["iniciador_tipo"],
+                        mask_email(destinatario))
+        return len(destinos)
     except Exception as e:
         logger.error("notificar_inicio_a_iniciador FALLO (tramite=%s): %s", id_tramite, e, exc_info=True)
         return 0
@@ -734,39 +744,39 @@ async def notificar_estado_final_a_iniciador(
         # --- Iniciador vecino (ciudadano/empresa): solo email ---
         if iniciador in ("ciudadano", "empresa"):
             if iniciador == "ciudadano":
-                destinatario = tramite.get("email_ciudadano_ini")
-                nombre_dest = tramite.get("nombre_ciudadano_ini")
+                destinos = [(tramite.get("email_ciudadano_ini"), tramite.get("nombre_ciudadano_ini"))]
             else:
-                destinatario = tramite.get("email_empresa_ini")
-                nombre_dest = tramite.get("nombre_empresa_ini")
-            if not destinatario:
+                # Empresa: su casilla, como siempre, y cada vinculado con cuenta del portal (2026-12-09).
+                destinos = [(tramite.get("email_empresa_ini"), tramite.get("nombre_empresa_ini"))]
+                destinos += await _vinculados_de(db, tramite.get("id_empresa_iniciadora"))
+            destinos = [(e, n) for e, n in destinos if (e or "").strip()]
+            if not destinos:
                 logger.info(
                     "notificar_estado_final %s: iniciador %s sin email, no se envia",
                     numero, iniciador,
                 )
                 return 0
 
-            asunto = f"Tu tramite {numero} — {estado_etiqueta}"
-            cuerpo_html = (
-                f"<p>Hola {nombre_dest or ''},</p>"
-                f"<p>{mensaje}</p>"
-                f"<p>Numero de expediente: <strong>{numero}</strong><br>"
-                f"Tipo: {tipo_nombre}<br>Estado: {estado_etiqueta}</p>"
-            )
-            cuerpo_text = f"{mensaje}\n\nExpediente: {numero}\nEstado: {estado_etiqueta}"
+            for destinatario, nombre_dest in destinos:
+                asunto = f"Tu tramite {numero} — {estado_etiqueta}"
+                cuerpo_html = (
+                    f"<p>Hola {nombre_dest or ''},</p>"
+                    f"<p>{mensaje}</p>"
+                    f"<p>Numero de expediente: <strong>{numero}</strong><br>"
+                    f"Tipo: {tipo_nombre}<br>Estado: {estado_etiqueta}</p>"
+                )
+                cuerpo_text = f"{mensaje}\n\nExpediente: {numero}\nEstado: {estado_etiqueta}"
 
-            async def _enviar() -> None:
-                await enviar_mail(destinatario, asunto, cuerpo_html, cuerpo_text)
-
-            if background_tasks is not None:
-                background_tasks.add_task(_enviar)
-            else:
-                await _enviar()
-            logger.info(
-                "notificar_estado_final %s [%s]: email a %s (%s)",
-                numero, estado_etiqueta, iniciador, mask_email(destinatario),
-            )
-            return 1
+                # Argumentos explícitos: una clausura en el bucle mandaría todo al último destinatario.
+                if background_tasks is not None:
+                    background_tasks.add_task(enviar_mail, destinatario, asunto, cuerpo_html, cuerpo_text)
+                else:
+                    await enviar_mail(destinatario, asunto, cuerpo_html, cuerpo_text)
+                logger.info(
+                    "notificar_estado_final %s [%s]: email a %s (%s)",
+                    numero, estado_etiqueta, iniciador, mask_email(destinatario),
+                )
+            return len(destinos)
 
         return 0
     except Exception as e:

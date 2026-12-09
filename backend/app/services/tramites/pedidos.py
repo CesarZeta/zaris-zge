@@ -21,6 +21,11 @@ from app.core.database import AsyncSessionLocal
 from app.core.urls import url_portal_vecino
 from app.services.notificaciones import citar_texto
 from app.services.cuenta_vecino import MSG_SIN_CUENTA, vecino_tiene_cuenta
+from app.services.tramites.destinatarios import alguien_puede_responder
+
+MSG_PEDIDO_SIN_QUIEN_RESPONDA = (
+    "Nadie puede responder este pedido en nombre de la empresa: revisá sus representantes en la ficha de la empresa"
+)
 from app.services.tramites import movimientos as svc_mov
 
 logger = logging.getLogger("zaris.tramites.pedidos")
@@ -41,9 +46,18 @@ async def crear_pedido(
     `tramite` es la fila (ya bloqueada por el llamador) con `es_final` del estado actual.
     422 si el iniciador no es un ciudadano con cuenta, si está archivado, en estado final o ya hay
     un pedido abierto. Devuelve el id del pedido."""
-    if tramite.get("iniciador_tipo") != "ciudadano" or not tramite.get("id_ciudadano_iniciador"):
-        raise HTTPException(422, "Solo se puede pedir algo al vecino cuando el trámite lo inició un ciudadano.")
-    if not await vecino_tiene_cuenta(db, tramite["id_ciudadano_iniciador"]):
+    if tramite.get("iniciador_tipo") == "empresa" and tramite.get("id_empresa_iniciadora"):
+        # Trámite de empresa: solo si alguien puede responder por ella (spec 2026-12-09 §5.6).
+        exige = bool((await db.execute(
+            text("SELECT tt.exige_representacion_validada FROM tramite t "
+                 "JOIN tipo_tramite_version v ON v.id_tipo_tramite_version = t.id_tipo_tramite_version "
+                 "JOIN tipo_tramite tt ON tt.id_tipo_tramite = v.id_tipo_tramite WHERE t.id_tramite = :t"),
+            {"t": tramite["id_tramite"]})).scalar())
+        if not await alguien_puede_responder(db, id_empresa=tramite["id_empresa_iniciadora"], exige_validacion=exige):
+            raise HTTPException(422, MSG_PEDIDO_SIN_QUIEN_RESPONDA)
+    elif tramite.get("iniciador_tipo") != "ciudadano" or not tramite.get("id_ciudadano_iniciador"):
+        raise HTTPException(422, "Solo se puede pedir algo al iniciador cuando el trámite lo inició un vecino o una empresa.")
+    elif not await vecino_tiene_cuenta(db, tramite["id_ciudadano_iniciador"]):
         raise HTTPException(422, MSG_SIN_CUENTA)
     if tramite.get("fecha_archivado") is not None:
         raise HTTPException(422, "El trámite está archivado.")
@@ -200,7 +214,7 @@ async def _avisar(id_tramite: int, titulo_fn) -> None:
     try:
         async with AsyncSessionLocal() as db:
             d = await svc_ciclo._datos_para_vecino(db, id_tramite)
-            if not d or d.get("iniciador_tipo") != "ciudadano":
+            if not d or d.get("iniciador_tipo") not in ("ciudadano", "empresa"):
                 return
             url = await url_portal_vecino(db, d["id_municipio"])
         titulo, cuerpo = titulo_fn(d)

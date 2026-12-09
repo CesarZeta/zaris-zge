@@ -61,10 +61,11 @@ logger = logging.getLogger("zaris.tramites.ciclo_vida")
 
 RESULTADO_POR_ACCION = {"aprobar": "aprobado", "rechazar": "rechazado"}
 RESULTADOS_CON_ENCUESTA = ("aprobado", "rechazado")
-def url_pwa_tramite(id_tramite: int) -> str:
+def url_pwa_tramite(id_tramite: int, id_empresa: Optional[int] = None) -> str:
     """Ruta de la app del vecino que abre el trámite (fase 3, 2026-11-22). Los avisos viejos
-    conservan `/alertas`, que la app sigue manejando."""
-    return f"/tramites/{id_tramite}"
+    conservan `/alertas`, que la app sigue manejando. Un trámite de empresa lleva la empresa
+    (trámites de empresa, 2026-12-09): la app la necesita para pedirlo."""
+    return f"/tramites/{id_tramite}" + (f"?empresa={id_empresa}" if id_empresa else "")
 
 CFG_ACTIVO = "tramite_desistimiento_activo"
 CFG_SLA_DEFAULT = "tramite_sla_dias_default"
@@ -141,9 +142,26 @@ async def _mail_vecino(dest: str, nombre: Optional[str], asunto: str, cuerpo: st
 
 async def _avisar_vecino(d: dict, tipo_aviso: str, titulo: str, cuerpo: str,
                          *, con_email: bool, url_portal: str = "") -> None:
-    """Bandeja PWA + push (solo ciudadano — la empresa no tiene app) y,
-    si `con_email`, correo al iniciador (ciudadano o empresa). Best-effort."""
+    """Bandeja PWA + push y, si `con_email`, correo al iniciador. Best-effort.
+    Ciudadano: a él. Empresa (2026-12-09): bandeja, push y mail a cada vinculado con cuenta del portal,
+    y el mail a la casilla de la empresa como siempre."""
     id_c = d.get("id_ciudadano_iniciador")
+    if d.get("iniciador_tipo") == "empresa" and d.get("id_empresa_iniciadora"):
+        from app.services.tramites.destinatarios import vinculados_con_cuenta
+        id_e = int(d["id_empresa_iniciadora"])
+        async with AsyncSessionLocal() as db:
+            vinculados = await vinculados_con_cuenta(db, id_e)
+        url = url_pwa_tramite(int(d["id_tramite"]), id_e)
+        cuerpo_v = f"{cuerpo} (Trámite de {d.get('nombre_empresa') or 'la empresa'}.)"
+        for v in vinculados:
+            await registrar_aviso_ciudadano(
+                int(v["id_ciudadano"]), tipo_aviso, titulo, cuerpo_v, url,
+                recurso_tipo="tramite", recurso_id=int(d["id_tramite"]),
+            )
+            await svc_push.enviar_push_ciudadano(int(v["id_ciudadano"]), titulo=titulo, cuerpo=cuerpo_v, url=url)
+            if con_email and v.get("email") and "@" in v["email"]:
+                await _mail_vecino(v["email"], v.get("nombre"), titulo, cuerpo_v, d["numero_expediente"],
+                                   d.get("tipo_nombre") or "trámite", url_portal)
     if d.get("iniciador_tipo") == "ciudadano" and id_c:
         url = url_pwa_tramite(int(d["id_tramite"]))
         await registrar_aviso_ciudadano(
@@ -231,7 +249,7 @@ async def al_terminar(id_tramite: int, *, con_email: bool = False) -> None:
         titulo, cuerpo = _texto_terminacion(d)
         await _avisar_vecino(d, "tramite_estado", titulo, cuerpo, con_email=con_email)
 
-        if d.get("iniciador_tipo") == "ciudadano" and d.get("resultado") in RESULTADOS_CON_ENCUESTA:
+        if d.get("iniciador_tipo") in ("ciudadano", "empresa") and d.get("resultado") in RESULTADOS_CON_ENCUESTA:
             # Import tardio: encuestas_service es pesado y no debe cargarse al importar tramites.
             from app.services import encuestas_service as svc_enc
             async with AsyncSessionLocal() as db2:
