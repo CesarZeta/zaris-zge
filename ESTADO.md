@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-09 (Cesar). **Tablero «KPI de gestión» en Datos** (`/bi/kpi`, sin migración; diseño y plan en `planes/PLAN_KPI_GESTION*.md`) y arreglo de las encuestas de turnos demo que el cron diario dejaba sin crear desde el 21/10. Antes, ese mismo día: confirmación de turnos y entradas en producción.
+**Última actualización:** 2026-12-09 noche (Cesar). Pendientes chicos cerrados: 404 del portal que se actualiza sola, planes de superpowers a `planes/superpowers/`, menores del KPI y satisfacción de entradas en Datos, guard de gestión en reservas de eventos, evento suspendido en portal/historial/Vecino 360, «Confirmado» en la mesa del día y smokes frágiles arreglados de raíz. Antes, ese día: tablero «KPI de gestión» y confirmación de turnos y entradas en producción.
 
 ---
 
