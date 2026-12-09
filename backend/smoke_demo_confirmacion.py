@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import random
 import sys
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 from sqlalchemy import text
@@ -25,7 +26,7 @@ os.environ.setdefault("ENV_FILE", ".env.local")
 from app.core.config import settings  # noqa: E402
 from app.core.sistema import SesionSistema  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services import demo_datos  # noqa: E402
+from app.services import demo_atencion, demo_datos  # noqa: E402
 
 OK = FAIL = 0
 BASE = "/api/v1/demo/poblar"
@@ -76,7 +77,30 @@ async def correr(c: httpx.AsyncClient, H: dict, body: dict) -> dict:
     return j["resultado"]
 
 
+def historias_sin_pedido_pendiente() -> None:
+    """La historia de UNA fila no cancelada nunca queda «pedido sin confirmar» (spec §4.2): o se
+    confirmó con su pedido, o no se le pidió. Función pura, 5000 filas al azar alrededor de ahora."""
+    ahora = datetime(2027, 3, 10, 15, 0, tzinfo=UTC)
+    pendientes = futuras_pend = conf = sin_pedido = 0
+    for i in range(5000):
+        rnd = random.Random(f"smoke-{i}")
+        inicio = ahora + timedelta(hours=rnd.uniform(-24 * 30, 24 * 10))
+        alta = inicio - timedelta(hours=rnd.uniform(0.5, 24 * 20))
+        c = demo_atencion._confirmacion_demo(rnd, inicio, alta, False, None, ahora)
+        if c["cp"] is not None and c["ce"] is None:
+            pendientes += 1
+            futuras_pend += inicio > ahora
+        conf += c["cp"] is not None and c["ce"] is not None
+        sin_pedido += c["cp"] is None
+    check("generador: ninguna fila no cancelada queda con pedido y sin confirmar",
+          pendientes == 0, f"pendientes={pendientes} (futuras={futuras_pend})")
+    check("generador: hay confirmadas con pedido y filas sin pedido", conf > 0 and sin_pedido > 0,
+          f"confirmadas={conf} sin_pedido={sin_pedido}")
+
+
 async def main() -> None:
+    print("== historia de confirmación (función pura) ==")
+    historias_sin_pedido_pendiente()
     H = {"X-Dispatcher-Token": settings.DISPATCHER_TOKEN}
     async with SesionSistema() as db:
         mun = await demo_datos.municipio_demo(db)
@@ -113,12 +137,18 @@ async def main() -> None:
                         check(f"{tabla}: aparece la causa {causa}", d.get(causa, (0,))[0] > 0, str(d))
                 check(f"{tabla}: ningun sin_confirmar tiene confirmado_en", d.get("sin_confirmar", (0, 0))[1] == 0, str(d))
                 check(f"{tabla}: toda cancelada tiene cancelado_en", all(v[3] == v[0] for k, v in d.items() if k != "-"), str(d))
-                check(f"{tabla}: hay confirmados y pedidos", d["-"][1] > 0 and d["-"][2] > 0, str(d["-"]))
+                vig = d.get("-", (0, 0, 0, 0))
+                check(f"{tabla}: hay confirmados y pedidos", vig[1] > 0 and vig[2] > 0, str(vig))
             bad = (await q("""SELECT COUNT(*) n FROM turnos WHERE id_usuario_alta=:u AND causa_cancelacion='sin_confirmar'
                               AND (cancelado_en IS DISTINCT FROM (fecha + hora_inicio) AT TIME ZONE 'America/Argentina/Buenos_Aires' - INTERVAL '24 hours'
                                    OR confirmacion_pedida_en IS DISTINCT FROM (fecha + hora_inicio) AT TIME ZONE 'America/Argentina/Buenos_Aires' - INTERVAL '48 hours')""",
                            u=uid))[0].n
             check("turnos sin_confirmar: pedido = inicio-48 h y cancelado_en = inicio-24 h", bad == 0, f"bad={bad}")
+            pend = (await q("""SELECT COUNT(*) n FROM turnos WHERE id_usuario_alta=:u AND id_municipio=:m
+                                  AND fecha BETWEEN :a AND :b AND estado <> 'cancelado'
+                                  AND confirmacion_pedida_en IS NOT NULL AND confirmado_en IS NULL""",
+                            u=uid, m=mun, a=d0, b=d1 + timedelta(days=7)))[0].n
+            check("turnos no cancelados: ninguno con pedido y sin confirmar", pend == 0, f"pendientes={pend}")
             check("ciudadano_aviso no crece con el generador",
                   (await q("SELECT COUNT(*) n FROM ciudadano_aviso"))[0].n == avisos0)
 
@@ -126,7 +156,8 @@ async def main() -> None:
         antes = await estado(uid, mun)
         dry = (await correr(c, H, {"modo": "completar_confirmacion", "semilla": 7}))["confirmacion"]
         print("   dry-run:", dry)
-        check("dry-run: aplicado=false y hay filas a completar", dry["aplicado"] is False, str(dry))  # 0 a completar si ya se aplico antes
+        # (puede haber 0 filas a completar si la pasada ya se aplicó antes: no se exige que haya)
+        check("dry-run: aplicado=false", dry["aplicado"] is False, str(dry))
         check("dry-run no escribe", await estado(uid, mun) == antes)
         ap = (await correr(c, H, {"modo": "completar_confirmacion", "semilla": 7, "aplicar": True}))["confirmacion"]
         print("   aplicada:", ap)
@@ -137,7 +168,8 @@ async def main() -> None:
             check(f"{tabla}: sin_confirmar sin confirmado_en", d.get("sin_confirmar", (0, 0))[1] == 0, str(d))
             for causa in ("vecino", "municipio", "sin_confirmar"):
                 check(f"{tabla}: tras la pasada aparece la causa {causa}", d.get(causa, (0,))[0] > 0, str(d))
-            check(f"{tabla}: lo no cancelado no tiene cancelado_en", d["-"][3] == 0, str(d["-"]))
+            check(f"{tabla}: lo no cancelado no tiene cancelado_en", d.get("-", (0, 0, 0, 0))[3] == 0,
+                  str(d.get("-")))
         huerf = (await q("""SELECT COUNT(*) n FROM turnos WHERE id_usuario_alta=:u AND estado='cancelado' AND causa_cancelacion IS NULL""", u=uid))[0].n
         check("turnos demo cancelados sin causa = 0", huerf == 0, f"huerfanos={huerf}")
         ap2 = (await correr(c, H, {"modo": "completar_confirmacion", "semilla": 7, "aplicar": True}))["confirmacion"]

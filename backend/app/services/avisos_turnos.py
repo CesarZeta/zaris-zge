@@ -297,11 +297,12 @@ async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
                                   ahora: Optional[datetime] = None) -> dict:
     """Una pasada del proceso automático (spec §4 y §6.4) para un municipio, en este orden:
 
-    1. Desistir: con pedido hecho hace 12 h o más, sin confirmar, que empieza en las próximas 24 h
-       (y todavía no empezó) → cancelado con causa `sin_confirmar` y aviso «desistido».
+    1. Desistir: con pedido hecho hace 12 h o más, sin confirmar, cuenta activada, que empieza en las
+       próximas 24 h (y todavía no empezó) → cancelado con causa `sin_confirmar` y aviso «desistido».
     2. Pedir: sin pedido ni confirmación, cuenta activada, inicio entre 24 h y 48 h → aviso «confirmar».
        A una reserva sin código se le genera (el correo lleva a la página por código).
-    3. Reiterar: con pedido, sin confirmar ni segundo pedido, inicio entre 24 h y 36 h → «último aviso».
+    3. Reiterar: con pedido, sin confirmar ni segundo pedido, cuenta activada, inicio entre 24 h y 36 h
+       → «último aviso».
     4. Recordar: confirmados, para mañana, reservados antes de hoy → «recordatorio».
 
     Cada paso marca primero (FOR UPDATE SKIP LOCKED, tope por corrida), commitea y avisa después,
@@ -358,8 +359,10 @@ async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
     # 1. Desistir. Se toman las filas y el servicio repite las condiciones en su UPDATE (CAS).
     turnos: list[int] = []
     entradas: list[int] = []
+    # Con la cuenta activada, como el pedido: una cuenta sin activar nunca se desiste (spec §4.2), aunque
+    # tenga un pedido marcado (los datos demo, o una cuenta que se desactivó después del pedido).
     sin_confirmar = ("x.confirmado_en IS NULL AND x.confirmacion_pedida_en IS NOT NULL "
-                     "AND x.confirmacion_pedida_en <= CAST(:margen AS timestamptz)")
+                     "AND x.confirmacion_pedida_en <= CAST(:margen AS timestamptz) AND " + _ACTIVADA)
     if con_turnos:
         for i in await ids(f"""
                 SELECT x.id_turno {_TURNO_VIGENTE} AND {sin_confirmar} AND {entre(_INICIO_TURNO, 'ahora', 'vence')}
@@ -399,7 +402,7 @@ async def procesar_confirmaciones(db: AsyncSession, id_municipio: int,
     # 3. Último aviso, una sola vez.
     def reiterable(inicio: str) -> str:
         return ("x.confirmado_en IS NULL AND x.confirmacion_pedida_en IS NOT NULL "
-                "AND x.confirmacion_reiterada_en IS NULL AND "
+                "AND x.confirmacion_reiterada_en IS NULL AND " + _ACTIVADA + " AND "
                 + _PEDIDO_ANTES_DEL_SEGUNDO.format(inicio=inicio, h=conf.HORAS_SEGUNDO_PEDIDO))
     turnos = await ids(f"""
         UPDATE turnos SET confirmacion_reiterada_en = CAST(:ahora_z AS timestamptz) WHERE id_turno IN (

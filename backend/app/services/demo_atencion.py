@@ -426,7 +426,10 @@ def _confirmacion_demo(rnd: random.Random, inicio: datetime, alta: datetime,
     """Historia de confirmacion creible de UN turno o reserva (todo en UTC).
     Devuelve cp/cr/ce/cc/cau (pedida, reiterada, confirmado, cancelado_en, causa) y, solo
     para `sin_confirmar`, `fm` (la fecha de la cancelacion). `sin_confirmar` nunca tiene
-    `ce`: tiene el pedido y `cc = inicio - 24 h`. `cau` solo en lo cancelado (CHECK)."""
+    `ce`: tiene el pedido y `cc = inicio - 24 h`. `cau` solo en lo cancelado (CHECK).
+    Lo no cancelado nunca queda «pedido sin confirmar»: o se confirmo (con su pedido) o no se
+    le pidio (cuenta sin activar, o todavia no llego a las 48 h). Asi el proceso automatico
+    real no encuentra filas demo para desistir ni reiterar (spec §4.2)."""
     out: dict = {"cp": None, "cr": None, "ce": None, "cc": None, "cau": None, "fm": None}
     pedido = inicio - timedelta(hours=48)
     segundo = inicio - timedelta(hours=36)
@@ -451,14 +454,15 @@ def _confirmacion_demo(rnd: random.Random, inicio: datetime, alta: datetime,
         return out
     if pedido > ahora:
         return out
+    if rnd.random() >= PROB_CONFIRMA:
+        return out  # sin pedido: la cuenta no estaba activada (no se pide ni se desiste)
     out["cp"] = pedido
-    if rnd.random() < PROB_CONFIRMA:
-        if rnd.random() < PROB_REITERADA and segundo <= ahora:
-            out["cr"] = segundo
-            ce = segundo + timedelta(hours=rnd.uniform(0.5, 10))
-        else:
-            ce = pedido + timedelta(hours=rnd.uniform(0.25, 11))
-        out["ce"] = min(ce, ahora, inicio - timedelta(hours=24))
+    if rnd.random() < PROB_REITERADA and segundo <= ahora:
+        out["cr"] = segundo
+        ce = segundo + timedelta(hours=rnd.uniform(0.5, 10))
+    else:
+        ce = pedido + timedelta(hours=rnd.uniform(0.25, 11))
+    out["ce"] = min(ce, ahora, inicio - timedelta(hours=24))
     return out
 
 

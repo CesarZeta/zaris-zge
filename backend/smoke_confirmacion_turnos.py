@@ -665,6 +665,12 @@ async def main() -> int:
                 return out
 
             async def reservar_portal(candidatos) -> tuple:
+                # Un turno por día: se saltean los días en que el vecino ya tiene uno reservado (datos de
+                # otras pruebas locales), si no el portal responde 409 y el caso falla por el entorno.
+                ocupados = {str(f["fecha"]) for f in await sql(
+                    "SELECT DISTINCT fecha FROM turnos WHERE id_ciudadano = :c AND activo AND estado = 'reservado' "
+                    "AND fecha >= :h", c=VECINO, h=hoy_local())}
+                candidatos = [x for x in candidatos if x[1]["fecha"] not in ocupados]
                 r = None
                 for p, s in candidatos[:12]:
                     r = await c.post("/api/v1/publico/turnos/reservar", headers={**HV, **xff()}, json={
@@ -987,6 +993,29 @@ async def main() -> int:
                   [(a["titulo"], a["url_destino"]) for a in av] == [("Confirmá tu entrada", "/entradas")]
                   and "Confirmala antes del" in av[0]["mensaje"]
                   and "la entrada se libera para otro vecino" in av[0]["mensaje"], av)
+
+            # Cuenta sin activar con un pedido ya marcado (los datos demo lo escriben sin mirar la cuenta):
+            # ni se desiste ni se le reitera, y no recibe ningún aviso (spec §4.2).
+            G = base(1060)
+            MAILS.clear()
+            PUSH.clear()
+            t_sa_des = await turno_en(G + timedelta(hours=23), ciudadano=otro)
+            await pedido_hace("turnos", t_sa_des, G, 13)
+            ir_sa_des = await nueva_reserva(await evento_en(G + timedelta(hours=23)), ciudadano=otro)
+            await pedido_hace("evento_reservas", ir_sa_des, G, 13)
+            t_sa_seg = await turno_en(G + timedelta(hours=35), ciudadano=otro)
+            await pedido_hace("turnos", t_sa_seg, G, 12)
+            r = await correr(G)
+            f, fr = await turno(t_sa_des), await reserva(ir_sa_des)
+            check("cuenta sin activar, pedido hace 13 h, a 23 h: no se desiste (turno ni entrada)",
+                  r.get("desistidos") == 0 and f["estado"] == "reservado" and f["causa_cancelacion"] is None
+                  and fr["codigo"] == "reservada" and fr["causa_cancelacion"] is None,
+                  (r, f["estado"], fr["codigo"]))
+            check("cuenta sin activar, con pedido, a 35 h: no se le reitera", r.get("segundos") == 0
+                  and (await turno(t_sa_seg))["confirmacion_reiterada_en"] is None, r)
+            check("y no se le crea ningún aviso, correo ni notificación",
+                  not await avisos("turno", t_sa_des) and not await avisos("entrada", ir_sa_des)
+                  and not await avisos("turno", t_sa_seg) and not MAILS and not PUSH, (MAILS, PUSH))
 
             Fh = base(1050, time(23, 30))
             MAILS.clear()
