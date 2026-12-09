@@ -73,7 +73,7 @@ Quinta tarjeta de la landing de Datos: **«KPI de gestión»** (`/bi/kpi`), con 
      - el desglose de sus componentes, cada uno con su valor y su peso;
      - el volumen y cuántas encuestas respondidas tiene.
    - Debajo, una fila chica por fuente (reclamos / trámites, turnos / entradas) con el KPI de cada una.
-2. **Evolución.** Las dos líneas de los últimos 12 meses, con los meses que tienen datos. Respetan área y gestión, e ignoran el período (como las series del Ejecutivo). Toggle para ver los componentes de cada KPI.
+2. **Evolución.** Las dos líneas de los últimos 12 meses, con los meses que tienen datos. Respetan área y gestión, e ignoran el período (como las series del Ejecutivo). Toggle «KPI | Por fuente» para ver la línea de reclamos, trámites, turnos y entradas *(decisión de Claude: los componentes por mes ya se ven en los Ejecutivos y en Atención)*.
 3. **Gestiones.**
    - Barras horizontales del KPI por gestión, con toggle Eventuales | Programados.
    - Tabla ordenable (§23): gestión, KPI de eventuales y de programados con su variación, los componentes y el volumen.
@@ -105,7 +105,7 @@ Reglas de visualización de Datos: etiqueta de total en toda viz, pastilla oscur
 Desde el 2026-10-21 el generador no crea encuestas para los turnos. El cron diario reserva por adelantado y después `avanzar_pendientes_atencion` completa el turno el mismo día. En ese momento la encuesta «todavía no salió» (`_desenlace` espera 24 h) y ninguna corrida posterior la crea.
 
 - **Datos en prod:** 237 envíos en octubre, 37 en noviembre y 5 en diciembre. Hasta septiembre había ~330 por mes.
-- **Arreglo:** `avanzar_pendientes_atencion` suma un paso que busca los turnos demo cumplidos sin encuesta, con la atención terminada hace más de un día y dentro de la ventana de 120 días, y les crea la encuesta. La decisión de si la reciben y la respuesta salen de un sorteo con semilla en el id del turno, así es idempotente (re-correrlo no suma más). Nunca nace `pendiente`.
+- **Arreglo:** `avanzar_pendientes_atencion` suma un paso que busca los turnos demo cumplidos sin encuesta, con la atención terminada hace más de un día y dentro de los últimos 60 días (ventana corta a propósito: el 15 % de los turnos viejos que no recibió encuesta no se vuelve a sortear; el hueco empezó el 21/10), y les crea la encuesta. La decisión de si la reciben y la respuesta salen de un sorteo con semilla en el id del turno, así es idempotente (re-correrlo no suma más). Nunca nace `pendiente`.
 - **Relleno del hueco:** la primera corrida del cron después del deploy rellena el hueco desde el 21/10.
 - **Antes de construir el tablero:** verificar las otras tres fuentes. Al 2026-12-09, reclamos, trámites y entradas tienen encuestas todos los meses.
 
