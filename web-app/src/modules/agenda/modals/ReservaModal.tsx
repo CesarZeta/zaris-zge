@@ -100,6 +100,11 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
   const puedeReservar = !!cid && !cupoLleno && !crear.isPending
   // Inicio del evento: con menos de 24 h y sin pedido ya no se pide confirmación («No requiere»).
   const inicioEventoMs = inicioLocalMs(detalle.data?.fecha, detalle.data?.hora_inicio)
+  // La confirmación solo corre con el evento vigente: suspendido (cancelado) o finalizado, el backend la
+  // rechaza (409) y el proceso no la pide. Mientras el detalle no cargó tampoco se ofrece «Confirmó» ni
+  // se muestra «Pendiente»; lo ya confirmado se sigue viendo (es un hecho, no una acción).
+  const eventoVigente = !!detalle.data && detalle.data.activo !== false
+    && !['cancelado', 'finalizado'].includes(detalle.data.estado_codigo ?? '')
 
   return (
     <Modal
@@ -197,11 +202,13 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
                   {esDesistido(r.estado_codigo, r.causa_cancelacion) ? <PillDesistido femenino /> : (
                     <span style={{ color: 'var(--fg-3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>· {r.estado_codigo}</span>
                   )}
-                  <EstadoConfirmacion {...r} estado={r.estado_codigo} inicioMs={inicioEventoMs} femenino />
+                  {(eventoVigente || r.confirmado_en) && (
+                    <EstadoConfirmacion {...r} estado={r.estado_codigo} inicioMs={inicioEventoMs} femenino />
+                  )}
                 </div>
                 {r.estado_codigo === 'cancelada' && (r.causa_cancelacion || r.motivo_cancelacion) && (
                   <div style={{ fontSize: 11, color: 'var(--fg-3)' }}>
-                    {r.causa_cancelacion ? CAUSA_ETIQUETA[r.causa_cancelacion] : 'Sin dato de quién la canceló'}
+                    {r.causa_cancelacion ? CAUSA_ETIQUETA.reserva[r.causa_cancelacion] : 'Sin dato de quién la canceló'}
                     {r.motivo_cancelacion && <> · {r.motivo_cancelacion}</>}
                   </div>
                 )}
@@ -210,7 +217,7 @@ export function ReservaModal({ open, onClose, idEvento }: Props) {
                 )}
               </div>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                {puedeConfirmar(r.estado_codigo, r.confirmado_en, inicioEventoMs) && (
+                {eventoVigente && puedeConfirmar(r.estado_codigo, r.confirmado_en, inicioEventoMs) && (
                   <button
                     onClick={() => doConfirmar(r.id_evento_reserva)}
                     disabled={confirmar.isPending && confirmar.variables === r.id_evento_reserva}

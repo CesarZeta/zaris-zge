@@ -8,7 +8,7 @@ const MAX_MOTIVO = 500
 
 const CAUSAS: { valor: CausaCancelacionBackoffice; etiqueta: string; ayuda: string }[] = [
   { valor: 'vecino', etiqueta: 'A pedido del vecino', ayuda: 'El vecino avisó que no va a ir.' },
-  { valor: 'municipio', etiqueta: 'Por decisión del municipio', ayuda: 'Lo decide el municipio (por ejemplo, no puede atenderlo).' },
+  { valor: 'municipio', etiqueta: 'Por decisión del municipio', ayuda: 'Lo decide el municipio (por ejemplo, se suspende la atención o el evento).' },
 ]
 
 interface Props {
@@ -65,7 +65,7 @@ export function CancelarConCausaModal({
         <p style={{ margin: 0, fontSize: 14, color: 'var(--fg-1)', lineHeight: 1.5 }}>{mensaje}</p>
 
         <fieldset style={fieldset}>
-          <legend style={lbl}>¿Quién lo cancela? *</legend>
+          <legend style={lbl}>¿Quién pide la cancelación? *</legend>
           {CAUSAS.map((c) => (
             <label key={c.valor} style={{ ...opcion, ...(causa === c.valor ? opcionActiva : {}) }}>
               <input

@@ -124,7 +124,7 @@ export function TurnoDetalleModal({ turno, onClose }: { turno: Turno | null; onC
             )}
             {turno.estado === 'cancelado' && (
               <Dato label="Cancelado">
-                {turno.causa_cancelacion ? CAUSA_ETIQUETA[turno.causa_cancelacion] : <span style={meta}>Sin dato de quién lo canceló</span>}
+                {turno.causa_cancelacion ? CAUSA_ETIQUETA.turno[turno.causa_cancelacion] : <span style={meta}>Sin dato de quién lo canceló</span>}
               </Dato>
             )}
             {turno.registra_atencion && (

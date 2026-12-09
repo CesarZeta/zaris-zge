@@ -52,11 +52,18 @@ export function puedeConfirmar(
   return inicioMs == null || inicioMs > Date.now()
 }
 
-/** Quién canceló, en palabras (detalle del turno o de la reserva). */
-export const CAUSA_ETIQUETA: Record<CausaCancelacion, string> = {
-  vecino: 'A pedido del vecino',
-  municipio: 'Por decisión del municipio',
-  sin_confirmar: 'No lo confirmó a tiempo',
+/** Quién canceló, en palabras, por clase: el turno (masculino) o la reserva de una entrada (femenino). */
+export const CAUSA_ETIQUETA: Record<'turno' | 'reserva', Record<CausaCancelacion, string>> = {
+  turno: {
+    vecino: 'A pedido del vecino',
+    municipio: 'Por decisión del municipio',
+    sin_confirmar: 'No lo confirmó a tiempo',
+  },
+  reserva: {
+    vecino: 'A pedido del vecino',
+    municipio: 'Por decisión del municipio',
+    sin_confirmar: 'No la confirmó a tiempo',
+  },
 }
 
 /** Gris neutro del «Desistido»: no es el rojo de cancelado. */
