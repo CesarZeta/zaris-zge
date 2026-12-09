@@ -59,11 +59,11 @@ on:
         required: false
         default: 'reclamos,atencion,tramites'
       modo:
-        description: 'poblar (generar + avanzar) | cerrar_atraso (cierra lo viejo abierto)'
+        description: 'poblar (generar + avanzar) | cerrar_atraso (cierra lo viejo abierto) | completar_confirmacion (historia de confirmacion y causas de la demo ya generada)'
         required: false
         default: 'poblar'
       aplicar:
-        description: 'cerrar_atraso: true escribe; false = DRY-RUN (solo conteos)'
+        description: 'cerrar_atraso y completar_confirmacion: true escribe; false = DRY-RUN (solo conteos)'
         required: false
         default: 'false'
       incluir_no_demo:
@@ -119,7 +119,11 @@ jobs:
 
           # 'reclamos,atencion' -> ["reclamos","atencion"] (sin jq: awk)
           MODS_JSON=$(printf '%s' "$MODULOS" | tr -d ' ' | awk -F, '{ for (i=1;i<=NF;i++) printf "%s\"%s\"", (i>1?",":""), $i }')
-          if [ "$MODO" = "cerrar_atraso" ]; then
+          if [ "$MODO" = "completar_confirmacion" ]; then
+            # Pasada unica (mig 149): completa confirmaciones y causas de cancelacion de los turnos
+            # y reservas demo ya generados. Ignora modulos y fechas; aplicar=false es DRY-RUN.
+            PAYLOAD=$(printf '{"modo":"completar_confirmacion","aplicar":%s}' "$APLICAR")
+          elif [ "$MODO" = "cerrar_atraso" ]; then
             PAYLOAD=$(printf '{"modo":"cerrar_atraso","aplicar":%s,"incluir_no_demo":%s,"rebalancear_sla":%s,"modulos":[%s]}' "$APLICAR" "$NO_DEMO" "$REBALANCEAR" "$MODS_JSON")
           elif [ -n "$DESDE" ] && [ -n "$HASTA" ]; then
             PAYLOAD=$(printf '{"desde":"%s","hasta":"%s","modulos":[%s]}' "$DESDE" "$HASTA" "$MODS_JSON")
