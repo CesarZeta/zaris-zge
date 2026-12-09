@@ -53,9 +53,12 @@ async def main() -> None:
             filas = (await db.execute(text("""
                 SELECT t.id_turno FROM turnos t
                  WHERE t.activo AND t.estado = 'cumplido' AND t.id_usuario_alta = :uid AND t.id_municipio = :mun
-                 ORDER BY t.fecha DESC, t.id_turno DESC LIMIT 2"""), {"uid": uid, "mun": cat.id_municipio})).scalars().all()
-            check("hay dos turnos demo cumplidos en local", len(filas) == 2, filas)
-            viejo, reciente = filas
+                 ORDER BY t.fecha DESC, t.id_turno DESC LIMIT 40"""), {"uid": uid, "mun": cat.id_municipio})).scalars().all()
+            # El «viejo» es uno al que el sorteo le da encuesta: así se ejercita el camino que la crea.
+            con_encuesta = [i for i in filas if random.Random(i).random() < 0.85]
+            check("hay turnos demo cumplidos en local", len(filas) >= 2 and con_encuesta, len(filas))
+            viejo = con_encuesta[0]
+            reciente = next(i for i in filas if i != viejo)
             await db.execute(text("""
                 DELETE FROM encuesta_respuesta WHERE id_envio IN (
                     SELECT id_encuesta_envio FROM encuesta_envio WHERE id_turno = ANY(:ids))"""), {"ids": [viejo, reciente]})
@@ -70,8 +73,8 @@ async def main() -> None:
 
             print("1. Primera corrida")
             n1 = await completar_encuestas_turnos(db, cat, uid, ahora)
-            check("crea al menos una encuesta (hay turnos atrasados)", n1 >= 1, n1)
             espera_viejo = 1 if random.Random(viejo).random() < 0.85 else 0
+            check("cuenta al menos la del turno de prueba", n1 >= 1 and espera_viejo == 1, (n1, espera_viejo))
             n_viejo = (await db.execute(text(
                 "SELECT COUNT(*) FROM encuesta_envio WHERE id_turno = :id AND activo"), {"id": viejo})).scalar()
             check("turno de hace 3 días: encuesta según el sorteo con semilla en su id", n_viejo == espera_viejo,
