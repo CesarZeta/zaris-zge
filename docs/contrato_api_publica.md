@@ -221,7 +221,9 @@ Una sola consulta para la pantalla «Historial»: reclamos, turnos, entradas, tr
 
 - **Después de la baja** el token deja de valer (401) y nada le escribe a la persona salvo el correo que confirma la baja.
 - **Login de una cuenta dada de baja**: con la clave correcta, **403** con el texto «Tu cuenta está dada de baja. Si querés volver, usá «Ya estoy registrado» en la pantalla de registro.»; con otra clave, el 401 de siempre.
-- **Volver**: `POST /publico/alta/activar-existente` (la misma pantalla «Ya estoy registrado») reabre la cuenta y manda el correo de activación; el vecino elige una clave nueva en `/activar`. Conserva su número de usuario.
+- **Volver**: `POST /publico/alta/activar-existente` (la misma pantalla «Ya estoy registrado») manda el correo de activación; la cuenta sigue de baja hasta que el vecino elige una clave nueva en `/activar` (`confirmar-correo` acepta ese token). Conserva su número de usuario.
+- **Sesiones**: el token del vecino lleva `iat`; uno emitido antes de la última activación (antes de la baja) da 401.
+- **El login de una cuenta de baja** también se bloquea tras 5 intentos fallidos.
 
 ---
 
