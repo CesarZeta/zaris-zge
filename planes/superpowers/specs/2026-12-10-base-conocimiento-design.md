@@ -71,7 +71,7 @@ Columnas, iguales en las dos (más los campos estándar de §10):
 | `pregunta` | `TEXT NOT NULL` | Como la escribiría el vecino: «¿Cómo cancelo un turno?». |
 | `respuesta` | `TEXT NOT NULL` | Texto plano; párrafos separados por una línea en blanco. Sin HTML ni Markdown. |
 | `palabras_clave` | `TEXT` NULL | Sinónimos y formas coloquiales separados por coma («pozo, bache, hundimiento»). |
-| `enlace` | `VARCHAR` NULL | Ruta del portal o módulo del backoffice para un botón «Ir a…» («/turnos»). Se valida contra la lista de pantallas. |
+| `enlace` | `VARCHAR` NULL | **Código de pantalla** (de la misma lista que `pantalla`) para un botón «Ir a…»; el portal lo traduce a su ruta. Al guardar un código y no una URL, no puede llevar a un sitio externo. **[Claude, al planificar]** |
 | `enlace_texto` | `VARCHAR` NULL | Texto del botón («Ir a Mis turnos»). |
 | `orden` | `INTEGER DEFAULT 0` | Orden dentro del tema. |
 | `codigo` | `VARCHAR` UNIQUE, solo en la global | Clave estable de la pregunta de ZARIS («turnos.cancelar»), para que una migración la ubique y la corrija sin depender del id. **[Claude]** |
