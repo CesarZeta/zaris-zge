@@ -116,11 +116,12 @@ _COLUMNAS = "tema, pantalla, pregunta, respuesta, enlace, enlace_texto, orden, b
 _UNION = f"""
     SELECT 'g' || id_ayuda_pregunta_global AS id, 'zaris' AS origen, {_COLUMNAS}
       FROM ayuda_pregunta_global
-     WHERE activo AND audiencia = :aud AND (modulo IS NULL OR modulo = ANY(:mods))
+     WHERE activo AND audiencia = :aud AND tema = ANY(:solo_temas) AND (modulo IS NULL OR modulo = ANY(:mods))
     UNION ALL
     SELECT 'm' || id_ayuda_pregunta AS id, 'municipio' AS origen, {_COLUMNAS}
       FROM ayuda_pregunta
-     WHERE activo AND audiencia = :aud AND id_municipio = :mun AND (modulo IS NULL OR modulo = ANY(:mods))
+     WHERE activo AND audiencia = :aud AND id_municipio = :mun AND tema = ANY(:solo_temas)
+       AND (modulo IS NULL OR modulo = ANY(:mods))
 """
 
 _ORDEN_TEMA = "array_position(CAST(:temas AS text[]), tema::text)"
@@ -131,18 +132,30 @@ def _fila(r) -> dict:
             "respuesta": r.respuesta, "enlace": r.enlace, "enlace_texto": r.enlace_texto}
 
 
+def temas_de(audiencia: str) -> list[tuple[str, str]]:
+    """Temas de una audiencia, en el orden en que los muestra el panel."""
+    return TEMAS_INTERNO if audiencia == "interno" else TEMAS_VECINO
+
+
+async def modulos_ayuda_vecino(db: AsyncSession, id_municipio: int) -> list[str]:
+    """Módulos cuyas preguntas ve el vecino: los habilitados en el municipio."""
+    return [m for m in await modulos_habilitados(db, id_municipio) if m in MODULOS_AYUDA]
+
+
 async def buscar_ayuda(db: AsyncSession, id_municipio: int, audiencia: str, q: str | None,
-                       pantalla: str | None, limite: int = 30) -> list[dict]:
-    """Preguntas de ZARIS más las del municipio, de esa audiencia, sin las de módulos que el
-    municipio no tiene. Sin `q`, todas (por tema y orden). Con `q`, por relevancia; si ninguna tiene
+                       pantalla: str | None, modulos: list[str], temas: list[str] | None = None,
+                       limite: int = 30) -> list[dict]:
+    """Preguntas de ZARIS más las del municipio, de esa audiencia. Una pregunta con `modulo` sale solo
+    si ese módulo está en `modulos` (el vecino: los habilitados del municipio; el personal: los que su
+    cuenta puede ver). `temas`, si viene, limita a esos temas (la ayuda del ingreso). Sin `q`, todas (por tema y orden). Con `q`, por relevancia; si ninguna tiene
     todas las palabras, las que tienen alguna. A igual relevancia, primero las de `pantalla`.
 
     La relevancia es ts_rank_cd y no ts_rank: con varias palabras y un prefijo que coincide con más de
     una palabra de la fila («corre…» → «correo», «corregirlo»), ts_rank le da 0 a la fila que mejor
     coincide (caso real «no me llegó el correo»; lo cubre smoke_ayuda.py)."""
-    params = {"aud": audiencia, "mun": id_municipio,
-              "mods": [m for m in await modulos_habilitados(db, id_municipio) if m in MODULOS_AYUDA],
-              "temas": [t for t, _ in TEMAS_VECINO]}
+    orden_temas = [t for t, _ in temas_de(audiencia)]
+    params = {"aud": audiencia, "mun": id_municipio, "mods": list(modulos), "temas": orden_temas,
+              "solo_temas": list(temas) if temas is not None else orden_temas}
     if not (q or "").strip():
         filas = (await db.execute(text(
             f"SELECT * FROM ({_UNION}) p ORDER BY {_ORDEN_TEMA}, orden, pregunta"), params)).fetchall()
