@@ -211,6 +211,18 @@ Una sola consulta para la pantalla «Historial»: reclamos, turnos, entradas, tr
 - **Estados, como en cada pantalla de hoy:** un reclamo en auditoría o auditado es «Resuelto»; un estado oculto de trámite sale como el último visible o «En trámite» sin color (al estado se le suma el resultado: «Finalizado · Aprobado»); turnos «Reservado», «Atendido», «Cancelado», «Ausente», «Llamado»; entradas «Reservada», «Utilizada», «Cancelada». Nada de gestión, canal ni triage.
 - Toque en la app: reclamo `/reclamos/{id}`, trámite `/tramites/{id}`; emergencia, turno y entrada a sus listas.
 
+## 14. Baja de la cuenta y aviso de privacidad (nuevo 2026-12-10, mig 152, Ley 25.326)
+
+| Verbo | Ruta | Auth | Para qué |
+|---|---|---|---|
+| GET | `/api/v1/publico/privacidad` | — | `{resumen, texto, vigente_desde}` del municipio de la dirección (`Origin`). `texto` en párrafos separados por una línea en blanco. Sin versión propia: el texto modelo, con `vigente_desde = null`. |
+| GET | `/api/v1/publico/cuenta/baja/previa` | publico | `{turnos, entradas, reclamos, tramites, empresas}`: lo que el vecino tiene en curso. Turnos y entradas se cancelan con la baja; reclamos y trámites siguen sin avisos; empresas quedan como están. |
+| POST | `/api/v1/publico/cuenta/baja` | publico | `{password}` → `{cancelados: {turnos, entradas}}`. Clave equivocada: **422** «La clave no coincide.» (nunca 401: no debe cerrar la sesión). Ya de baja: 409. |
+
+- **Después de la baja** el token deja de valer (401) y nada le escribe a la persona salvo el correo que confirma la baja.
+- **Login de una cuenta dada de baja**: con la clave correcta, **403** con el texto «Tu cuenta está dada de baja. Si querés volver, usá «Ya estoy registrado» en la pantalla de registro.»; con otra clave, el 401 de siempre.
+- **Volver**: `POST /publico/alta/activar-existente` (la misma pantalla «Ya estoy registrado») reabre la cuenta y manda el correo de activación; el vecino elige una clave nueva en `/activar`. Conserva su número de usuario.
+
 ---
 
 ## Autoservicios ANÓNIMOS por token UUID (no requieren login)

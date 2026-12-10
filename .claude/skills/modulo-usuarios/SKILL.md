@@ -62,6 +62,10 @@ Un funcionario existe PRIMERO como persona en la BUC (`ciudadanos.es_funcionario
 - Frontend: `web-app/src/modules/ciudadanos/` (`CiudadanoForm` sección «Funcionario municipal»: tilde solo-admin + `CuentaZarisCampos` inline cuando el tilde está puesto y no hay cuenta; `FormState.zaris_*` en `FormView`, usuario re-propuesto al cambiar nombre/apellido mientras no se edite a mano; `CuentasChips` con **«Reenviar correo de activación»** para la cuenta de vecino pendiente, vía `POST /cuenta-vecino`). No hay botón «Crear cuenta aplicación ZARIS» ni `CuentaZarisModal` (borrados 2026-10-13).
 - Smoke in-process: `backend/smoke_cuentas_funcionario.py` (63 casos, incluye la ficha demo, mail MOCK capturado parcheando `app.services.email.enviar_mail`). Manuales: `docs/manual_alta_ciudadanos.html` §4 y `docs/manual_app_agentes.html`.
 
+### Cuenta del portal dada de baja (mig 152, 2026-12-10)
+
+Los chips de la ficha (`CuentasChips`, `GET /buc/ciudadanos/{id}/cuentas`) muestran `estado = "baja"` con fecha y quién la dio (`baja_origen` vecino/municipio, `baja_por`). Solo un administrador (`esAdministrador`) ve «Dar de baja la cuenta del portal» (`BajaCuentaVecinoModal`: lista lo que tiene en curso, motivo obligatorio de 5 a 500, cierra al confirmar). Con la cuenta de baja, «Reenviar correo de activación» pide confirmar en una ventana (solo con la conformidad del vecino) y la reabre. La cuenta ZARIS de un funcionario no cambia con la baja de su cuenta de vecino. Reglas completas en la skill `modulo-app-vecinos` → «Baja de la cuenta y aviso de privacidad».
+
 ### Super administrador (IT-01 F3, planes/PLAN_MULTI_MUNICIPIO_F3.md)
 
 - **Cuenta:** nivel 0 sin municipio (`ck_usuarios_municipio_nivel`, mig 127). No aparece en ningún listado de un municipio, y su id da 404 desde cualquier municipio (filtro por municipio, R3).
