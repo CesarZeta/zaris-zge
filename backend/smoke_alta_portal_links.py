@@ -52,6 +52,7 @@ settings.API_PUBLIC_BASE_URL = BASE_IN_PROCESS    # el link del mail se sigue in
 
 # Preparación y verificación como dueño de la base: no pasa por la barrera (IT-01 F6).
 from app.core.sistema import SesionSistema as AsyncSessionLocal  # noqa: E402
+from app.middleware import rate_limit as _rate_limit  # noqa: E402
 from app.main import app  # noqa: E402
 import app.services.email as email_mod  # noqa: E402
 
@@ -108,6 +109,12 @@ async def _captura_enviar_mail(to: str, subject: str, body_html: str, body_text:
                                from_override: str | None = None) -> bool:
     mails.append({"to": to, "subject": subject, "html": body_html, "text": body_text or ""})
     return True
+
+
+async def ejecutar(sql: str, **params) -> None:
+    async with AsyncSessionLocal() as s:
+        await s.execute(text(sql), params)
+        await s.commit()
 
 
 async def dni_libre() -> str:
@@ -206,10 +213,12 @@ async def main() -> int:
         check("4f. verificar con el token gastado → 400 con botón al alta", r.status_code == 400
               and f'href="{url_alta}"' in r.text, short(r))
 
-        # ── 5. Ingreso con DNI o con número de usuario ─────────────────────────────────
+        # ── 5. Ingreso con DNI, número de usuario o correo (correo: César, 2026-10-23) ──
         tok = ""
         for nombre, cuerpo in (("DNI", {"identificador": dni}), ("DNI con puntos", {"identificador": f"{dni[:2]}.{dni[2:5]}.{dni[5:]}"}),
-                               ("número de usuario", {"identificador": str(numero)}), ("campo viejo `dni`", {"dni": dni})):
+                               ("número de usuario", {"identificador": str(numero)}), ("campo viejo `dni`", {"dni": dni}),
+                               ("correo", {"identificador": email}),
+                               ("correo con mayúsculas y espacios", {"identificador": f"  {email.upper()} "})):
             r = await c.post("/api/v1/publico/auth/login", json={**cuerpo, "password": PASSWORD})
             ok = r.status_code == 200 and r.json()["ciudadano"]["numero_usuario"] == numero
             check(f"5a. login con {nombre}", ok, short(r))
@@ -218,6 +227,12 @@ async def main() -> int:
         check("5b. número correcto, clave mala → 401", r.status_code == 401, short(r))
         r = await c.post("/api/v1/publico/auth/login", json={"identificador": "123456789", "password": PASSWORD})
         check("5c. ni DNI ni usuario → 400 con el motivo", r.status_code == 400 and "número de usuario" in r.text, short(r))
+        # Los casos de ingreso suman más de 10 por minuto desde la misma IP: se reinicia el límite.
+        _rate_limit._buckets.clear()
+        r = await c.post("/api/v1/publico/auth/login", json={"identificador": "vecina@sin-dominio", "password": PASSWORD})
+        check("5c2. correo mal escrito → 400 con el motivo", r.status_code == 400 and "correo" in r.text, short(r))
+        r = await c.post("/api/v1/publico/auth/login", json={"identificador": email, "password": "otra-clave"})
+        check("5c3. correo correcto, clave mala → 401", r.status_code == 401, short(r))
         for ruta in ("/api/v1/publico/auth/me", "/api/v1/publico/perfil"):
             r = await c.get(ruta, headers={"Authorization": f"Bearer {tok}"})
             check(f"5e. {ruta} informa el número", r.status_code == 200 and r.json().get("numero_usuario") == numero, short(r))
@@ -225,11 +240,19 @@ async def main() -> int:
         r = await c.post("/api/v1/publico/auth/recuperar-password", json={"identificador": str(numero)})
         check("5f. recuperar con el número de usuario manda el correo", r.status_code == 200 and len(mails) == 1
               and mails[0]["to"] == email, f"{short(r)} {len(mails)}")
+        await ejecutar("UPDATE ciudadano_credencial SET fecha_ultimo_email_recovery = NULL WHERE numero_usuario = :n "
+                       "AND id_ciudadano = (SELECT id_ciudadano FROM ciudadanos WHERE doc_nro = :d)", n=numero, d=dni)
+        mails.clear()
+        r = await c.post("/api/v1/publico/auth/recuperar-password", json={"identificador": email.upper()})
+        check("5f2. recuperar con el correo manda el correo", r.status_code == 200 and len(mails) == 1
+              and mails[0]["to"] == email, f"{short(r)} {len(mails)}")
 
         # ── 5g. Dos activaciones a la vez no repiten número ───────────────────────────
         tokens = []
+        dnis_5g = []
         for _ in range(2):
             d2 = await dni_libre()
+            dnis_5g.append(d2)
             mails.clear()
             await asyncio.sleep(0)
             r = await c.post("/api/v1/publico/alta/cuenta", json={**body, "doc_nro": d2, "cuil": cuil_valido(d2),
@@ -241,6 +264,27 @@ async def main() -> int:
         nums = [x.json()["ciudadano"]["numero_usuario"] for x in rs if x.status_code == 200]
         check("5g. dos activaciones simultáneas: números distintos", len(nums) == 2 and len(set(nums)) == 2,
               f"{[short(x) for x in rs]}")
+
+        # ── 5h. Correo repetido en dos fichas del municipio: no se elige una al azar ──
+        _rate_limit._buckets.clear()
+        # La BUC no exige correo único: con dos cuentas con el mismo, el ingreso y la recuperación
+        # por correo no entran a ninguna (DNI y número de usuario siguen andando).
+        otro = dnis_5g[0]
+        correo_otro = f"alta.portal.{otro}@example.com"
+        await ejecutar("UPDATE ciudadanos SET email = :e WHERE doc_nro = :d", e=email, d=otro)
+        try:
+            r = await c.post("/api/v1/publico/auth/login", json={"identificador": email, "password": PASSWORD})
+            check("5h. correo de dos cuentas → 401 (no entra a ninguna)", r.status_code == 401, short(r))
+            mails.clear()
+            await ejecutar("UPDATE ciudadano_credencial SET fecha_ultimo_email_recovery = NULL "
+                           "WHERE id_ciudadano = (SELECT id_ciudadano FROM ciudadanos WHERE doc_nro = :d)", d=dni)
+            r = await c.post("/api/v1/publico/auth/recuperar-password", json={"identificador": email})
+            check("5h2. recuperar con un correo de dos cuentas → 200 sin mandar nada", r.status_code == 200 and not mails,
+                  f"{short(r)} {len(mails)}")
+            r = await c.post("/api/v1/publico/auth/login", json={"identificador": dni, "password": PASSWORD})
+            check("5h3. con el DNI sigue entrando", r.status_code == 200, short(r))
+        finally:
+            await ejecutar("UPDATE ciudadanos SET email = :e WHERE doc_nro = :d", e=correo_otro, d=otro)
 
         # ── 6. Token inexistente (uuid al azar): 400 con botón a la alta, sin 500 ─────
         r = await c.get(f"/api/v1/publico/alta/verificar?token={uuid.uuid4()}&m={slug}")

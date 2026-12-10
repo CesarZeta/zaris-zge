@@ -45,8 +45,8 @@ class ReenviarActivacionIn(BaseModel):
 
 
 class LoginCiudadanoIn(BaseModel):
-    """`identificador` = DNI (7 u 8 dígitos) o número de usuario (6). `dni` es el nombre viejo."""
-    identificador: str = Field(..., min_length=6, max_length=12,
+    """`identificador` = DNI (7 u 8 dígitos), número de usuario (6) o correo. `dni` es el nombre viejo."""
+    identificador: str = Field(..., min_length=6, max_length=254,
                                validation_alias=AliasChoices("identificador", "dni"))
     password: str = Field(..., min_length=1, max_length=72)
 
@@ -58,7 +58,8 @@ class LoginCiudadanoOut(BaseModel):
 
 
 class RecuperarPasswordIn(BaseModel):
-    identificador: str = Field(..., min_length=6, max_length=12,
+    """Mismo identificador que el ingreso: DNI, número de usuario o correo."""
+    identificador: str = Field(..., min_length=6, max_length=254,
                                validation_alias=AliasChoices("identificador", "dni"))
 
 

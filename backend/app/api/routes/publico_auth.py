@@ -86,15 +86,44 @@ def _validar_dni(dni: str) -> str:
     return limpio
 
 
+_IDENTIFICADOR_INVALIDO = "Ingresá tu DNI (7 u 8 dígitos), tu número de usuario (6 dígitos) o tu correo"
+_PATRON_CORREO = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _es_correo(identificador: str) -> bool:
+    return "@" in (identificador or "")
+
+
+def _clave_identificador(identificador: str) -> str:
+    """El identificador normalizado, para el límite de intentos: un correo en minúsculas, si no
+    los dígitos (con solo dígitos, todos los ingresos por correo compartirían un cupo)."""
+    if _es_correo(identificador):
+        return "correo:" + identificador.strip().lower()
+    return _solo_digitos(identificador)
+
+
 def _condicion_identificador(identificador: str) -> tuple[str, dict]:
-    """Condición SQL del ingreso: número de usuario (6 dígitos, mig 143) o DNI (7 u 8)."""
+    """Condición SQL del ingreso: correo de la ficha (con «@», César 2026-10-23), número de usuario
+    (6 dígitos, mig 143) o DNI (7 u 8). El correo no es único en la BUC: quien llama trata más de
+    una coincidencia como ninguna (`_una_sola`)."""
+    if _es_correo(identificador):
+        correo = identificador.strip().lower()
+        if not _PATRON_CORREO.fullmatch(correo):
+            raise HTTPException(status_code=400, detail=_IDENTIFICADOR_INVALIDO)
+        return "LOWER(TRIM(c.email)) = :ident", {"ident": correo}
     limpio = _solo_digitos(identificador)
     if len(limpio) == 6:
         return "cc.numero_usuario = :ident", {"ident": int(limpio)}
     if 7 <= len(limpio) <= 8:
         return "c.doc_nro = :ident", {"ident": limpio}
-    raise HTTPException(status_code=400,
-                        detail="Ingresá tu DNI (7 u 8 dígitos) o tu número de usuario (6 dígitos)")
+    raise HTTPException(status_code=400, detail=_IDENTIFICADOR_INVALIDO)
+
+
+def _una_sola(res):
+    """La fila del identificador, o None si no hay ninguna o hay más de una (un correo repetido en
+    dos fichas del municipio): nunca se elige una cuenta al azar."""
+    filas = res.fetchmany(2)
+    return filas[0] if len(filas) == 1 else None
 
 
 def _ciudadano_a_basico(row, numero_usuario: int | None = None) -> CiudadanoBasicoOut:
@@ -322,13 +351,13 @@ async def reenviar_activacion(
 
 @router.post("/login", response_model=LoginCiudadanoOut)
 async def login_ciudadano(data: LoginCiudadanoIn, request: Request, db: AsyncSession = Depends(get_db)):
-    """Login con DNI o número de usuario + password. Lockout 5 intentos = 15 minutos."""
+    """Login con DNI, número de usuario o correo + password. Lockout 5 intentos = 15 minutos."""
     # Rate limit por IP y por DNI ANTES de tocar la DB/bcrypt: complementa el
     # lockout por-cuenta (que no frena un ataque distribuido por muchas cuentas
     # desde una IP). Claves prefijadas por flujo (§5).
     _ip = get_real_ip(request)
     check_rate_limit(f"vecinologin-ip:{_ip}", max_requests=10, window_seconds=60)
-    check_rate_limit(f"vecinologin-dni:{_solo_digitos(data.identificador)}", max_requests=6, window_seconds=60)
+    check_rate_limit(f"vecinologin-dni:{_clave_identificador(data.identificador)}", max_requests=6, window_seconds=60)
     cond, params = _condicion_identificador(data.identificador)
     invalido = HTTPException(status_code=401, detail="Credenciales inválidas")
     # Una cuenta por municipio: se busca en el municipio de la dirección de origen.
@@ -347,7 +376,7 @@ async def login_ciudadano(data: LoginCiudadanoIn, request: Request, db: AsyncSes
         """),
         {**params, "mun": id_municipio},
     )
-    row = res.fetchone()
+    row = _una_sola(res)
 
     if not row or not row.c_activo or not row.cc_activo or not row.activado or not row.password_hash:
         raise invalido
@@ -460,7 +489,7 @@ async def recuperar_password(
         """),
         {**params, "mun": id_municipio},
     )
-    row = res.fetchone()
+    row = _una_sola(res)
 
     if not row or not row.activado:
         # anti-enumeracion: no revelamos que no existe / no esta activada

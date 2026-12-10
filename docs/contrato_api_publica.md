@@ -29,12 +29,12 @@ autoservicios anónimos por token bajo `/api/v1/turnos/publico/*` y
 
 | Verbo | Ruta | Auth | Para qué |
 |---|---|---|---|
-| POST | `/login` | — | `{identificador, password}` → JWT scope publico. `identificador` = DNI (7 u 8 dígitos) o **número de usuario** (6, desde 2026-11-24, mig 143); `dni` sigue aceptado como nombre viejo. Lockout: 5 fallidos → 15 min. |
+| POST | `/login` | — | `{identificador, password}` → JWT scope publico. `identificador` = DNI (7 u 8 dígitos), **número de usuario** (6, desde 2026-11-24, mig 143) o **correo** (con «@», sin distinguir mayúsculas, desde 2026-12-10; un correo que figura en dos fichas del municipio no entra a ninguna: 401); `dni` sigue aceptado como nombre viejo. Hasta 254 caracteres. Lockout: 5 fallidos → 15 min. |
 | GET | `/me` | publico | Datos del vecino logueado (incluye `ficha_completa` y `numero_usuario`). |
 | POST | `/confirmar-correo` | — | **2026-11-24.** `{token}` del link del correo: confirma la casilla y deja al vecino dado de alta, sin gastar el token → `{nombre, apellido}`. 400 si no es válido o venció. |
 | POST | `/activar` | — | **Generar el usuario:** `{token, password}` (7 días) → JWT + `ciudadano.numero_usuario`; manda un correo con el número. |
 | POST | `/reenviar-activacion` | — | Reenvía mail. Anti-enumeración: siempre 200. |
-| POST | `/recuperar-password` | — | `{identificador}` (DNI o número de usuario). Pide mail de recovery. Anti-enumeración: siempre 200. |
+| POST | `/recuperar-password` | — | `{identificador}` (DNI, número de usuario o correo). Pide mail de recovery. Anti-enumeración: siempre 200. |
 | POST | `/resetear-password` | — | Aplica nuevo pass con `token_recovery` (24h) → JWT. |
 | GET | `/nacionalidades` | publico | Catálogo para la ficha. |
 | POST | `/registrar` | **agente** | Retirado el 2026-11-24 (410): el agente da de alta con la ficha completa en el backoffice. |
