@@ -225,6 +225,19 @@ Una sola consulta para la pantalla «Historial»: reclamos, turnos, entradas, tr
 - **Sesiones**: el token del vecino lleva `iat`; uno emitido antes de la última activación (antes de la baja) da 401.
 - **El login de una cuenta de baja** también se bloquea tras 5 intentos fallidos.
 
+## 15. Ayuda del portal (base de conocimiento) — `/api/v1/publico/ayuda` (nuevo 2026-12-10, mig 153)
+
+| Verbo | Ruta | Auth | Para qué |
+|---|---|---|---|
+| GET | `/api/v1/publico/ayuda?q=&pantalla=` | — | Preguntas de ayuda para el vecino: las de ZARIS más las del municipio de la dirección (`Origin`), sin las de módulos que el municipio no tiene. |
+
+- **Respuesta:** `{temas: [{codigo, nombre}], preguntas: [{id, origen, tema, pantalla, pregunta, respuesta, enlace, enlace_texto}]}`. `id` es `g<n>` (ZARIS) o `m<n>` (municipio); `origen` es `zaris` o `municipio`. `respuesta` es texto plano, en párrafos separados por una línea en blanco; los teléfonos se muestran tocables.
+- **Sin `q`:** todas, ordenadas por tema (el orden de `temas`) y `orden`. El portal arma «Sobre esta pantalla» con las de `pantalla` = la actual.
+- **Con `q`** (máx. 100 caracteres): las que coinciden, por relevancia, sin importar acentos; la última palabra busca por prefijo («turn» encuentra «turnos»). Si ninguna tiene todas las palabras, vuelven las que tienen alguna. A igual relevancia, primero las de `pantalla`. Hasta 30.
+- **`pantalla` y `enlace`** son códigos de pantalla del portal: `ingreso` (/, /login), `registro`, `activar`, `recuperar` (/recuperar, /resetear-password), `confirmar` (/confirmar/*), `privacidad`, `cuenta_dada_de_baja`, `inicio`, `reclamos`, `reclamo_nuevo`, `reclamo_detalle`, `tramites`, `tramite_nuevo`, `tramite_detalle`, `turnos`, `turno_nuevo`, `entradas`, `eventos` (/entradas/eventos), `emergencias`, `emergencia_nueva`, `historial`, `alertas`, `configuracion`, `datos_personales` (/configuracion/datos-personales), `baja_cuenta` (/configuracion/baja), `empresas`, `empresa_nueva`, `acerca`. `enlace` es la pantalla del botón «Ir a…» (con `enlace_texto`); el portal la traduce a su ruta.
+- **Errores:** 422 si `pantalla` no es de la lista o `q` pasa de 100 caracteres; 429 a las 60 consultas por minuto de una misma IP.
+- **Cache:** `Cache-Control: public, max-age=60`: un cambio en Maestros tarda hasta un minuto en verse.
+
 ---
 
 ## Autoservicios ANÓNIMOS por token UUID (no requieren login)
