@@ -248,10 +248,15 @@ def _build_template_app_vecinos(
     municipio_nombre: str,
     municipio_logo_url: str | None = None,
     cta_color: str = _CTA_COLOR_DEFAULT,
+    privacidad_url: str | None = None,
 ) -> tuple[str, str]:
     """
     Arma (html, text) con el look App Vecinos: sobrio, sin emojis, sin marca ZARIS.
+    `privacidad_url`: si viene, el pie suma «Cómo usamos tus datos» (aviso de privacidad, Ley 25.326).
     """
+    pie_priv_html = (f'<br><a href="{privacidad_url}" style="color:rgba(38,37,30,.6);">Cómo usamos tus datos</a>'
+                     if privacidad_url else "")
+    pie_priv_text = f"\nCómo usamos tus datos: {privacidad_url}" if privacidad_url else ""
     logo_html = ""
     if municipio_logo_url:
         logo_html = (
@@ -295,7 +300,7 @@ def _build_template_app_vecinos(
     </td></tr>
     <tr><td style="padding:16px 32px;text-align:center;border-top:1px solid rgba(38,37,30,.08);font-size:11px;color:rgba(38,37,30,.5);">
       Este mensaje fue enviado por {municipio_nombre}.<br>
-      Si no esperabas este correo, podés ignorarlo.
+      Si no esperabas este correo, podés ignorarlo.{pie_priv_html}
     </td></tr>
   </table>
 </body>
@@ -323,7 +328,7 @@ Si el botón no funciona, copiá y pegá el enlace de arriba en tu navegador.
 
 ---
 Este mensaje fue enviado por {municipio_nombre}.
-Si no esperabas este correo, podés ignorarlo.
+Si no esperabas este correo, podés ignorarlo.{pie_priv_text}
 """
     return html, text
 
@@ -369,6 +374,53 @@ async def enviar_mail_activacion_ciudadano(
     from_header = formatear_remitente(municipio_nombre, _from_address_base())
 
     return await enviar_mail(to=to, subject=subject, body_html=html, body_text=text, from_override=from_header)
+
+
+async def enviar_mail_baja_cuenta(
+    to: str,
+    nombre: str,
+    cancelados: dict,
+    municipio_nombre: str,
+    portal_url: str,
+    municipio_logo_url: str | None = None,
+    *,
+    id_municipio: int,
+) -> bool:
+    """Confirma la baja de la cuenta del portal (Ley 25.326, mig 152). Es el último correo que recibe la
+    persona: sale aunque ya no acepte correos, también cuando la baja la dio un administrador.
+    `cancelados` = {"turnos": [...], "entradas": [...]} con lo que la baja canceló (solo se cuentan)."""
+    import html as _html
+    saludo_nombre = (nombre or "").strip() or "vecino"
+    n_turnos = len(cancelados.get("turnos") or [])
+    n_entradas = len(cancelados.get("entradas") or [])
+    partes = []
+    if n_turnos:
+        partes.append(f"{n_turnos} turno{'s' if n_turnos != 1 else ''}")
+    if n_entradas:
+        partes.append(f"{n_entradas} entrada{'s' if n_entradas != 1 else ''}")
+    cancelado_txt = (f" Cancelamos {' y '.join(partes)} que tenías reservad{'os' if n_turnos else 'as'} "
+                     f"para que el lugar quede libre." if partes else "")
+    portal = (portal_url or "").rstrip("/")
+    html, text = _build_template_app_vecinos(
+        titulo="Tu cuenta del portal está dada de baja",
+        saludo=f"Hola {_html.escape(saludo_nombre)},",
+        parrafo_principal=(
+            f"Tu cuenta del Portal del Ciudadano de {_html.escape(municipio_nombre)} se cerró y no te vamos a "
+            f"escribir más.{cancelado_txt}<br><br>"
+            f"Tus reclamos y trámites siguen su curso, y sus registros se conservan porque el municipio está "
+            f"obligado a guardarlos."
+        ),
+        cta_texto="Ir al Portal del Ciudadano",
+        cta_url=portal or "#",
+        parrafo_extra="Si querés volver, entrá al portal y usá «Ya estoy registrado».",
+        municipio_nombre=municipio_nombre,
+        municipio_logo_url=municipio_logo_url,
+        cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=f"{portal}/privacidad" if portal else None,
+    )
+    from_header = formatear_remitente(municipio_nombre, _from_address_base())
+    return await enviar_mail(to=to, subject=f"Tu cuenta del portal está dada de baja - {municipio_nombre}",
+                             body_html=html, body_text=text, from_override=from_header)
 
 
 async def enviar_mail_confirmacion_reclamo_ciudadano(

@@ -150,6 +150,7 @@ async def crear_cuenta_zaris_desde_ficha(
             id_municipio=id_municipio,
             id_usuario_alta=admin.get("id_usuario"),
             background_tasks=background_tasks,
+            reabrir=False,  # una cuenta dada de baja (mig 152) solo la reabre la persona
         )
 
     logger.info("CUENTA ZARIS desde ficha | id_ciudadano=%s | id_usuario=%s | username=%s | nivel=%s | por=%s",

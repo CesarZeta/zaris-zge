@@ -56,6 +56,36 @@ MSG_SIN_CUENTA_FICHA_DEMO = (
     "99.000.000). Cargá el DNI real de la persona y guardá la ficha"
 )
 MSG_VECINO_DE_BAJA = "El vecino está dado de baja: reactivá su ficha antes de seguir"
+# Baja de la cuenta del portal (Ley 25.326, mig 152): la ficha sigue activa, la credencial no.
+MSG_CUENTA_DE_BAJA = (
+    "El vecino dio de baja su cuenta del portal. Para cargarle algo tiene que volver: reenviale el "
+    "correo de activación con su conformidad."
+)
+MSG_YA_DE_BAJA = "La cuenta ya está dada de baja."
+
+
+async def cuenta_de_baja(db: AsyncSession, id_ciudadano: int) -> bool:
+    """True si el vecino tiene credencial del portal y está dada de baja (activo = FALSE)."""
+    return bool(await db.scalar(
+        text("SELECT 1 FROM ciudadano_credencial WHERE id_ciudadano = :c AND activo = FALSE LIMIT 1"),
+        {"c": id_ciudadano},
+    ))
+
+
+async def acepta_correos(db: AsyncSession, id_ciudadano: int) -> bool:
+    """¿Se le puede escribir al vecino? (spec de la baja, §5.2). Sin credencial, sí (vecino de mostrador,
+    como siempre); con la cuenta dada de baja o con `canal_email` apagado, no. TODO envío de correo a un
+    vecino pasa por acá: `tools/barrido_correos_vecino.py` lo controla."""
+    fila = (await db.execute(
+        text("""SELECT k.activo, p.canal_email
+                  FROM ciudadano_credencial k
+                  LEFT JOIN ciudadano_canal_preferido p ON p.id_ciudadano = k.id_ciudadano
+                 WHERE k.id_ciudadano = :c LIMIT 1"""),
+        {"c": id_ciudadano},
+    )).fetchone()
+    if fila is None:
+        return True
+    return bool(fila.activo) and fila.canal_email is not False
 
 
 async def vecino_tiene_cuenta(db: AsyncSession, id_ciudadano: int) -> bool:
@@ -113,6 +143,8 @@ async def exigir_cuenta_vecino(db: AsyncSession, id_ciudadano: int) -> None:
     )).fetchone()
     if c and not c.activo:
         raise HTTPException(422, MSG_VECINO_DE_BAJA)
+    if await cuenta_de_baja(db, id_ciudadano):
+        raise HTTPException(422, MSG_CUENTA_DE_BAJA)
     if c and es_ficha_demo(c.doc_tipo, c.doc_nro):
         raise HTTPException(422, MSG_SIN_CUENTA_FICHA_DEMO)
     raise HTTPException(422, MSG_SIN_CUENTA)
@@ -137,11 +169,16 @@ async def asegurar_cuenta_vecino(
     id_municipio: int,
     id_usuario_alta: int | None,
     background_tasks: BackgroundTasks,
+    reabrir: bool = False,
 ) -> bool:
     """
     Crea (si no existe) la credencial + canal preferido del ciudadano y encola el
     mail de activación. Devuelve True si se encoló un mail (cuenta nueva o token
     regenerado), False si la cuenta ya estaba activada o la ficha es demo (no se hace nada).
+
+    Cuenta dada de baja (mig 152): solo se reabre con `reabrir=True`, que pasan únicamente las dos vías
+    donde la persona pide volver («Ya estoy registrado» y el reenvío de activación desde la ficha). Con
+    `reabrir=False` (guardar la ficha, alta de cuenta ZARIS) devuelve False sin tocar nada.
 
     NO commitea — el caller controla la transacción. El mail se encola y corre
     después del commit del caller (BackgroundTasks).
@@ -159,12 +196,20 @@ async def asegurar_cuenta_vecino(
     # ¿Ya tiene credencial?
     res = await db.execute(
         text(
-            "SELECT id_ciudadano_credencial, activado FROM ciudadano_credencial "
-            "WHERE id_ciudadano = :id"
+            "SELECT id_ciudadano_credencial, activado, activo FROM ciudadano_credencial "
+            "WHERE id_ciudadano = :id FOR UPDATE"
         ),
         {"id": id_ciudadano},
     )
     cred = res.fetchone()
+
+    if cred and not cred.activo:
+        if not reabrir:
+            logger.info("cuenta_vecino: ciudadano %s con la cuenta dada de baja, no se reabre", id_ciudadano)
+            return False
+        return await _reabrir(db, cred.id_ciudadano_credencial, id_ciudadano=id_ciudadano, nombre=nombre,
+                              apellido=apellido, email=email, id_municipio=id_municipio,
+                              id_usuario=id_usuario_alta, background_tasks=background_tasks)
 
     if cred and cred.activado:
         # Ya tiene cuenta activa: no tocar, no reenviar.
@@ -229,6 +274,14 @@ async def asegurar_cuenta_vecino(
             {"id": id_ciudadano},
         )
 
+    await _encolar_activacion(db, background_tasks, email=email, nombre=nombre, apellido=apellido, token=token,
+                              id_municipio=id_municipio)
+    logger.info("cuenta_vecino: activacion encolada para ciudadano %s (%s)", id_ciudadano, email)
+    return True
+
+
+async def _encolar_activacion(db: AsyncSession, background_tasks: BackgroundTasks, *, email: str, nombre: str,
+                              apellido: str, token: str, id_municipio: int) -> None:
     municipio_nombre, municipio_logo_url = await _municipio_branding(db, id_municipio)
     background_tasks.add_task(
         enviar_mail_activacion_ciudadano,
@@ -241,5 +294,48 @@ async def asegurar_cuenta_vecino(
         municipio_logo_url,
         id_municipio=id_municipio,
     )
-    logger.info("cuenta_vecino: activacion encolada para ciudadano %s (%s)", id_ciudadano, email)
+
+
+async def _reabrir(db: AsyncSession, id_credencial: int, *, id_ciudadano: int, nombre: str, apellido: str,
+                   email: str, id_municipio: int, id_usuario: int | None,
+                   background_tasks: BackgroundTasks) -> bool:
+    """Reabre una cuenta dada de baja (spec §5.3): la misma credencial vuelve a activa SIN activar (sin clave,
+    token nuevo); el vecino la usa cuando elige la clave. Conserva el número de usuario. Si el correo ya es
+    de otra cuenta activa del municipio, no reabre (devuelve False)."""
+    tomado = await db.scalar(
+        text("""SELECT 1 FROM ciudadano_credencial k
+                  JOIN ciudadanos c ON c.id_ciudadano = k.id_ciudadano
+                 WHERE LOWER(c.email) = LOWER(:em) AND k.activo AND c.activo
+                   AND c.id_ciudadano <> :id AND c.id_municipio = :mun
+                 LIMIT 1"""),
+        {"em": email.strip(), "id": id_ciudadano, "mun": id_municipio},
+    )
+    if tomado:
+        logger.warning("cuenta_vecino: no se reabre la cuenta de %s, el correo es de otra cuenta activa",
+                       id_ciudadano)
+        return False
+    token = str((await db.execute(
+        text(f"""
+            UPDATE ciudadano_credencial
+               SET activo = TRUE, activado = FALSE, password_hash = NULL, baja_en = NULL,
+                   token_activacion = gen_random_uuid(),
+                   token_activacion_expira = NOW() + INTERVAL '{DIAS_ACTIVACION} days',
+                   fecha_ultimo_email_activacion = NOW(),
+                   intentos_fallidos = 0, bloqueada_hasta = NULL,
+                   fecha_modificacion = NOW(), id_usuario_modificacion = :u
+             WHERE id_ciudadano_credencial = :id
+         RETURNING token_activacion
+        """),
+        {"id": id_credencial, "u": id_usuario},
+    )).scalar_one())
+    await db.execute(
+        text("""INSERT INTO ciudadano_cuenta_movimiento (id_ciudadano, tipo, origen, id_usuario, id_municipio,
+                                                         id_usuario_alta)
+                VALUES (:c, 'reapertura', :o, :u, :mun, :u)"""),
+        {"c": id_ciudadano, "o": "vecino" if id_usuario is None else "municipio", "u": id_usuario,
+         "mun": id_municipio},
+    )
+    await _encolar_activacion(db, background_tasks, email=email, nombre=nombre, apellido=apellido, token=token,
+                              id_municipio=id_municipio)
+    logger.info("cuenta_vecino: cuenta de %s reabierta, activación encolada", id_ciudadano)
     return True
