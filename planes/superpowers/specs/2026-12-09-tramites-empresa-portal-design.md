@@ -224,3 +224,17 @@ diseño visual dentro del estilo existente; orden interno de tareas. Smokes, com
 (422 sin crear nada), validación revocada y vinculación dada de baja (pierde acceso), cambio de tipo (la validación no
 pasa), pedido a empresa sin nadie que pueda responder (422), documentos subidos por un agente que no se muestran,
 vincular dos veces a la misma persona (409), trámite a nombre propio sin cambios, y las dos variantes de la barrera.
+
+## Pendientes menores (revisión final, 2026-12-09)
+
+Detectados en la revisión de cierre; no se corrigieron porque no cambian lo que recibe una persona en el uso normal:
+
+- La 150b prende `ofrecer_al_vecino` por código en todos los municipios (en prod solo San Andrés y el modelo tenían esos códigos activos, verificado).
+- Dos altas en paralelo pueden dejar dos vinculaciones activas de la misma persona con la misma empresa (falta un índice único parcial `(id_ciudadano, id_empresa) WHERE activo`).
+- Vincular a alguien ya vinculado que no tiene cuenta da 422 «sin cuenta» en vez del 409.
+- «Mi resumen» cuenta trámites de empresas dadas de baja (falta `e.activo`) y la tarjeta lleva a «Míos».
+- Mails repetidos si la casilla de la empresa y un representante comparten correo (deduplicar por email).
+- El aviso de un pedido dice «Respondelo…» también al Contacto autorizado, que no puede responder.
+- El nombre del destinatario va sin escapar en el HTML del mail de estado final (ya pasaba con el vecino).
+- En la PWA, con `?empresa=` de una empresa donde la persona no actúa y sin otras, se listan tipos con `puede_iniciar=false` en vez de volver a «a mi nombre».
+- Los smokes no cubren «vinculación vieja inactiva validada + Contacto activo» ni las escrituras después de una baja.
