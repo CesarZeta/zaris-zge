@@ -101,7 +101,7 @@ async def preparar() -> Ctx:
         "SELECT c.id_ciudadano FROM ciudadanos c WHERE c.activo AND c.id_municipio = :m "
         "AND EXISTS (SELECT 1 FROM ciudadano_credencial cc WHERE cc.id_ciudadano = c.id_ciudadano AND cc.activo) "
         "AND NOT EXISTS (SELECT 1 FROM ciudadano_empresa ce WHERE ce.id_ciudadano = c.id_ciudadano) "
-        "ORDER BY c.id_ciudadano LIMIT 2", m=x.mun)
+        "ORDER BY c.id_ciudadano LIMIT 4", m=x.mun)
     x.con_cuenta = [f["id_ciudadano"] for f in filas]
     x.sin_cuenta = (await q1(
         "SELECT c.id_ciudadano FROM ciudadanos c WHERE c.activo AND c.id_municipio = :m "
@@ -292,9 +292,63 @@ async def test_ficha_ciudadano(c, x: Ctx) -> None:
         check("validacion" in filas[0] and filas[0]["validacion"] is None, "validacion presente y vacía", str(filas[0]))
 
 
+async def test_ya_vinculada_sin_cuenta_409(c, x: Ctx) -> None:
+    print("[8] Persona ya vinculada y sin cuenta: 409 (no el 422 de la cuenta)")
+    await ejecutar("INSERT INTO ciudadano_empresa (id_ciudadano, id_empresa, id_tipo_representacion, activo, id_municipio) "
+                   "VALUES (:c, :e, :t, TRUE, :m)", c=x.sin_cuenta, e=x.emp, t=x.tipos["Contacto Autorizado"], m=x.mun)
+    r = await _vincular(c, x, x.sin_cuenta, "Representante Legal")
+    check(r.status_code == 409 and r.json().get("detail") == MSG_YA_VINCULADA, "409 ya vinculada aunque no tenga cuenta",
+          f"{r.status_code} {r.text[:200]}")
+
+
+async def test_altas_en_paralelo(c, x: Ctx) -> None:
+    print("[9] Dos altas en paralelo de la misma persona: una sola vinculación activa")
+    p = x.con_cuenta[2]
+    r1, r2 = await asyncio.gather(_vincular(c, x, p, "Representante Legal"), _vincular(c, x, p, "Apoderado Especial"))
+    codigos = sorted([r1.status_code, r2.status_code])
+    check(codigos == [201, 409], "una 201 y una 409", f"{codigos} {r1.text[:120]} {r2.text[:120]}")
+    n = (await q1("SELECT count(*) AS n FROM ciudadano_empresa WHERE id_ciudadano = :c AND id_empresa = :e AND activo",
+                  c=p, e=x.emp))["n"]
+    check(n == 1, "una sola activa", str(n))
+    try:
+        await ejecutar("INSERT INTO ciudadano_empresa (id_ciudadano, id_empresa, id_tipo_representacion, activo, id_municipio) "
+                       "VALUES (:c, :e, :t, TRUE, :m)", c=p, e=x.emp, t=x.tipos["Contacto Autorizado"], m=x.mun)
+        frenado = False
+    except Exception as e:  # noqa: BLE001
+        frenado = "uq_ciudadano_empresa_activa" in str(e)
+    check(frenado, "la base no admite una segunda fila activa (uq_ciudadano_empresa_activa)")
+
+    # Carrera forzada: A inserta sin commitear; B no ve la fila (no hay qué bloquear), inserta y queda
+    # esperando el índice; A commitea; B tiene que terminar en 409, no en 500.
+    from fastapi import HTTPException
+    from app.services import representacion as rep
+    p2 = x.con_cuenta[3]  # sin ninguna fila con la empresa: no hay nada que FOR UPDATE pueda bloquear
+    async with AsyncSessionLocal() as sa, AsyncSessionLocal() as sb:
+        await rep.vincular(sa, id_empresa=x.emp, id_ciudadano=p2, id_tipo_representacion=x.tipos["Apoderado Especial"],
+                           id_municipio=x.mun)
+
+        async def _b():
+            try:
+                await rep.vincular(sb, id_empresa=x.emp, id_ciudadano=p2,
+                                   id_tipo_representacion=x.tipos["Contacto Autorizado"], id_municipio=x.mun)
+                await sb.commit()
+                return 201
+            except HTTPException as e:
+                await sb.rollback()
+                return e.status_code
+        tb = asyncio.create_task(_b())
+        await asyncio.sleep(1.0)
+        await sa.commit()
+        cod = await tb
+    check(cod == 409, "carrera forzada: la segunda alta da 409", str(cod))
+    n = (await q1("SELECT count(*) AS n FROM ciudadano_empresa WHERE id_ciudadano = :c AND id_empresa = :e AND activo",
+                  c=p2, e=x.emp))["n"]
+    check(n == 1, "carrera forzada: una sola activa", str(n))
+
+
 CASOS = [test_vincular_y_listar, test_ya_vinculada_409, test_sin_cuenta_422, test_cambiar_tipo,
          test_baja_y_revincular, test_otro_municipio_404, test_consultor_403, test_validar_y_revocar,
-         test_ficha_ciudadano]
+         test_ficha_ciudadano, test_ya_vinculada_sin_cuenta_409, test_altas_en_paralelo]
 
 
 async def main() -> int:

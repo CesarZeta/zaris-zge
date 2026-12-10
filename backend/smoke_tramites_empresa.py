@@ -587,11 +587,174 @@ async def test_mail_empresa_aunque_fallen_vinculados(c, x: Ctx) -> None:
         _dest.vinculados_con_cuenta = original
 
 
+# ── Pendientes menores (2026-12-10) ─────────────────────────────────────────
+
+async def test_sin_mails_repetidos(c, x: Ctx) -> None:
+    print("[17] La casilla de la empresa y un representante con el mismo correo: un solo mail")
+    mail_rl = await _email(x.rl)
+    orig = (await q1("SELECT email FROM empresas WHERE id_empresa = :e", e=x.emp))["email"]
+    await ejecutar("UPDATE empresas SET email = :m WHERE id_empresa = :e", m=mail_rl.upper(), e=x.emp)
+    try:
+        tv = await _tramite_ventanilla(x, x.emp)
+        await ejecutar("UPDATE tramite SET resultado = 'aprobado' WHERE id_tramite = :t", t=tv["id"])
+        MAILS.clear()
+        await _ciclo_vida.al_terminar(tv["id"], con_email=True)
+        n = sum(1 for m in MAILS if (m["to"] or "").lower() == mail_rl.lower())
+        check(n == 1, "ciclo de vida: uno solo", f"{n} {[m['to'] for m in MAILS]}")
+        from app.services import notificaciones as _notif
+        orig_mail = _notif.enviar_mail
+        _notif.enviar_mail = _capturar
+        MAILS.clear()
+        try:
+            async with AsyncSessionLocal() as s_:
+                await _notif.notificar_estado_final_a_iniciador(s_, tv["id"], "Aprobado")
+        finally:
+            _notif.enviar_mail = orig_mail
+        n = sum(1 for m in MAILS if (m["to"] or "").lower() == mail_rl.lower())
+        check(n == 1, "estado final: uno solo", f"{n} {[m['to'] for m in MAILS]}")
+        MAILS.clear()
+        r = await _iniciar(c, x, "rl", emp=x.emp)
+        n = sum(1 for m in MAILS if (m["to"] or "").lower() == mail_rl.lower())
+        check(r.status_code == 201 and n == 1, "inicio: uno solo", f"{r.status_code} {n} {[m['to'] for m in MAILS]}")
+    finally:
+        await ejecutar("UPDATE empresas SET email = :m WHERE id_empresa = :e", m=orig, e=x.emp)
+
+
+async def test_aviso_pedido_al_contacto(c, x: Ctx) -> None:
+    print("[18] Aviso de un pedido: al Contacto autorizado no le dice que lo responda")
+    tv = await _tramite_ventanilla(x, x.emp)
+    MAILS.clear()
+    r = await c.post(f"/api/v1/tramites/{tv['numero']}/pedidos", headers=x.ha,
+                     json={"texto": "Necesitamos el plano", "pide_archivo": False})
+    check(r.status_code == 200, "pedido 200", f"{r.status_code} {r.text[:200]}")
+    av = {a["id_ciudadano"]: a["mensaje"] for a in await qn(
+        "SELECT id_ciudadano, mensaje FROM ciudadano_aviso WHERE recurso_tipo = 'tramite' AND recurso_id = :t "
+        "AND tipo = 'tramite_pedido'", t=tv["id"])}
+    check("Respondelo" in (av.get(x.rl) or ""), "al Representante Legal: «Respondelo»", str(av.get(x.rl)))
+    cuerpo_ca = av.get(x.ca) or ""
+    check(bool(cuerpo_ca) and "Respondelo" not in cuerpo_ca and "representante" in cuerpo_ca,
+          "al Contacto autorizado: que lo responde un representante", cuerpo_ca)
+    mail_ca = await _email(x.ca)
+    html_ca = " ".join(m["html"] for m in MAILS if m["to"] == mail_ca)
+    check(bool(html_ca) and "Respondelo" not in html_ca, "mail al Contacto autorizado sin «Respondelo»", html_ca[:200])
+    d = {"numero_expediente": "X-1", "tipo_nombre": "Tipo"}
+    try:
+        textos = [_ciclo_vida._texto_aviso_pedido(n, d, "el plano", 10, 72, solo_ve=True)[1] for n in (1, 2, 3)]
+        ok_ = all("Respondelo" not in t and "respondés" not in t and "representante" in t for t in textos)
+    except TypeError as e:
+        textos, ok_ = [str(e)], False
+    check(ok_, "avisos del timer al Contacto autorizado sin pedirle que responda", str(textos))
+
+
+async def test_nombre_escapado_en_mail_final(c, x: Ctx) -> None:
+    print("[19] Mail de estado final: el nombre del destinatario va escapado")
+    orig = (await q1("SELECT nombre FROM empresas WHERE id_empresa = :e", e=x.emp))["nombre"]
+    await ejecutar("UPDATE empresas SET nombre = 'Empresa <b>smoke</b>' WHERE id_empresa = :e", e=x.emp)
+    try:
+        tv = await _tramite_ventanilla(x, x.emp)
+        from app.services import notificaciones as _notif
+        orig_mail = _notif.enviar_mail
+        _notif.enviar_mail = _capturar
+        MAILS.clear()
+        try:
+            async with AsyncSessionLocal() as s_:
+                await _notif.notificar_estado_final_a_iniciador(s_, tv["id"], "Aprobado")
+        finally:
+            _notif.enviar_mail = orig_mail
+        html_e = " ".join(m["html"] for m in MAILS if m["to"] == "empresa-smoke@example.com")
+        check("&lt;b&gt;smoke" in html_e and "<b>smoke" not in html_e, "escapado", html_e[:200])
+    finally:
+        await ejecutar("UPDATE empresas SET nombre = :n WHERE id_empresa = :e", n=orig, e=x.emp)
+
+
+async def test_mi_resumen_empresas(c, x: Ctx) -> None:
+    print("[20] mi-resumen: detalle por empresa y sin las empresas dadas de baja")
+    async def _vig(quien: int) -> int:
+        return (await q1(
+            "SELECT count(*) AS n FROM tramite t JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = "
+            "t.id_tipo_tramite_estado_actual WHERE t.id_ciudadano_iniciador = :c AND t.activo "
+            "AND t.fecha_archivado IS NULL AND NOT e.es_final", c=quien))["n"]
+    tv = await _tramite_ventanilla(x, x.emp)
+    await ejecutar("INSERT INTO tramite_pedido_iniciador (id_tramite, texto, id_agente_pide, id_municipio) "
+                   "VALUES (:t, 'smoke', :ag, :m)", t=tv["id"], ag=x.agente, m=x.mun)
+    r = await c.get("/api/v1/publico/portal/mi-resumen", headers=x.h["rl"])
+    emps = (r.json()["tramites"].get("empresas") or []) if r.status_code == 200 else []
+    mia = next((e for e in emps if e.get("id_empresa") == x.emp), None)
+    check(bool(mia) and mia.get("nombre") == "Empresa smoke trámites" and (mia.get("pedidos_abiertos") or 0) >= 1
+          and (mia.get("vigentes") or 0) >= 1, "detalle de la empresa con su pedido abierto", str(emps))
+    r = await c.get("/api/v1/publico/portal/mi-resumen", headers=x.h["ca"])
+    emps = (r.json()["tramites"].get("empresas") or []) if r.status_code == 200 else None
+    check(emps == [], "Contacto autorizado: sin empresas en el detalle", str(emps))
+    await ejecutar("UPDATE empresas SET activo = FALSE WHERE id_empresa = :e", e=x.emp)
+    try:
+        r = await c.get("/api/v1/publico/portal/mi-resumen", headers=x.h["rl"])
+        t = r.json()["tramites"] if r.status_code == 200 else {}
+        check(t.get("vigentes") == await _vig(x.rl) and not t.get("empresas"),
+              "empresa dada de baja: no cuenta", str(t))
+    finally:
+        await ejecutar("UPDATE empresas SET activo = TRUE WHERE id_empresa = :e", e=x.emp)
+
+
+async def test_contacto_con_vieja_validada(c, x: Ctx) -> None:
+    print("[21] Contacto autorizado con la vieja de Representante Legal inactiva pero VALIDADA: sigue sin actuar")
+    vieja = await q1("SELECT id FROM ciudadano_empresa WHERE id_ciudadano = :c AND id_empresa = :e AND NOT activo",
+                     c=x.ca, e=x.emp)
+    val = await ejecutar(
+        "INSERT INTO ciudadano_empresa_validacion (id_ciudadano_empresa, id_agente, documento_presentado, "
+        "activo, id_municipio) VALUES (:v, :ag, 'Poder', TRUE, :m) RETURNING id_ciudadano_empresa_validacion AS id_validacion",
+        v=vieja["id"], ag=x.agente, m=x.mun)
+    await ejecutar("UPDATE tipo_tramite SET exige_representacion_validada = TRUE WHERE id_tipo_tramite = :t",
+                   t=x.tipo_emp["id_tipo_tramite"])
+    try:
+        antes = await _cuantos_de(x.emp)
+        r = await _iniciar(c, x, "ca", emp=x.emp)
+        check(r.status_code == 403 and r.json().get("detail") == MSG_SOLO_LECTURA, "alta 403",
+              f"{r.status_code} {r.text[:150]}")
+        check(await _cuantos_de(x.emp) == antes, "no se creó nada")
+        r = await c.get("/api/v1/publico/tramites/tipos", headers=x.h["ca"], params={"empresa": x.emp})
+        tipos = r.json() if r.status_code == 200 else []
+        check(bool(tipos) and all(t["puede_iniciar"] is False for t in tipos), "tipos: no puede iniciar", str(tipos[:1]))
+    finally:
+        await ejecutar("UPDATE tipo_tramite SET exige_representacion_validada = FALSE WHERE id_tipo_tramite = :t",
+                       t=x.tipo_emp["id_tipo_tramite"])
+        await ejecutar("DELETE FROM ciudadano_empresa_validacion WHERE id_ciudadano_empresa_validacion = :i", i=val["id_validacion"])
+
+
+async def test_escrituras_tras_la_baja(c, x: Ctx) -> None:
+    print("[22] Representante Legal dado de baja: iniciar, subir y responder dan 404 y no escriben")
+    tv = await _tramite_ventanilla(x, x.emp)
+    ped = await ejecutar("INSERT INTO tramite_pedido_iniciador (id_tramite, texto, id_agente_pide, id_municipio) "
+                         "VALUES (:t, 'smoke', :ag, :m) RETURNING id_tramite_pedido", t=tv["id"], ag=x.agente, m=x.mun)
+    await ejecutar("UPDATE ciudadano_empresa SET activo = FALSE WHERE id = :i", i=x.v_rl)
+    e = {"empresa": str(x.emp)}
+    base = "/api/v1/publico/tramites"
+    try:
+        antes_t = await _cuantos_de(x.emp)
+        antes_d = (await q1("SELECT count(*) AS n FROM tramite_documento WHERE id_tramite = :t", t=tv["id"]))["n"]
+        r = await _iniciar(c, x, "rl", emp=x.emp)
+        check(r.status_code == 404, "iniciar 404", f"{r.status_code} {r.text[:150]}")
+        r = await c.post(f"{base}/{tv['id']}/documentos", headers=x.h["rl"], data={"documentos": "[]", **e},
+                         files=[("archivos", ("a.pdf", b"%PDF-1.4", "application/pdf"))])
+        check(r.status_code == 404, "subir 404", f"{r.status_code} {r.text[:150]}")
+        r = await c.post(f"{base}/{tv['id']}/pedidos/{ped['id_tramite_pedido']}/responder", headers=x.h["rl"],
+                         data={"texto": "respuesta smoke", **e})
+        check(r.status_code == 404, "responder 404", f"{r.status_code} {r.text[:150]}")
+        check(await _cuantos_de(x.emp) == antes_t, "no se creó ningún trámite")
+        d = (await q1("SELECT count(*) AS n FROM tramite_documento WHERE id_tramite = :t", t=tv["id"]))["n"]
+        check(d == antes_d, "no se subió ningún documento", f"{antes_d}->{d}")
+        p = await q1("SELECT estado FROM tramite_pedido_iniciador WHERE id_tramite_pedido = :p", p=ped["id_tramite_pedido"])
+        check(p["estado"] == "abierto", "el pedido sigue abierto", str(p))
+    finally:
+        await ejecutar("UPDATE ciudadano_empresa SET activo = TRUE WHERE id = :i", i=x.v_rl)
+
+
 CASOS = [test_ajena_404_en_todas, test_iniciar_representante_legal, test_contacto_autorizado,
          test_representacion_e_identidad, test_lista_y_documentos, test_baja_corta_acceso, test_vecino_sin_cambios,
          test_pedido_sin_quien_responda, test_pedido_y_avisos, test_fin_ventanilla_solo_mail_empresa,
          test_encuesta_empresa, test_mis_empresas, test_mi_resumen, test_configurador,
-         test_pedido_a_representante_con_cuenta_pendiente, test_mail_empresa_aunque_fallen_vinculados]
+         test_pedido_a_representante_con_cuenta_pendiente, test_mail_empresa_aunque_fallen_vinculados,
+         test_sin_mails_repetidos, test_aviso_pedido_al_contacto, test_nombre_escapado_en_mail_final,
+         test_mi_resumen_empresas, test_contacto_con_vieja_validada, test_escrituras_tras_la_baja]
 
 
 async def main() -> int:

@@ -15,6 +15,7 @@ sincronamente (modo MOCK). No bloquea el endpoint.
 """
 from __future__ import annotations
 
+import html as _html
 import logging
 from typing import Literal, Optional
 
@@ -619,6 +620,20 @@ async def notificar_comentario_a_tomador(
         return 0
 
 
+def _sin_repetidos(destinos: list[tuple[Optional[str], Optional[str]]]) -> list[tuple[str, Optional[str]]]:
+    """Descarta los vacíos y deja un solo envío por correo (sin distinguir mayúsculas): la casilla de una
+    empresa puede ser también la de uno de sus representantes. Conserva el primero."""
+    vistos: set[str] = set()
+    out: list[tuple[str, Optional[str]]] = []
+    for e, n in destinos:
+        e = (e or "").strip()
+        if not e or e.lower() in vistos:
+            continue
+        vistos.add(e.lower())
+        out.append((e, n))
+    return out
+
+
 async def _vinculados_de(db: AsyncSession, id_empresa: Optional[int]) -> list[tuple[str, str]]:
     """(email, nombre) de los vinculados de la empresa con cuenta del portal (trámites de empresa)."""
     if not id_empresa:
@@ -653,7 +668,7 @@ async def notificar_inicio_a_iniciador(
             # Empresa: su casilla, como siempre, y cada vinculado con cuenta del portal (2026-12-09).
             destinos = [(tramite.get("email_empresa_ini"), tramite.get("nombre_empresa_ini") or "")]
             destinos += await _vinculados_de(db, tramite.get("id_empresa_iniciadora"))
-        destinos = [(e.strip(), n) for e, n in destinos if (e or "").strip()]
+        destinos = _sin_repetidos(destinos)
         numero = tramite["numero_expediente"]
         if not destinos:
             logger.info("notificar_inicio %s: iniciador sin email, no se envia", numero)
@@ -754,7 +769,7 @@ async def notificar_estado_final_a_iniciador(
                 # Empresa: su casilla, como siempre, y cada vinculado con cuenta del portal (2026-12-09).
                 destinos = [(tramite.get("email_empresa_ini"), tramite.get("nombre_empresa_ini"))]
                 destinos += await _vinculados_de(db, tramite.get("id_empresa_iniciadora"))
-            destinos = [(e, n) for e, n in destinos if (e or "").strip()]
+            destinos = _sin_repetidos(destinos)
             if not destinos:
                 logger.info(
                     "notificar_estado_final %s: iniciador %s sin email, no se envia",
@@ -764,11 +779,13 @@ async def notificar_estado_final_a_iniciador(
 
             for destinatario, nombre_dest in destinos:
                 asunto = f"Tu tramite {numero} — {estado_etiqueta}"
+                # Todo lo que viene de la base va escapado: el nombre de una persona o empresa, el
+                # mensaje que cargó un administrador en la transición, el tipo y el estado.
                 cuerpo_html = (
-                    f"<p>Hola {nombre_dest or ''},</p>"
-                    f"<p>{mensaje}</p>"
-                    f"<p>Numero de expediente: <strong>{numero}</strong><br>"
-                    f"Tipo: {tipo_nombre}<br>Estado: {estado_etiqueta}</p>"
+                    f"<p>Hola {_html.escape(nombre_dest or '')},</p>"
+                    f"<p>{_html.escape(mensaje or '')}</p>"
+                    f"<p>Numero de expediente: <strong>{_html.escape(numero or '')}</strong><br>"
+                    f"Tipo: {_html.escape(tipo_nombre or '')}<br>Estado: {_html.escape(estado_etiqueta or '')}</p>"
                 )
                 cuerpo_text = f"{mensaje}\n\nExpediente: {numero}\nEstado: {estado_etiqueta}"
 

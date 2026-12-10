@@ -16,14 +16,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def vinculados_con_cuenta(db: AsyncSession, id_empresa: int) -> list[dict]:
-    """`[{id_ciudadano, email, nombre, activada}]` de los vinculados activos con cuenta del portal
-    (activada o pendiente de activar)."""
+    """`[{id_ciudadano, email, nombre, activada, puede_actuar}]` de los vinculados activos con cuenta del
+    portal (activada o pendiente de activar). `puede_actuar` = su tipo de representación actúa en nombre
+    de la empresa (el Contacto autorizado solo ve: sus avisos no le piden que responda)."""
     filas = (await db.execute(
         text("""
             SELECT c.id_ciudadano, c.email,
                    TRIM(COALESCE(c.nombre, '') || ' ' || COALESCE(c.apellido, '')) AS nombre,
-                   bool_or(cc.activado_en IS NOT NULL) AS activada
+                   bool_or(cc.activado_en IS NOT NULL) AS activada,
+                   bool_or(COALESCE(tr.puede_actuar, FALSE)) AS puede_actuar
               FROM ciudadano_empresa ce
+              LEFT JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion
               JOIN ciudadanos c ON c.id_ciudadano = ce.id_ciudadano AND c.activo
               JOIN ciudadano_credencial cc ON cc.id_ciudadano = c.id_ciudadano AND cc.activo
              WHERE ce.id_empresa = :e AND ce.activo

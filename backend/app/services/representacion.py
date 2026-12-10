@@ -99,24 +99,32 @@ async def vincular(db: AsyncSession, *, id_empresa: int, id_ciudadano: int, id_t
     )).fetchone():
         raise HTTPException(404, "Ciudadano no encontrado")
     await _tipo_valido(db, id_tipo_representacion)
-    await exigir_cuenta_vecino(db, id_ciudadano)
-    # Toma las filas de la persona con la empresa: dos altas en paralelo no dejan dos activas.
+    # Toma las filas de la persona con la empresa. Si no tenía ninguna, dos altas en paralelo no tienen
+    # qué bloquear: las frena el índice uq_ciudadano_empresa_activa (mig 151) y acá se vuelve 409.
     filas = (await db.execute(
         text("""SELECT id, id_tipo_representacion, activo FROM ciudadano_empresa
                  WHERE id_ciudadano = :c AND id_empresa = :e FOR UPDATE"""),
         {"c": id_ciudadano, "e": id_empresa},
     )).mappings().all()
+    # Ya vinculada gana sobre «sin cuenta»: lo que hay que hacer es cambiarle el tipo, no darle cuenta.
     if any(f["activo"] for f in filas):
         raise HTTPException(409, MSG_YA_VINCULADA)
+    await exigir_cuenta_vecino(db, id_ciudadano)
     previa = next((f for f in filas if f["id_tipo_representacion"] == id_tipo_representacion), None)
-    if previa:
-        await db.execute(text("UPDATE ciudadano_empresa SET activo = TRUE WHERE id = :i"), {"i": previa["id"]})
-        return previa["id"]
-    return (await db.execute(
-        text("""INSERT INTO ciudadano_empresa (id_ciudadano, id_empresa, id_tipo_representacion, activo, id_municipio)
-                VALUES (:c, :e, :t, TRUE, :m) RETURNING id"""),
-        {"c": id_ciudadano, "e": id_empresa, "t": id_tipo_representacion, "m": id_municipio},
-    )).scalar_one()
+    try:
+        async with db.begin_nested():
+            if previa:
+                await db.execute(text("UPDATE ciudadano_empresa SET activo = TRUE WHERE id = :i"), {"i": previa["id"]})
+                return previa["id"]
+            return (await db.execute(
+                text("""INSERT INTO ciudadano_empresa (id_ciudadano, id_empresa, id_tipo_representacion, activo, id_municipio)
+                        VALUES (:c, :e, :t, TRUE, :m) RETURNING id"""),
+                {"c": id_ciudadano, "e": id_empresa, "t": id_tipo_representacion, "m": id_municipio},
+            )).scalar_one()
+    except IntegrityError as e:
+        if "uq_ciudadano_empresa_activa" in str(e.orig):
+            raise HTTPException(409, MSG_YA_VINCULADA) from e
+        raise
 
 
 async def _revocar_por_baja(db: AsyncSession, id_vinculacion: int, id_usuario: Optional[int]) -> None:

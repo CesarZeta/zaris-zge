@@ -69,19 +69,39 @@ async def mi_resumen(
           (SELECT COUNT(*) FROM ciudadano_aviso
              WHERE id_ciudadano = :id_c AND activo = TRUE
                AND leido = FALSE)                                     AS avisos_no_leidos,
-          -- Trámites (suyos, de ventanilla o de la app; y los de las empresas en las que actúa, 2026-12-09):
+          -- Trámites (suyos, de ventanilla o de la app; y los de las empresas activas en las que actúa,
+          -- 2026-12-09; el detalle por empresa va aparte, en "empresas"):
           -- vigente = no archivado y estado no final
           (SELECT COUNT(*) FROM tramite t
              JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = t.id_tipo_tramite_estado_actual
-             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE
+             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar JOIN empresas em ON em.id_empresa = ce.id_empresa AND em.activo WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE
                AND t.fecha_archivado IS NULL AND e.es_final = FALSE)  AS tramites_vigentes,
           (SELECT COUNT(*) FROM tramite t
-             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE)        AS tramites_total,
+             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar JOIN empresas em ON em.id_empresa = ce.id_empresa AND em.activo WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE)        AS tramites_total,
           (SELECT COUNT(*) FROM tramite_pedido_iniciador p
              JOIN tramite t ON t.id_tramite = p.id_tramite
-             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE
+             WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar JOIN empresas em ON em.id_empresa = ce.id_empresa AND em.activo WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE
                AND p.estado = 'abierto' AND p.activo = TRUE)          AS tramites_pedidos_abiertos
     """), {"id_c": id_c})).fetchone()
+
+    # Detalle por empresa (2026-12-10): el inicio dice de qué empresa es un pedido y lleva a esa empresa,
+    # porque «Mis trámites» abre en los propios. Mismo criterio que arriba: empresas activas donde actúa.
+    empresas = (await db.execute(text("""
+        SELECT em.id_empresa, em.nombre,
+               (SELECT COUNT(*) FROM tramite t
+                  JOIN tipo_tramite_estado e ON e.id_tipo_tramite_estado = t.id_tipo_tramite_estado_actual
+                 WHERE t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora = em.id_empresa AND t.activo
+                   AND t.fecha_archivado IS NULL AND e.es_final = FALSE) AS vigentes,
+               (SELECT COUNT(*) FROM tramite_pedido_iniciador p
+                  JOIN tramite t ON t.id_tramite = p.id_tramite
+                 WHERE t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora = em.id_empresa AND t.activo
+                   AND p.estado = 'abierto' AND p.activo) AS pedidos_abiertos
+          FROM ciudadano_empresa ce
+          JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar
+          JOIN empresas em ON em.id_empresa = ce.id_empresa AND em.activo
+         WHERE ce.id_ciudadano = :id_c AND ce.activo
+         ORDER BY em.nombre
+    """), {"id_c": id_c})).mappings().all()
 
     return {
         "ciudadano": {
@@ -94,5 +114,6 @@ async def mi_resumen(
         "entradas": {"vigentes": row.entradas_vigentes, "total": row.entradas_total},
         "avisos":   {"no_leidos": row.avisos_no_leidos},
         "tramites": {"vigentes": row.tramites_vigentes, "total": row.tramites_total,
-                     "pedidos_abiertos": row.tramites_pedidos_abiertos},
+                     "pedidos_abiertos": row.tramites_pedidos_abiertos,
+                     "empresas": [dict(e) for e in empresas]},
     }

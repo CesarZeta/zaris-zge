@@ -225,16 +225,17 @@ diseño visual dentro del estilo existente; orden interno de tareas. Smokes, com
 pasa), pedido a empresa sin nadie que pueda responder (422), documentos subidos por un agente que no se muestran,
 vincular dos veces a la misma persona (409), trámite a nombre propio sin cambios, y las dos variantes de la barrera.
 
-## Pendientes menores (revisión final, 2026-12-09)
+## Pendientes menores (revisión final, 2026-12-09) — corregidos el 2026-12-10
 
-Detectados en la revisión de cierre; no se corrigieron porque no cambian lo que recibe una persona en el uso normal:
+Detectados en la revisión de cierre y corregidos al día siguiente (mig 151, smokes `smoke_tramites_empresa.py` [17]-[22] y
+`smoke_representantes_empresa.py` [8]-[9]; la PWA verificada en el navegador). Cómo quedó cada uno:
 
-- La 150b prende `ofrecer_al_vecino` por código en todos los municipios (en prod solo San Andrés y el modelo tenían esos códigos activos, verificado).
-- Dos altas en paralelo pueden dejar dos vinculaciones activas de la misma persona con la misma empresa (falta un índice único parcial `(id_ciudadano, id_empresa) WHERE activo`).
-- Vincular a alguien ya vinculado que no tiene cuenta da 422 «sin cuenta» en vez del 409.
-- «Mi resumen» cuenta trámites de empresas dadas de baja (falta `e.activo`) y la tarjeta lleva a «Míos».
-- Mails repetidos si la casilla de la empresa y un representante comparten correo (deduplicar por email).
-- El aviso de un pedido dice «Respondelo…» también al Contacto autorizado, que no puede responder.
-- El nombre del destinatario va sin escapar en el HTML del mail de estado final (ya pasaba con el vecino).
-- En la PWA, con `?empresa=` de una empresa donde la persona no actúa y sin otras, se listan tipos con `puede_iniciar=false` en vez de volver a «a mi nombre».
-- Los smokes no cubren «vinculación vieja inactiva validada + Contacto activo» ni las escrituras después de una baja.
+- La 150b prendía `ofrecer_al_vecino` en todos los municipios: el archivo ahora se limita a San Andrés y al modelo (en prod el efecto había sido ése); en local se volvió atrás en los demás.
+- Dos altas en paralelo: índice `uq_ciudadano_empresa_activa` (mig 151) y 409.
+- Ya vinculado y sin cuenta: ahora 409 (se mira la vinculación antes que la cuenta).
+- «Mi resumen»: solo empresas activas, y `tramites.empresas` con el detalle; el inicio dice de qué empresa es cada pedido y, si solo hay pedidos de una empresa, «Ver» lleva a esa empresa.
+- Mails repetidos: un solo mail por correo, sin distinguir mayúsculas.
+- Aviso de pedido al Contacto autorizado: dice que puede responderlo un representante legal o apoderado (pedido nuevo y los tres avisos del timer).
+- Mail de estado final: nombre, mensaje, tipo, estado y número escapados.
+- PWA con `?empresa=` donde no actúa y sin otras: vuelve a «a mi nombre».
+- Smokes: casos nuevos de la vinculación vieja validada con Contacto activo y de iniciar, subir y responder después de la baja (404 sin escribir).

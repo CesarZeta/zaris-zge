@@ -141,10 +141,13 @@ async def _mail_vecino(dest: str, nombre: Optional[str], asunto: str, cuerpo: st
 
 
 async def _avisar_vecino(d: dict, tipo_aviso: str, titulo: str, cuerpo: str,
-                         *, con_email: bool, url_portal: str = "") -> None:
+                         *, con_email: bool, url_portal: str = "", cuerpo_solo_ve: Optional[str] = None) -> None:
     """Bandeja PWA + push y, si `con_email`, correo al iniciador. Best-effort.
     Ciudadano: a él. Empresa (2026-12-09): bandeja, push y mail a cada vinculado con cuenta del portal,
-    y el mail a la casilla de la empresa como siempre."""
+    y el mail a la casilla de la empresa como siempre. `cuerpo_solo_ve`: el texto para los vinculados que
+    no actúan (Contacto autorizado), cuando el de siempre les pediría algo que no pueden hacer.
+    Un mismo correo recibe un solo mail (la casilla de la empresa puede ser la de un representante)."""
+    enviados: set[str] = set()
     id_c = d.get("id_ciudadano_iniciador")
     if d.get("iniciador_tipo") == "empresa" and d.get("id_empresa_iniciadora"):
         # Aislado: si falla, el mail a la casilla de la empresa (abajo) sale igual, como siempre.
@@ -157,15 +160,18 @@ async def _avisar_vecino(d: dict, tipo_aviso: str, titulo: str, cuerpo: str,
             logger.warning("ciclo_vida: vinculados de la empresa (tramite=%s) fallo: %s", d.get("id_tramite"), e)
             vinculados = []
         url = url_pwa_tramite(int(d["id_tramite"]), int(d["id_empresa_iniciadora"]))
-        cuerpo_v = f"{cuerpo} (Trámite de {d.get('nombre_empresa') or 'la empresa'}.)"
+        de_empresa = f" (Trámite de {d.get('nombre_empresa') or 'la empresa'}.)"
         for v in vinculados:
+            cuerpo_v = ((cuerpo if v.get("puede_actuar") or cuerpo_solo_ve is None else cuerpo_solo_ve)
+                        + de_empresa)
             if v.get("activada"):  # bandeja y push: solo quien ya entró a la app
                 await registrar_aviso_ciudadano(
                     int(v["id_ciudadano"]), tipo_aviso, titulo, cuerpo_v, url,
                     recurso_tipo="tramite", recurso_id=int(d["id_tramite"]),
                 )
                 await svc_push.enviar_push_ciudadano(int(v["id_ciudadano"]), titulo=titulo, cuerpo=cuerpo_v, url=url)
-            if con_email and v.get("email") and "@" in v["email"]:
+            if con_email and v.get("email") and "@" in v["email"] and v["email"].strip().lower() not in enviados:
+                enviados.add(v["email"].strip().lower())
                 await _mail_vecino(v["email"], v.get("nombre"), titulo, cuerpo_v, d["numero_expediente"],
                                    d.get("tipo_nombre") or "trámite", url_portal)
     if d.get("iniciador_tipo") == "ciudadano" and id_c:
@@ -180,7 +186,7 @@ async def _avisar_vecino(d: dict, tipo_aviso: str, titulo: str, cuerpo: str,
             dest, nombre = d.get("email_ciudadano"), d.get("nombre_ciudadano")
         else:
             dest, nombre = d.get("email_empresa"), d.get("nombre_empresa")
-        if dest and "@" in dest:
+        if dest and "@" in dest and dest.strip().lower() not in enviados:
             await _mail_vecino(dest, nombre, titulo, cuerpo, d["numero_expediente"], d.get("tipo_nombre") or "trámite",
                               url_portal)
 
@@ -491,21 +497,37 @@ async def procesar_desistimientos(db: AsyncSession, *, id_municipio: int, limite
 # 4. Pedido al vecino sin respuesta (cron) — spec 2026-11-21 §5.7
 # ---------------------------------------------------------------------------
 
-def _texto_aviso_pedido(nivel: int, d: dict, texto: str, dias_restantes: int, final_horas: int) -> tuple[str, str]:
+RESPONDE_UN_REPRESENTANTE = "Puede responderlo un representante legal o apoderado de la empresa desde el Portal del Ciudadano."
+
+
+def _texto_aviso_pedido(nivel: int, d: dict, texto: str, dias_restantes: int, final_horas: int,
+                        *, solo_ve: bool = False) -> tuple[str, str]:
+    """Título y cuerpo del aviso de un pedido sin respuesta. `solo_ve`: la versión para quien ve el
+    trámite de la empresa pero no puede responder (Contacto autorizado): no le pide que responda."""
     n = d["numero_expediente"]
     tipo = d.get("tipo_nombre") or "Trámite"
     texto = citar_texto(texto)
     if nivel == 1:
-        return (f"Tenés un pedido pendiente en tu trámite {n}",
-                f"{tipo}: el municipio te pidió lo siguiente: {texto}. Respondelo desde el Portal del Ciudadano. "
-                f"Si no hay novedades en los próximos {dias_restantes} días, el trámite se dará por desistido.")
+        titulo = f"Tenés un pedido pendiente en tu trámite {n}"
+        plazo = (f"Si no hay novedades en los próximos {dias_restantes} días, "
+                 "el trámite se dará por desistido.")
+        if solo_ve:
+            return titulo, f"{tipo}: el municipio le pidió lo siguiente a la empresa: {texto}. {RESPONDE_UN_REPRESENTANTE} {plazo}"
+        return titulo, f"{tipo}: el municipio te pidió lo siguiente: {texto}. Respondelo desde el Portal del Ciudadano. {plazo}"
     if nivel == 2:
-        return (f"Recordatorio: el pedido de tu trámite {n} sigue sin respuesta",
-                f"{tipo}: todavía no recibimos tu respuesta a este pedido: {texto}. "
-                f"Quedan {dias_restantes} días antes de que el trámite se dé por desistido.")
-    return (f"Último aviso: tu trámite {n} se dará por desistido en {final_horas} horas",
-            f"{tipo}: si no respondés el pedido del municipio ({texto}) en las próximas {final_horas} horas, "
-            "el trámite se dará por desistido automáticamente.")
+        titulo = f"Recordatorio: el pedido de tu trámite {n} sigue sin respuesta"
+        plazo = f"Quedan {dias_restantes} días antes de que el trámite se dé por desistido."
+        if solo_ve:
+            return titulo, (f"{tipo}: todavía no recibimos la respuesta de la empresa a este pedido: {texto}. "
+                            f"{plazo} {RESPONDE_UN_REPRESENTANTE}")
+        return titulo, f"{tipo}: todavía no recibimos tu respuesta a este pedido: {texto}. {plazo}"
+    titulo = f"Último aviso: tu trámite {n} se dará por desistido en {final_horas} horas"
+    if solo_ve:
+        return titulo, (f"{tipo}: si la empresa no contesta el pedido del municipio ({texto}) en las próximas "
+                        f"{final_horas} horas, el trámite se dará por desistido automáticamente. "
+                        f"{RESPONDE_UN_REPRESENTANTE}")
+    return titulo, (f"{tipo}: si no respondés el pedido del municipio ({texto}) en las próximas {final_horas} horas, "
+                    "el trámite se dará por desistido automáticamente.")
 
 
 async def procesar_pedido_sin_respuesta(db: AsyncSession, id_tramite: int, id_tramite_pedido: int,
@@ -541,6 +563,7 @@ async def procesar_pedido_sin_respuesta(db: AsyncSession, id_tramite: int, id_tr
     if nuevo_nivel is not None:
         restantes = max(0, int(round(dd - dias)))
         titulo, cuerpo = _texto_aviso_pedido(nuevo_nivel, d, ped["texto"], restantes, fh)
+        _, cuerpo_solo_ve = _texto_aviso_pedido(nuevo_nivel, d, ped["texto"], restantes, fh, solo_ve=True)
         await db.execute(text("""
             UPDATE tramite_pedido_iniciador SET aviso_nivel = :n, aviso_en = NOW(), fecha_modificacion = NOW()
              WHERE id_tramite_pedido = :p
@@ -562,7 +585,8 @@ async def procesar_pedido_sin_respuesta(db: AsyncSession, id_tramite: int, id_tr
             logger.warning("ciclo_vida: url del portal (pedido tramite=%s) fallo: %s", id_t, e)
             url = ""
         try:
-            await _avisar_vecino(d, "tramite_pedido", titulo, cuerpo, con_email=True, url_portal=url)
+            await _avisar_vecino(d, "tramite_pedido", titulo, cuerpo, con_email=True, url_portal=url,
+                                 cuerpo_solo_ve=cuerpo_solo_ve)
         except Exception as e:  # noqa: BLE001
             logger.warning("ciclo_vida: aviso al vecino (pedido tramite=%s) fallo: %s", id_t, e)
         try:

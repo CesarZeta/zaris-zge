@@ -217,18 +217,23 @@ async def _avisar(id_tramite: int, titulo_fn) -> None:
             if not d or d.get("iniciador_tipo") not in ("ciudadano", "empresa"):
                 return
             url = await url_portal_vecino(db, d["id_municipio"])
-        titulo, cuerpo = titulo_fn(d)
-        await svc_ciclo._avisar_vecino(d, "tramite_pedido", titulo, cuerpo, con_email=True, url_portal=url)
+        titulo, cuerpo, *resto = titulo_fn(d)
+        await svc_ciclo._avisar_vecino(d, "tramite_pedido", titulo, cuerpo, con_email=True, url_portal=url,
+                                       cuerpo_solo_ve=resto[0] if resto else None)
     except Exception as e:  # noqa: BLE001 — best-effort SIEMPRE
         logger.warning("pedidos: aviso al vecino (tramite=%s) fallo: %s", id_tramite, e)
 
 
 async def avisar_pedido_nuevo(id_tramite: int, texto: str) -> None:
-    def _t(d: dict) -> tuple[str, str]:
+    def _t(d: dict) -> tuple[str, str, str]:
+        from app.services.tramites.ciclo_vida import RESPONDE_UN_REPRESENTANTE  # import tardío (ver _avisar)
         n, tipo = d["numero_expediente"], d.get("tipo_nombre") or "Trámite"
         return (f"Tenés un pedido en tu trámite {n}",
                 f"{tipo}: el municipio te pidió lo siguiente: {citar_texto(texto)}. "
-                "Respondelo desde el Portal del Ciudadano.")
+                "Respondelo desde el Portal del Ciudadano.",
+                # Para quien ve el trámite de la empresa pero no puede responder (Contacto autorizado).
+                f"{tipo}: el municipio le pidió lo siguiente a la empresa: {citar_texto(texto)}. "
+                + RESPONDE_UN_REPRESENTANTE)
     await _avisar(id_tramite, _t)
 
 
