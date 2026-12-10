@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-10, noche (Cesar). Ayuda del personal del municipio (base de conocimiento, fase 2) construida en local: lupa en el shell y en el ingreso, 200 preguntas, manuales del backoffice y módulo Guías retirados (migs 154/154b). Falta publicarla (ver «En curso»).
+**Última actualización:** 2026-12-10, noche (Cesar). Ayuda del personal del municipio (base de conocimiento, fase 2) en producción: lupa en el shell y en el ingreso, 200 preguntas, manuales del backoffice y módulo Guías retirados (migs 154/154b).
 
 ---
 
@@ -29,13 +29,13 @@
    - **2026-12-10 tarde:** Datos con la ventana angosta, mapa del inicio en modo oscuro, ingreso al portal con el correo. **Modo escritorio del portal** (2026-12-06), PC y celular.
    - **Ayuda del portal** (2026-12-10): la lupa con sesión (Inicio, Nuevo reclamo, Mis turnos; Claude solo la probó sin sesión). Maestros → Ayuda como super y como administrador: cargar una pregunta propia y buscarla desde el portal (hasta un minuto en aparecer).
 4. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1` · un alta real de municipio con el clonador nuevo (crea un municipio; pide su OK).
-5. **Próximo trabajo:** la ayuda del vecino está en producción y la del personal, construida en local para publicar (ver «En curso»). Lo que sigue: la fase 3, la lupa en la app de agentes (ver «Pendientes»). Del lado del vecino, sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Decisiones de Claude en la fase 1 para revisar (detalle y menores diferidos en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`): manuales del vecino reemplazados por un aviso, no borrados; orden por `ts_rank_cd`; solo se tocan como teléfono los números cortos de emergencia, los 0800 y los de 8 dígitos o más.
+5. **Próximo trabajo:** la ayuda del vecino y la del personal están en producción (2026-12-10). Lo que sigue: la fase 3, la lupa en la app de agentes (ver «Pendientes»). Del lado del vecino, sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Decisiones de Claude en la fase 1 para revisar (detalle y menores diferidos en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`): manuales del vecino reemplazados por un aviso, no borrados; orden por `ts_rank_cd`; solo se tocan como teléfono los números cortos de emergencia, los 0800 y los de 8 dígitos o más.
 
 ---
 
 ## 🔵 En curso
 
-- **Ayuda del personal (base de conocimiento, fase 2): construida en local, sin publicar.** Para publicar: César corre `backend/migrations/154_ayuda_listas_por_audiencia.sql` en el SQL Editor de Supabase (lleva `DROP CONSTRAINT`); después la 154b por MCP y el push del código. Recorrido en prod con cuentas reales: la lupa en Reclamos, Turnos y Trámites como administrador, supervisor y Atención, y en el ingreso. Plan `planes/superpowers/plans/2026-12-10-base-conocimiento-personal.md`; decisiones y menores en el spec, «Ejecución de la fase 2».
+- **Ayuda del personal (base de conocimiento, fase 2): en producción desde el 2026-12-10** (migs 154/154b, código `eae52dc`). Verificado en prod: rutas `/api/v1/ayuda` (401 sin sesión) y `/api/v1/publico/ayuda/ingreso` (solo tema ingreso, 17 preguntas), la lupa del ingreso abre y busca. Pendiente de César: recorrer la lupa con sesión en Reclamos, Turnos, Trámites y Maestros como administrador, supervisor y Atención. Plan `planes/superpowers/plans/2026-12-10-base-conocimiento-personal.md`; decisiones y menores en el spec, «Ejecución de la fase 2».
 
 - **IT-01 multi-municipio: completa en prod (F1-F6).** Planes y decisiones en los `PLAN_MULTI_MUNICIPIO*.md`, reglas en CLAUDE.md §1/§3/§10. La prueba de cierre terminó el 2026-12-10; quedan los menores diferidos y un alta real con el clonador nuevo (pregunta 4).
   - **Para quien trabaje en local (Roy incluido):** sumar a `backend/.env.local` `SEGUNDO_FACTOR_OBLIGATORIO=false` y una `SEGUNDO_FACTOR_CLAVE` de desarrollo (comando en `backend/.env.example`). Sin eso, las cuentas de nivel 0/1 reciben 503 y los smokes que entran con un administrador fallan.
