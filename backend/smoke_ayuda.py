@@ -230,6 +230,20 @@ async def main() -> int:
               pos["No me llegó el correo chingolo para confirmar el registro."]
               < pos["El municipio ya me cargó chingolo. ¿Cómo genero mi usuario?"], pos)
 
+        # Contenido de ZARIS para el personal (mig 154b): códigos, listas, enlaces y el tema del ingreso.
+        enlazables = {c for c, e in pantallas_shell() if e}
+        internas = await sql("SELECT codigo, tema, pantalla, modulo, enlace FROM ayuda_pregunta_global "
+                             "WHERE activo AND audiencia = 'interno' AND codigo NOT LIKE :c", c=f"{MARCA}%")
+        temas_int = {c for c, _ in svc.TEMAS_INTERNO}
+        mal = [f["codigo"] for f in internas if not f["codigo"].startswith("interno.")
+               or f["tema"] not in temas_int
+               or (f["pantalla"] is not None and f["pantalla"] not in svc.PANTALLAS_INTERNO)
+               or (f["enlace"] is not None and f["enlace"] not in enlazables)
+               or (f["tema"] == "ingreso" and (f["modulo"] is not None
+                                               or f["pantalla"] not in (None, *svc.PANTALLAS_INGRESO)))]
+        check("contenido del personal cargado", len(internas) >= 150, len(internas))
+        check("contenido del personal: códigos, temas, pantallas, enlaces e ingreso coherentes", not mal, mal)
+
         # Ningún número de las respuestas de ZARIS se vuelve un link de teléfono en el portal, salvo el 911
         # (misma regla que zaris-vecinos/src/lib/telefonos.ts). Un ejemplo de teléfono o «100 × 100 píxeles»
         # llamaba a un particular o a los bomberos.

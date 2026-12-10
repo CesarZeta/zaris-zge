@@ -7,7 +7,8 @@ recorriendo cada pantalla en local con cuentas de cada nivel.
 - **Pantalla:** dónde la pregunta aparece primero al abrir la lupa (sin pantalla = solo por búsqueda y por tema).
 - **Módulo:** solo la ve quien puede ver ese módulo, en un municipio que lo tenga. Sin módulo = la ve cualquiera.
 - Lo que cambia según el nivel lo aclara la respuesta («Si sos supervisor…»).
-- 199 preguntas en 17 temas (la estimación era de 120 a 160: si sobran, se pueden recortar).
+- 200 preguntas en 17 temas: las 199 aprobadas por César el 2026-12-10 más «¿Cómo tomo un reclamo para trabajarlo yo?», que se sumó al escribir las respuestas. Las respuestas están en `backend/migrations/154b_ayuda_contenido_personal.sql`.
+- Al recorrer la Agenda cambiaron tres pantallas: los horarios van en «Config» y los feriados y las licencias en «Disponibilidad».
 
 ## Ingresar a ZARIS (sin módulo; también en la pantalla de ingreso, sin sesión)
 
@@ -106,6 +107,7 @@ recorriendo cada pantalla en local con cuentas de cada nivel.
 | interno.reclamos.vecino_ve | ¿Qué ve el vecino de su reclamo? | Reclamos: detalle |
 | interno.reclamos.relevamiento | ¿Qué es un relevamiento? | Reclamos |
 | interno.reclamos.no_puedo | No me deja crear o cambiar un reclamo. | — |
+| interno.reclamos.tomar | ¿Cómo tomo un reclamo para trabajarlo yo? | Reclamos |
 
 ## Órdenes de trabajo (módulos OT; cada pregunta, la de su mesa)
 
@@ -191,10 +193,10 @@ recorriendo cada pantalla en local con cuentas de cada nivel.
 | Código | Pregunta | Pantalla |
 |---|---|---|
 | interno.agenda.vistas | ¿Cómo uso las vistas de día, semana y mes? | Agenda |
-| interno.agenda.disponibilidad | ¿Cómo cargo los horarios de una persona, un equipo o un espacio? | Agenda: disponibilidad |
+| interno.agenda.disponibilidad | ¿Cómo cargo los horarios de una persona, un equipo o un espacio? | Agenda: configuración |
 | interno.agenda.espacios | ¿Cómo creo un espacio y quién lo atiende? | Agenda: configuración |
-| interno.agenda.feriados | ¿Cómo cargo un feriado? | Agenda: configuración |
-| interno.agenda.novedades | ¿Cómo cargo una licencia o una ausencia? | Agenda: configuración |
+| interno.agenda.feriados | ¿Cómo cargo un feriado? | Agenda: disponibilidad |
+| interno.agenda.novedades | ¿Cómo cargo una licencia o una ausencia? | Agenda: disponibilidad |
 | interno.agenda.eventos | ¿Cómo creo un evento y le asigno encargados? | Agenda: eventos |
 | interno.agenda.reservas | ¿Cómo reservo un lugar en un evento para un vecino? | Agenda: eventos |
 | interno.agenda.conflictos | ¿Qué es un conflicto y cómo lo resuelvo? | Agenda: conflictos |
