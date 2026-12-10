@@ -377,9 +377,17 @@ class CuentaZarisOut(BaseModel):
 
 
 class CuentaVecinoEstado(BaseModel):
-    estado: str  # 'sin_cuenta' | 'pendiente' | 'activa'
+    estado: str  # 'sin_cuenta' | 'pendiente' | 'activa' | 'baja' (mig 152)
     email: Optional[str] = None
     ficha_demo: bool = False  # DNI de prueba (mig 118): no se le crea cuenta de App Vecinos
+    # Baja de la cuenta del portal (mig 152): cuándo, quién la dio y, si fue el municipio, el nombre del usuario.
+    baja_en: Optional[datetime] = None
+    baja_origen: Optional[str] = None  # 'vecino' | 'municipio'
+    baja_por: Optional[str] = None
+
+
+class BajaCuentaVecinoIn(BaseModel):
+    motivo: str = Field(..., min_length=5, max_length=500)
 
 
 class CuentaZarisEstado(BaseModel):

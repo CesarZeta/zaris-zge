@@ -29,13 +29,14 @@ from app.schemas.buc import (
     EmpresaCreate, EmpresaUpdate, EmpresaOut, EmpresaConActividad,
     CiudadanoEmpresaCreate, CiudadanoEmpresaOut, CiudadanoEmpresaTipoIn, RepresentanteEmpresaOut,
     CuentaZarisIn, CuentaZarisOut, CuentasCiudadanoOut, CuentaVecinoEstado, CuentaZarisEstado,
-    IdentidadValidarIn, IdentidadRevocarIn,
+    IdentidadValidarIn, IdentidadRevocarIn, BajaCuentaVecinoIn,
 )
 from app.services import identidad as svc_identidad
 from app.services import representacion as svc_representacion
 from app.services.tramites import auth as svc_tramites_auth
+from app.services import baja_cuenta as svc_baja
 from app.services.cuenta_vecino import (
-    MSG_FICHA_DEMO, asegurar_cuenta_vecino, es_ficha_demo, vecinos_con_cuenta,
+    MSG_FICHA_DEMO, asegurar_cuenta_vecino, cuenta_de_baja, es_ficha_demo, vecinos_con_cuenta,
 )
 from app.services.cuenta_zaris import (
     MSG_FALTAN_DATOS_ZARIS, crear_cuenta_zaris_desde_ficha, crear_usuario_interno,
@@ -672,7 +673,8 @@ async def crear_ciudadano(
 @router.post(
     "/ciudadanos/{id}/cuenta-vecino",
     dependencies=ESCRITURA_PADRON,
-    responses={422: {"description": "El ciudadano no tiene email, o es una ficha demo (DNI de prueba)"}},
+    responses={422: {"description": "El ciudadano no tiene email, o es una ficha demo (DNI de prueba)"},
+               409: {"description": "El correo de la ficha ya es de otra cuenta del portal"}},
 )
 async def crear_cuenta_vecino_existente(
     id: int,
@@ -715,7 +717,13 @@ async def crear_cuenta_vecino_existente(
         id_municipio=ciudadano.id_municipio,
         id_usuario_alta=current_user.get("id_usuario"),
         background_tasks=background_tasks,
+        reabrir=True,  # con la conformidad del vecino, reabre una cuenta dada de baja (mig 152)
     )
+    if not enviado and await cuenta_de_baja(db, ciudadano.id_ciudadano):
+        # Sigue de baja: el correo de la ficha ya es de otra cuenta activa del municipio.
+        await db.rollback()
+        raise HTTPException(status_code=409,
+                            detail="Ese correo ya es de otra cuenta del portal. Corregí el correo de la ficha.")
     await db.commit()
     return {"enviado": enviado, "ya_activada": not enviado, "email": email}
 
@@ -782,15 +790,24 @@ async def estado_cuentas_ciudadano(id: int, db: AsyncSession = Depends(get_db),
     ficha_demo = es_ficha_demo(doc.doc_tipo, doc.doc_nro)
 
     cred = (await db.execute(
-        text("""SELECT cc.activado, c.email
+        text("""SELECT cc.activado, cc.activo, cc.baja_en, c.email, m.origen AS baja_origen,
+                       NULLIF(TRIM(u.nombre), '') AS baja_por
                   FROM ciudadano_credencial cc
                   JOIN ciudadanos c ON c.id_ciudadano = cc.id_ciudadano
-                 WHERE cc.id_ciudadano = :id AND cc.activo = TRUE
+                  LEFT JOIN LATERAL (
+                        SELECT mv.origen, mv.id_usuario FROM ciudadano_cuenta_movimiento mv
+                         WHERE mv.id_ciudadano = cc.id_ciudadano AND mv.tipo = 'baja'
+                         ORDER BY mv.id_ciudadano_cuenta_movimiento DESC LIMIT 1) m ON NOT cc.activo
+                  LEFT JOIN usuarios u ON u.id_usuario = m.id_usuario
+                 WHERE cc.id_ciudadano = :id
                  LIMIT 1"""),
         {"id": id},
     )).fetchone()
     if not cred:
         vecino = CuentaVecinoEstado(estado="sin_cuenta", ficha_demo=ficha_demo)
+    elif not cred.activo:
+        vecino = CuentaVecinoEstado(estado="baja", email=cred.email, ficha_demo=ficha_demo, baja_en=cred.baja_en,
+                                    baja_origen=cred.baja_origen, baja_por=cred.baja_por)
     else:
         vecino = CuentaVecinoEstado(estado="activa" if cred.activado else "pendiente", email=cred.email,
                                     ficha_demo=ficha_demo)
@@ -820,6 +837,32 @@ async def obtener_ciudadano(id: int, db: AsyncSession = Depends(get_db),
         raise HTTPException(status_code=404, detail="Ciudadano no encontrado")
     out = CiudadanoConNacionalidad.model_validate(ciudadano)
     out.identidad_validada = await svc_identidad.identidad_validada(db, id)
+    return out
+
+
+@router.get("/ciudadanos/{id}/cuenta-vecino/baja/previa",
+            responses={403: {"description": "Solo el administrador da de baja la cuenta del portal"}})
+async def previa_baja_cuenta_vecino(id: int, db: AsyncSession = Depends(get_db),
+                                    _admin: dict = Depends(require_admin),
+                                    id_municipio: int = Depends(municipio_actual)):
+    """Lo que el vecino tiene en curso y qué le pasa con la baja de su cuenta del portal (mig 152)."""
+    await _ciudadano_del_municipio(db, id, id_municipio)
+    return await svc_baja.abierto_del_vecino(db, id, id_municipio)
+
+
+@router.post("/ciudadanos/{id}/cuenta-vecino/baja",
+             responses={403: {"description": "Solo el administrador da de baja la cuenta del portal"},
+                        409: {"description": "La cuenta ya está dada de baja"}})
+async def baja_cuenta_vecino(id: int, data: BajaCuentaVecinoIn, background_tasks: BackgroundTasks,
+                             db: AsyncSession = Depends(get_db), admin: dict = Depends(require_admin),
+                             id_municipio: int = Depends(municipio_actual)):
+    """Un administrador da de baja la cuenta del portal a pedido del vecino (ventanilla, nota), con motivo.
+    Mismo efecto que la baja que hace el vecino desde su perfil (Ley 25.326, mig 152)."""
+    await _ciudadano_del_municipio(db, id, id_municipio)
+    out = await svc_baja.dar_baja_cuenta(db, id_ciudadano=id, id_municipio=id_municipio, origen="municipio",
+                                         id_usuario=admin.get("id_usuario"), motivo=data.motivo,
+                                         background_tasks=background_tasks)
+    await db.commit()
     return out
 
 

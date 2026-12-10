@@ -398,8 +398,8 @@ async def enviar_mail_baja_cuenta(
         partes.append(f"{n_turnos} turno{'s' if n_turnos != 1 else ''}")
     if n_entradas:
         partes.append(f"{n_entradas} entrada{'s' if n_entradas != 1 else ''}")
-    cancelado_txt = (f" Cancelamos {' y '.join(partes)} que tenías reservad{'os' if n_turnos else 'as'} "
-                     f"para que el lugar quede libre." if partes else "")
+    cancelado_txt = (f" Para que el lugar quede libre, cancelamos lo que tenías reservado: {' y '.join(partes)}."
+                     if partes else "")
     portal = (portal_url or "").rstrip("/")
     html, text = _build_template_app_vecinos(
         titulo="Tu cuenta del portal está dada de baja",

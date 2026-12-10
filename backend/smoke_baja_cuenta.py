@@ -362,6 +362,74 @@ async def casos_vecino(r: dict) -> None:
         check("ruta_greedy_intacta: /auth/me con la cuenta reabierta", rme2.status_code == 200, rme2.status_code)
 
 
+# ── Task 4: rutas del backoffice ──────────────────────────────────────────────
+
+async def token_nivel(nivel: int) -> tuple[dict, int]:
+    from app.core.auth import create_access_token
+    u = await q1("SELECT u.id_usuario FROM usuarios u WHERE u.activo AND u.id_municipio = :m AND u.nivel_acceso = :n "
+                 "AND NOT COALESCE(u.debe_cambiar_password, FALSE) ORDER BY u.id_usuario LIMIT 1", m=MUN, n=nivel)
+    assert u, f"no hay usuario de nivel {nivel} en el municipio {MUN}"
+    tok = create_access_token({"sub": str(u["id_usuario"]), "mun": MUN, "sf": True})
+    return {"Authorization": f"Bearer {tok}"}, u["id_usuario"]
+
+
+async def casos_backoffice(r: dict) -> None:
+    print("\n== Rutas del backoffice ==")
+    ha, id_admin = await token_nivel(1)
+    h2, _ = await token_nivel(2)
+    h3, _ = await token_nivel(3)
+    c = await nuevo_vecino("Ficha")
+    t = await nuevo_turno(r, c)
+    base = f"/api/v1/buc/ciudadanos/{c}/cuenta-vecino/baja"
+    async with cliente() as cl:
+        rp = await cl.get(f"{base}/previa", headers=ha)
+        check("admin_previa", rp.status_code == 200 and t in [x["id_turno"] for x in rp.json().get("turnos", [])],
+              (rp.status_code, rp.text[:200]))
+        r2 = await cl.post(base, headers=h2, json={"motivo": "Pedido en ventanilla"})
+        check("nivel2_403", r2.status_code == 403 and (await cred(c))["activo"] is True, (r2.status_code, r2.text[:150]))
+        rc = await cl.post(base, headers=ha, json={"motivo": "abc"})
+        check("motivo_corto_422", rc.status_code == 422, (rc.status_code, rc.text[:150]))
+        otro_mun = await q1("SELECT c.id_ciudadano FROM ciudadanos c JOIN ciudadano_credencial k USING (id_ciudadano) "
+                            "WHERE c.id_municipio <> :m AND c.activo AND k.activo LIMIT 1", m=MUN)
+        if otro_mun:
+            ro = await cl.post(f"/api/v1/buc/ciudadanos/{otro_mun['id_ciudadano']}/cuenta-vecino/baja", headers=ha,
+                               json={"motivo": "Pedido en ventanilla"})
+            check("otro_municipio_404", ro.status_code == 404, (ro.status_code, ro.text[:150]))
+        TAREAS.clear()
+        ra = await cl.post(base, headers=ha, json={"motivo": "Pedido en ventanilla, nota 123"})
+        movs = await movimientos(c)
+        check("admin_da_baja", ra.status_code == 200 and (await cred(c))["activo"] is False
+              and [(m["tipo"], m["origen"], m["id_usuario"], m["motivo"]) for m in movs]
+              == [("baja", "municipio", id_admin, "Pedido en ventanilla, nota 123")], (ra.status_code, ra.text[:150], movs))
+        tr = await q1("SELECT estado FROM turnos WHERE id_turno = :i", i=t)
+        check("admin_da_baja: cancela el turno", tr["estado"] == "cancelado", tr)
+
+        rq = await cl.get(f"/api/v1/buc/ciudadanos/{c}/cuentas", headers=h3)
+        v = rq.json().get("vecino", {}) if rq.status_code == 200 else {}
+        check("cuentas_estado_baja", v.get("estado") == "baja" and v.get("baja_origen") == "municipio"
+              and v.get("baja_en") and v.get("baja_por"), (rq.status_code, v))
+
+        ficha = await q1("SELECT * FROM ciudadanos WHERE id_ciudadano = :c", c=c)
+        rput = await cl.put(f"/api/v1/buc/ciudadanos/{c}", headers=h3, json={"telefono": "1155550000"})
+        check("put_ficha_no_reabre", rput.status_code == 200 and (await cred(c))["activo"] is False,
+              (rput.status_code, rput.text[:200]))
+        del ficha
+
+        rr = await cl.post(f"/api/v1/buc/ciudadanos/{c}/cuenta-vecino", headers=h3)
+        movs = await movimientos(c)
+        check("reenvio_reabre", rr.status_code == 200 and (await cred(c))["activo"] is True
+              and bool(movs) and movs[-1]["tipo"] == "reapertura" and movs[-1]["origen"] == "municipio", (rr.status_code, rr.text[:150]))
+
+        # Correo tomado por otra cuenta activa mientras estaba de baja.
+        d = await nuevo_vecino("FichaTomada")
+        await cl.post(f"/api/v1/buc/ciudadanos/{d}/cuenta-vecino/baja", headers=ha, json={"motivo": "Pedido en ventanilla"})
+        em = (await q1("SELECT email FROM ciudadanos WHERE id_ciudadano = :c", c=d))["email"]
+        await nuevo_vecino("OtraTomada", email=em)
+        rt = await cl.post(f"/api/v1/buc/ciudadanos/{d}/cuenta-vecino", headers=h3)
+        check("reenvio_correo_tomado_409", rt.status_code == 409 and (await cred(d))["activo"] is False,
+              (rt.status_code, rt.text[:150]))
+
+
 async def limpiar() -> None:
     cs = CREADOS["ciudadanos"]
     if cs:
@@ -391,6 +459,7 @@ async def main() -> int:
     try:
         await casos_servicio(r)
         await casos_vecino(r)
+        await casos_backoffice(r)
     finally:
         await limpiar()
     ok = sum(RES)
