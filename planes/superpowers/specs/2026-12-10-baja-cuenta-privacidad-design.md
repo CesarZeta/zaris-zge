@@ -196,3 +196,32 @@ Hoy `canal_email` no lo lee nadie, y al vecino le escriben al menos: `push.py` (
   no reabre, versiones de privacidad, barrera con `DB_BARRERA=true` y `false`.
 - Contrato nuevo en `docs/contrato_api_publica.md` y actualización de las skills `modulo-app-vecinos` y
   `modulo-usuarios`.
+
+## 10. Ejecución (2026-12-10)
+
+Implementado según el plan `planes/superpowers/plans/2026-12-10-baja-cuenta-privacidad.md`. La revisión final
+cambió dos cosas del diseño:
+- **La reapertura se concreta cuando la persona elige la clave** (`/publico/auth/activar`), no cuando se pide: el
+  pedido («Ya estoy registrado» o el reenvío desde la ficha) solo manda el correo, y la cuenta sigue de baja hasta
+  ese momento. Así nadie con solo un DNI le reabre la cuenta a otro.
+- **Las sesiones anteriores a la reactivación no reviven** (`iat` en el token del vecino) y la cuenta de baja pasa
+  por el mismo bloqueo por intentos que una activa.
+
+### Pendientes menores (diferidos)
+
+- Los permisos de `zaris_app` en las dos tablas nuevas incluyen UPDATE/DELETE (convención de la barrera); el
+  «append-only» lo cumple el código, no la base.
+- `acepta_correos` responde «sí» si la barrera esconde la fila (sesión sin municipio).
+- Con un correo que figura en una cuenta de baja y en otra activa, el ingreso **por correo** del dueño nuevo da 401
+  (con el DNI entra).
+- `_url_privacidad` arma la dirección recortando el enlace que recibe; conviene pasarle la base del portal.
+- El correo de baja usa `href="#"` si el municipio no tiene portal configurado, y da cantidades, no la lista.
+- Colores literales en `PrivacidadView` (`#b35c00`, `#fff`).
+- `canal_push` no vuelve a TRUE al activar (lo prende `/push/subscribe` cuando el teléfono se suscribe).
+- El aviso interno de trámite pendiente dice «se le envió el aviso» aunque la cuenta esté de baja.
+- El barrido de correos no ve un `import … as` con otro nombre.
+- Una reserva creada en el mismo instante que la baja puede quedar reservada.
+- `previa` y `baja` comparten el cupo de rate limit por IP.
+- Turnos de hoy ya pasados y todavía «reservado» también se cancelan con la baja.
+- El texto modelo dice «[completar: domicilio legal de la Municipalidad]» hasta que cada municipio lo complete.
+- (Previo) La vista previa del encabezado en Configuración → Identidad desborda 8 px con la ventana de 600 px.
