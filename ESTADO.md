@@ -35,7 +35,7 @@
    - **b)** Al Contacto autorizado los avisos de pedido y de plazo de espera le dicen que «lo puede presentar/responder un representante legal o apoderado»; los títulos siguen diciendo «tu trámite».
 3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (también los trámites de empresa, 2026-12-09) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
 4. **Para otra sesión** (César, 2026-10-23): app del vecino con email además de DNI · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (local, 2026-12-05). La app de agentes está aprobada y cerrada (no pedir pruebas).
-5. **Arreglos que dejó la prueba de cierre:** quedan menores del 10 y 11 (el 9, hecho el 2026-11-24), en `planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «Prueba de cierre — hallazgos» → «2026-11-19».
+5. **Prueba de cierre del multi-municipio, lo último (2026-12-10):** el 10 y el 11 están cerrados (`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «2026-12-10»). Queda una decisión: tras un vaciado, la numeración de reclamos, OT y emergencias sigue donde estaba (`REC-PRUE-2026-000002`) porque el numerador es configuración. ¿Vuelve a 1 al vaciar Operativo? Recomendación de Claude: sí, que vuelva a 1. Vaciar es preparar la puesta en producción y, como se borraron todos los reclamos, no puede haber dos con el mismo número en la base.
 
 ---
 
@@ -88,6 +88,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-10 (tarde):** prueba de cierre del multi-municipio, puntos 10 y 11: la sesión que se cerraba sola con dos pestañas abiertas (inactividad compartida) y el vaciado que no borraba el espacio del agente del administrador, ni una cuenta a la que él le había habilitado el segundo factor.
 - **2026-12-10 (tarde):** Datos sin desborde a lo ancho en ningún tablero (verificado a 671, 900 y 1400 px): las tablas que no entran pasan a fichas, las tarjetas de KPIs a filas parejas (3+3, aprobado por César) y las grillas ya no imponen su mínimo (`4c97274`, `5bcee53` y siguiente).
 - **2026-12-10:** los 9 menores de la revisión de trámites de empresa, más el aviso del plazo de espera al Contacto autorizado (mig 151 = una vinculación activa por persona y empresa; `3d37454`, `cb4db99`, `zaris-vecinos` `262dee1`).
 - **2026-12-09:** **Trámites de empresa desde el portal** (migs 150/150b, `040498d`; reglas en la skill `modulo-tramites`) · cron de confirmación en un Worker de Cloudflare (`6f32de6`) · **KPI de gestión** en Datos (`d1d1d33`) · **Confirmación de turnos y entradas** (migs 149/149b) · pendientes chicos (`cf9711b`, `38ef264`) · planes a `planes/` (`cedf6f9`).

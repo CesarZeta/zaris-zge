@@ -2150,6 +2150,63 @@ async def test_vaciado_conserva_encuestas() -> None:
     await _estado(V["id"], "baja")
 
 
+async def test_vaciado_protege_solo_la_cuenta() -> None:
+    """Prueba de cierre (2026-11-03, hallazgo 11): «las filas de su cuenta» del administrador principal
+    eran todas las que apuntaban a su usuario o a su agente, incluidas las de auditoría y sus
+    asignaciones. La asignación de su agente a un espacio protegía el espacio aunque se vaciara Maestros,
+    y un permiso que él le había dado a otra cuenta (`id_usuario_alta`) protegía esa cuenta. Solo es de
+    su cuenta lo que es suyo: su segundo factor, sus módulos, sus invitaciones. El plan se calcula sin
+    escribir y la transacción se revierte."""
+    print("\ntest_vaciado_protege_solo_la_cuenta")
+    import uuid
+    from app.services.municipios import vaciado
+    STORAGE.instalar()
+    V = await _municipio_v()
+    async with AsyncSessionLocal() as db:
+        p = {"m": V["id"], "u": V["admin"]}
+        agente = await _escalar(db, "SELECT id_agente FROM agentes WHERE id_usuario = :u", p)
+        espacio = await _escalar(db, """
+            INSERT INTO espacios_agenda (nombre, id_municipio, id_usuario_alta)
+            VALUES ('Espacio con el administrador', :m, :u) RETURNING id_espacio""", p)
+        asignacion = await _escalar(db, """
+            INSERT INTO espacio_agentes (id_espacio, id_agente, id_municipio, id_usuario_alta)
+            VALUES (:e, :a, :m, :u) RETURNING id_espacio_agente""", {**p, "e": espacio, "a": agente})
+        otro = await _escalar(db, """
+            INSERT INTO usuarios (nombre, nivel_acceso, username, password_hash, id_municipio, activo, buc_acceso, email,
+                                  id_usuario_alta)
+            VALUES ('Otra cuenta V', 3, :e, 'x', :m, TRUE, FALSE, :e, :u) RETURNING id_usuario""",
+            {**p, "e": f"otra.v.{uuid.uuid4().hex[:6]}@prueba-aislamiento.com.ar"})
+        permiso_otro = await _escalar(db, """
+            INSERT INTO usuario_modulos (id_usuario, modulo_codigo, permitido, id_municipio, id_usuario_alta)
+            VALUES (:o, 'reclamos', TRUE, :m, :u) RETURNING id_usuario_modulo""", {**p, "o": otro})
+        # El administrador le habilitó el segundo factor a la otra cuenta: el evento es de ella y él es
+        # el actor (`id_usuario_actor`, sin acción al borrar: sí entra al cálculo).
+        await db.execute(text("""
+            INSERT INTO usuario_segundo_factor_evento (id_usuario, id_municipio, evento, id_usuario_actor)
+            VALUES (:o, :m, 'habilitado', :u)"""), {**p, "o": otro})
+        permiso_admin = await _escalar(db, """
+            INSERT INTO usuario_modulos (id_usuario, modulo_codigo, permitido, id_municipio, id_usuario_alta)
+            VALUES (:u, 'turnos', TRUE, :m, :u) RETURNING id_usuario_modulo""", p)
+        check("V tiene el agente del administrador", agente is not None)
+
+        plan = await vaciado.calcular(db, V["id"], {"maestros"})
+        check("Maestros: se borra el espacio donde está asignado el agente del administrador",
+              espacio in plan.borrar.get("espacios_agenda", set()), str(plan.borrar.get("espacios_agenda")))
+        check("Maestros: y esa asignación", asignacion in plan.borrar.get("espacio_agentes", set()),
+              str(plan.borrar.get("espacio_agentes")))
+        check("Maestros: el agente del administrador sigue", agente not in plan.borrar.get("agentes", set()))
+
+        plan = await vaciado.calcular(db, V["id"], {"usuarios"})
+        check("Usuarios: se borra la cuenta a la que el administrador le dio un permiso y el segundo factor",
+              otro in plan.borrar.get("usuarios", set()), str(plan.borrar.get("usuarios")))
+        check("Usuarios: y ese permiso", permiso_otro in plan.borrar.get("usuario_modulos", set()))
+        check("Usuarios: el administrador y su propio permiso siguen",
+              V["admin"] not in plan.borrar.get("usuarios", set())
+              and permiso_admin not in plan.borrar.get("usuario_modulos", set()))
+        await db.rollback()
+    await _estado(V["id"], "baja")
+
+
 async def test_exportacion_retencion() -> None:
     import io
     import json
@@ -2250,6 +2307,12 @@ async def test_municipio_vacio() -> None:
         r = await c.get("/api/v1/geo/buscar", params={"q": "Calle Falsa 123"}, headers=h)
         check("R4: sin zona de búsqueda → 409 con mensaje", r.status_code == 409 and "zona de búsqueda" in r.text,
               f"{r.status_code} {r.text[:120]}")
+        # La búsqueda PÚBLICA del alta de vecinos (sin sesión, municipio por ?m=) pasa por el mismo
+        # helper: sin zona, el mismo 409, nunca la zona de otro municipio (hallazgo 10c de la prueba
+        # de cierre, 2026-11-02: ese camino no se había probado).
+        r = await c.get("/api/v1/publico/alta/geo/buscar", params={"q": "Calle Falsa 123", "m": cod})
+        check("R4: la búsqueda pública del alta sin zona → 409 con mensaje",
+              r.status_code == 409 and "zona de búsqueda" in r.text, f"{r.status_code} {r.text[:120]}")
 
         for i in range(5):
             await c.post("/api/v1/auth/login", json={"identificador": "repetido.tope@prueba-aislamiento.com.ar",
@@ -2532,7 +2595,7 @@ async def _super_headers_sin_db() -> dict:
 
 PRUEBAS = {f.__name__: f for f in (test_base_f4, test_triggers_f4, test_acciones_super, test_links_por_municipio,
                                      test_modelo, test_area_fija_api, test_tope, test_super_admins, test_ficha_municipio,
-                                     test_vaciado_guardas, test_clonado_excluidas, test_vaciado_operativo_y_todo, test_vaciado_numerador_tramite, test_vaciado_conserva_encuestas, test_exportacion_retencion, test_municipio_vacio, test_aislamiento_modelo, test_revision_final,
+                                     test_vaciado_guardas, test_clonado_excluidas, test_vaciado_operativo_y_todo, test_vaciado_numerador_tramite, test_vaciado_conserva_encuestas, test_vaciado_protege_solo_la_cuenta, test_exportacion_retencion, test_municipio_vacio, test_aislamiento_modelo, test_revision_final,
                                      test_alta_validaciones, test_alta_partido_zona_codigo, test_alta_ok, test_alta_encuestas_obligatorias, test_alta_atomica, test_cruces_municipio, test_cruces_json, test_tramites_sin_agente, test_alta_agrega_fijos, test_alta_concurrente,
                                      test_invitacion, test_invitacion_token_malformado, test_estados,
                                      test_alta_por_origen,

@@ -45,6 +45,10 @@ _ARCHIVOS = (
     ("ciudadanos", None, "foto_path"),
 )
 _PREFIJO_FOTO_USUARIO = "/storage/v1/object/public/config-assets/"
+# Columna que dice de quién es una fila de cuenta (usuario_modulos.id_usuario, …).
+_DUENO_DE_LA_CUENTA = {"usuarios": "id_usuario", "agentes": "id_agente"}
+# Del grupo usuarios y con id_agente, pero son asignaciones, no la cuenta: siguen a su espacio o equipo.
+_NO_SON_DE_LA_CUENTA = ("espacio_agentes", "equipo_agentes")
 
 
 @dataclass
@@ -135,10 +139,15 @@ async def _protegidos(db: AsyncSession, id_municipio: int, grupos: dict[str, str
             "SELECT id_subarea FROM agentes WHERE id_usuario = :u AND id_subarea IS NOT NULL"),
             {"u": admin.id_usuario})).all()}
         p["subarea"] = subareas
-        # Las filas de su cuenta (segundo factor, módulos, invitaciones, accesos) quedan con él.
+        # Las filas de su cuenta (segundo factor, módulos, invitaciones, accesos) quedan con él: las que
+        # son SUYAS por la columna de dueño. No lo son las que solo lo nombran como actor (un evento del
+        # segundo factor de otra cuenta que él habilitó protegía esa cuenta) ni las asignaciones de su
+        # agente a espacios y equipos (protegían el espacio aunque se vaciara Maestros). Hallazgo 11 de
+        # la prueba de cierre, arreglado el 2026-12-10.
         for fk in fks:
-            if fk.padre in ("usuarios", "agentes") and grupos.get(fk.hija) == "usuarios" and fk.hija not in (
-                    "usuarios", "agentes"):
+            if (fk.padre in _DUENO_DE_LA_CUENTA and fk.col == _DUENO_DE_LA_CUENTA[fk.padre]
+                    and grupos.get(fk.hija) == "usuarios"
+                    and fk.hija not in ("usuarios", "agentes", *_NO_SON_DE_LA_CUENTA)):
                 p[fk.hija] |= await _ids(db, fk.hija, pks[fk.hija], f'"{fk.col}" = ANY(:ids)',
                                          {"ids": list(p[fk.padre])})
     return p

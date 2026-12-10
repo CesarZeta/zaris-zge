@@ -297,13 +297,50 @@
   // del shell Y del iframe del módulo (ambos same-origin en prod y local).
   // Defensa en profundidad: el guard de <head> impide ver el shell sin sesión;
   // esto cierra la sesión que quedó abierta sin uso.
+  //
+  // La inactividad es de TODA la aplicación, no de cada pestaña (2026-12-10): las pestañas
+  // comparten la sesión (localStorage), así que con dos abiertas la que nadie miraba cerraba
+  // la sesión a los 10 min y se la llevaba también a la pestaña en uso, sin ningún 401
+  // (hallazgo 10b de la prueba de cierre de IT-01). Cada pestaña anota su última actividad
+  // en `zaris_ultima_actividad` (a lo sumo cada 5 s: mousemove dispara decenas por segundo)
+  // y, al vencer su timer, mira la de todas antes de cerrar.
   const IDLE_MS = 10 * 60 * 1000;
+  const ACTIVIDAD_KEY = 'zaris_ultima_actividad';
+  const ACTIVIDAD_CADA_MS = 5000;
   let _idleTimer = null;
+  let _ultimaPropia = 0;
+
+  function _ultimaActividad() {
+    let compartida = 0;
+    try { compartida = Number(localStorage.getItem(ACTIVIDAD_KEY)) || 0; } catch (_) { /* sin storage */ }
+    return Math.max(compartida, _ultimaPropia);
+  }
+
+  function _programarIdle(ms) {
+    clearTimeout(_idleTimer);
+    _idleTimer = setTimeout(_revisarIdle, ms);
+  }
+
+  function _revisarIdle() {
+    const resta = IDLE_MS - (Date.now() - _ultimaActividad());
+    if (resta > 1000) { _programarIdle(resta); return; }  // otra pestaña tuvo actividad
+    _cerrarSesion();
+  }
 
   function _resetIdle() {
-    clearTimeout(_idleTimer);
-    _idleTimer = setTimeout(_cerrarSesion, IDLE_MS);
+    const ahora = Date.now();
+    if (ahora - _ultimaPropia >= ACTIVIDAD_CADA_MS) {
+      _ultimaPropia = ahora;
+      try { localStorage.setItem(ACTIVIDAD_KEY, String(ahora)); } catch (_) { /* sin storage */ }
+      _programarIdle(IDLE_MS);
+    }
   }
+
+  // Sesión cerrada en otra pestaña (botón, inactividad o un 401 de su módulo): esta también
+  // va al login, en vez de seguir mostrando pantallas que van a fallar.
+  window.addEventListener('storage', function (e) {
+    if (e.key === 'zaris_session' && e.newValue === null) window.location.replace('frontend/login.html');
+  });
 
   const _idleEvents = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'];
   _idleEvents.forEach(ev =>
