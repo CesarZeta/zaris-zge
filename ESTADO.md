@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-09 noche (Cesar). Trámites de empresa desde el portal en producción (backend, backoffice y app); antes, ese día, cron de confirmación en Cloudflare, pendientes chicos, KPI de gestión y confirmación de turnos y entradas.
+**Última actualización:** 2026-12-10 madrugada (Cesar). Pendientes menores de los trámites de empresa corregidos y publicados (mig 151, backend `cb4db99`, portal `262dee1`).
 
 ---
 
@@ -22,17 +22,17 @@
    - **b)** La tabla de gestiones muestra KPI + casos; los componentes quedan en las tarjetas y en el CSV (en pantallas angostas no entraban).
    - **c)** Las entradas de un evento cancelado por el municipio cuentan como falla suya (cancelar un evento no cancela sus reservas).
    - **d)** «Evolución» alterna KPI / KPI por fuente, no componentes por mes.
-   - Resuelto por César (no replantear): el KPI de un área o del municipio es el promedio de sus gestiones según su volumen.
 0. **Confirmación de turnos y entradas (en prod desde el 2026-12-09), sin recorrer con cuentas reales:**
    - **a)** Backoffice → Turnos (cancelar con causa, «Confirmó», filtro «Desistido»), Entradas y Vecino 360; portal → Mis turnos / Mis entradas.
-   - Resuelto el 2026-12-09 (no replantear): GitHub corría el cron «cada 30 min» una vez por día. Desde las 18:30 de ese día lo dispara un Worker de Cloudflare (`zaris-cron-recordatorios`, `tools/cloudflare/`); primera corrida automática verificada en sus registros (HTTP 200, 0 errores). `recordatorios.yml` queda para dispararlo a mano.
 01. **Pendientes chicos cerrados el 2026-12-09 (tarde) — decisiones de Claude para revisar:**
    - **a)** Datos → Atención → Eventos: dona nueva «Niveles de satisfacción» de las entradas; para que entre, el histograma pasó a todo el ancho y las dos donas quedaron juntas debajo.
    - **b)** La lectura del QR en la puerta desde la app de agentes **no** controla la gestión del evento (quien controla la entrada puede ser de otra gestión); las tres vías del backoffice sí. Recomendación: dejarla así.
    - **c)** «Atención del día» muestra solo «Confirmado» (no «No requiere», que el día del turno saldría en todas las filas).
 1. **Modo escritorio del portal (publicado el 2026-12-06):** que César lo mire en la PC (`https://vecinos.zaris.com.ar`, ancha y por debajo de 900 px) y en el celular. Decisión de Claude: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. La base de conocimiento queda para después (César, 2026-12-07).
 2. **Vecino 360 (en prod desde el 2026-12-05), sin recorrer con cuentas reales:** Datos → «Vecino 360» como administrador y supervisor; tilde «Jerárquico» en Usuarios; pedidos de contacto como supervisor; «Interacciones» con un nivel 3. **Sin verificar de antes:** un aviso real de turno y un reporte real con el catálogo nuevo de emergencias. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1`.
-02. **Trámites de empresa desde el portal (en prod desde el 2026-12-09, spec `planes/superpowers/specs/2026-12-09-tramites-empresa-portal-design.md`), sin recorrer con cuentas reales:** backoffice → Empresas → ficha → «Representantes» (vincular, validar, cambiar tipo, baja); configurador de tipos → «Exige representación validada»; portal → Mis trámites con selector de CUIT y «¿A nombre de quién?». Menores anotados para después en el ledger de la revisión: índice único de una vinculación activa por persona y empresa, deduplicar mails si la casilla de la empresa coincide con la de un representante, texto del aviso de pedido al Contacto autorizado, `mi-resumen` con empresas dadas de baja.
+02. **Trámites de empresa desde el portal (en prod desde el 2026-12-09; menores corregidos el 2026-12-10), sin recorrer con cuentas reales:** backoffice → Empresas → ficha → «Representantes» (vincular, validar, cambiar tipo, baja); configurador → «Exige representación validada»; portal → inicio (aviso «Le piden algo a <empresa>»), Mis trámites con selector de CUIT y «¿A nombre de quién?». Decisiones de Claude para revisar (spec `planes/superpowers/specs/2026-12-09-tramites-empresa-portal-design.md` → «Pendientes menores»):
+   - **a)** «Mi resumen» sigue sumando los trámites de las empresas (como dice el spec) y suma el detalle por empresa: el inicio nombra la empresa del pedido y, si solo hay pedidos de una, «Ver» lleva a ella.
+   - **b)** Al Contacto autorizado los avisos de pedido y de plazo de espera le dicen que «lo puede presentar/responder un representante legal o apoderado»; los títulos siguen diciendo «tu trámite».
 3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (también los trámites de empresa, 2026-12-09) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
 4. **Para otra sesión** (César, 2026-10-23): app del vecino con email además de DNI · mapa del inicio en oscuro · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (local, 2026-12-05). La app de agentes está aprobada y cerrada (no pedir pruebas).
 5. **Arreglos que dejó la prueba de cierre:** quedan menores del 10 y 11 (el 9, hecho el 2026-11-24), en `planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «Prueba de cierre — hallazgos» → «2026-11-19».
@@ -75,7 +75,7 @@
 - **Ayudas: una sola página de base de conocimiento con preguntas, no manuales por módulo** (César, 2026-10-22). No se crean ni actualizan `docs/manual_*.html` mientras tanto (CLAUDE.md §36). Diseño pendiente (pregunta 3).
 - **Multi-municipio: UNA base para todos con `id_municipio`** (César, 2026-10-23; decisiones de cada fase en los `PLAN_MULTI_MUNICIPIO*.md`). **Documentos de identidad por país: tema reservado**, lo trae César.
 - **Orden por columnas: quedan afuera** las colas operativas, las tablas con orden propio y la configuración (César, 2026-10-22; lista en CLAUDE.md §23).
-- **São Paulo DESCARTADO** (2026-09-26, CLAUDE.md §9) · «la ubicación» de Buscar actualizaciones (PWA) innecesaria · no se rotan `DISPATCHER_TOKEN` ni las claves push · el vecino no cambia su email desde la app · los reclamos **no se agendan**.
+- **Cron de confirmación = Worker de Cloudflare** `zaris-cron-recordatorios` (2026-12-09; GitHub lo corría una vez por día) · **KPI de un área = promedio de sus gestiones por volumen** (César) · **São Paulo DESCARTADO** (2026-09-26, CLAUDE.md §9) · «la ubicación» de Buscar actualizaciones (PWA) innecesaria · no se rotan `DISPATCHER_TOKEN` ni las claves push · el vecino no cambia su email desde la app · los reclamos **no se agendan**.
 - Purgas del historial git HECHAS el 2026-09-20 y el 2026-10-21 (mapas en `docs/commit-map-purga-*.txt`). Roy tiene que re-clonar.
 - **Cuentas de administrador sin segundo factor:** la de Roy se habilita cuando César lo indique (no preguntar); la otra cuenta de administrador de César (id 1) queda sin habilitar (César, 2026-10-26).
 - **Asignación automática: sin cambios** (César, 2026-10-30); volver a mirarla con un segundo municipio o volumen real.
@@ -89,10 +89,8 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
-- **2026-12-09 (noche):** pendientes chicos — 404 del portal que se actualiza sola (`zaris-vecinos` `ffef368`), planes de superpowers a `planes/superpowers/` (`00bbe53`), menores del KPI y satisfacción de entradas en Atención → Eventos (`cf9711b`), guard de gestión en reservas de eventos, evento suspendido en portal/historial/Vecino 360 y «Confirmado» en la mesa del día (`38ef264`, `zaris-vecinos` `a100066`), smokes frágiles arreglados de raíz.
-- **2026-12-09:** **KPI de gestión** en Datos (`/bi/kpi`, hasta `d1d1d33`; reglas en la skill `modulo-bi`). Encuestas de turnos demo arregladas (`completar_encuestas_turnos`).
-- **2026-12-09:** **Confirmación de turnos y entradas** en producción (migs 149/149b; reglas en la skill `modulo-turnos-entradas`; spec en `planes/superpowers/`).
-- **2026-12-09:** planes de la raíz a `planes/` y lo histórico a `planes/archivo/` (`cedf6f9`).
+- **2026-12-10:** los 9 menores de la revisión de trámites de empresa, más el aviso del plazo de espera al Contacto autorizado (mig 151 = una vinculación activa por persona y empresa; `3d37454`, `cb4db99`, `zaris-vecinos` `262dee1`).
+- **2026-12-09:** **Trámites de empresa desde el portal** (migs 150/150b, `040498d`; reglas en la skill `modulo-tramites`) · cron de confirmación en un Worker de Cloudflare (`6f32de6`) · **KPI de gestión** en Datos (`d1d1d33`) · **Confirmación de turnos y entradas** (migs 149/149b) · pendientes chicos (`cf9711b`, `38ef264`) · planes a `planes/` (`cedf6f9`).
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
