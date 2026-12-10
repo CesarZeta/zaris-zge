@@ -15,7 +15,7 @@ import { Campo, input, seccion, subtitulo, tabla, td, th } from './_comun'
 // dos operaciones corren en segundo plano: la pantalla consulta el estado de la tarea cada 2 s.
 
 const GRUPOS: { codigo: GrupoVaciable; nombre: string; ayuda: string }[] = [
-  { codigo: 'operativo', nombre: 'Operativo', ayuda: 'reclamos, OT, turnos, trámites, emergencias, eventos, avisos' },
+  { codigo: 'operativo', nombre: 'Operativo', ayuda: 'reclamos, OT, turnos, trámites, emergencias, eventos, avisos; la numeración vuelve a 1' },
   { codigo: 'contactos', nombre: 'Contactos', ayuda: 'ciudadanos y empresas, y sus cuentas de la app del vecino' },
   { codigo: 'maestros', nombre: 'Maestros', ayuda: 'catálogos: tipos, subáreas, espacios, prestaciones (las áreas fijas quedan)' },
   { codigo: 'usuarios', nombre: 'Usuarios', ayuda: 'cuentas internas y agentes, salvo el administrador principal' },

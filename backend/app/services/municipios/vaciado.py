@@ -4,9 +4,10 @@ Vaciado de datos de un municipio por grupos (IT-01 F4+F5, Tarea 16; spec §4.7).
 Se borran las filas del municipio de las tablas de los grupos elegidos y lo que las referencia (el
 «arrastre», calculado con las FK, no con una lista a mano): una fila que apunta a una borrada se borra
 si es operativa o si su columna no admite nulo; si no, se desvincula (p. ej. `usuarios.id_ciudadano`
-cuando no se eligió el grupo usuarios). Nunca se tocan las tablas globales, el grupo configuración,
-las áreas fijas ni el administrador principal (el primer nivel 1 del municipio) con su agente, su
-ficha, su subárea y sus filas de cuenta (segundo factor, módulos, invitaciones).
+cuando no se eligió el grupo usuarios). Nunca se tocan las tablas globales, el grupo configuración
+(salvo los numeradores de lo operativo, que vaciar Operativo reinicia), las áreas fijas ni el
+administrador principal (el primer nivel 1 del municipio) con su agente, su ficha, su subárea y sus
+filas de cuenta (segundo factor, módulos, invitaciones).
 
 Todo en una transacción con `pg_advisory_xact_lock(id_municipio)`. Los objetos de Storage de los
 adjuntos se leen antes de borrar las filas y se borran después del commit (si la transacción falla,
@@ -49,6 +50,11 @@ _PREFIJO_FOTO_USUARIO = "/storage/v1/object/public/config-assets/"
 _DUENO_DE_LA_CUENTA = {"usuarios": "id_usuario", "agentes": "id_agente"}
 # Del grupo usuarios y con id_agente, pero son asignaciones, no la cuenta: siguen a su espacio o equipo.
 _NO_SON_DE_LA_CUENTA = ("espacio_agentes", "equipo_agentes")
+# Numeradores de lo operativo (reclamos, relevamientos, OT, emergencias; expedientes de trámite). Son
+# configuración y Maestros, pero vaciar Operativo los reinicia: la numeración vuelve a 1 (César,
+# 2026-12-10). Se borran sus filas del municipio y el próximo número los crea en 1 (fn_siguiente_numero,
+# services/tramites/numerador.py). Una entidad nueva en numerador_municipio tiene que ser operativa.
+_NUMERADORES_OPERATIVOS = ("numerador_municipio", "tipo_tramite_numerador")
 
 
 @dataclass
@@ -211,11 +217,13 @@ async def calcular(db: AsyncSession, id_municipio: int, grupos_elegidos: set[str
     desvincular = {k: ids - borrar.get(k[0], set()) for k, ids in desvincular.items()}
     plan = Plan(borrar=borrar, desvincular={k: v for k, v in desvincular.items() if v})
     _ordenar(plan, fks)
-    for tabla, grupo in grupos.items():
-        if grupo in grupos_elegidos and tabla not in pks:
-            filas = await db.scalar(text(f'SELECT count(*) FROM "{tabla}" WHERE id_municipio = :m'), {"m": id_municipio})
-            if filas:
-                plan.por_municipio[tabla] = filas
+    tablas_por_municipio = {t for t, g in grupos.items() if g in grupos_elegidos and t not in pks}
+    if "operativo" in grupos_elegidos:
+        tablas_por_municipio |= set(_NUMERADORES_OPERATIVOS)
+    for tabla in sorted(tablas_por_municipio):
+        filas = await db.scalar(text(f'SELECT count(*) FROM "{tabla}" WHERE id_municipio = :m'), {"m": id_municipio})
+        if filas:
+            plan.por_municipio[tabla] = filas
     return plan
 
 
