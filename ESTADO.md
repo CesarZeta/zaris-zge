@@ -52,7 +52,7 @@
 ## 🟠 Pendientes (backoffice / backend)
 
 **KPI de gestión y agenda**
-- 🟢 **Datos — tablas que no entran (2026-12-10):** Atención resuelto (las tablas pasan a fichas cuando no entran; `useCabeTabla`, skill `modulo-bi`). Quedan con el mismo defecto, previo, a ~730 px de ventana: la matriz del Resumen de los dos Ejecutivos (reclamos y trámites) y los tops de Mayores del Ejecutivo de reclamos. Además, la fila de seis tarjetas de indicadores (`KpiRow n=6`) desborda en un área angosta (cifras de 1,6 rem en tarjetas de 63 px), en Atención y en los otros tableros: César decidió que fuera UNA línea, así que cambiarla pide su OK.
+- 🟢 **Datos — fila de seis tarjetas de indicadores (`KpiRow n=6`):** desborda en un área angosta (cifras de 1,6 rem en tarjetas de 63 px; visto en Guardia de Atención a ~730 px de ventana). César decidió que fuera UNA línea, así que cambiarla pide su OK. Las tablas que no entraban ya pasan a fichas en todos los tableros (2026-12-10).
 - La agenda en la app de agentes no se promete.
 
 **Decisiones de negocio pendientes (César)**
@@ -89,6 +89,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-10 (tarde):** tablas de Datos que no entraban → fichas (Atención, los dos Ejecutivos, tops de Mayores; `4c97274` y siguiente).
 - **2026-12-10:** los 9 menores de la revisión de trámites de empresa, más el aviso del plazo de espera al Contacto autorizado (mig 151 = una vinculación activa por persona y empresa; `3d37454`, `cb4db99`, `zaris-vecinos` `262dee1`).
 - **2026-12-09:** **Trámites de empresa desde el portal** (migs 150/150b, `040498d`; reglas en la skill `modulo-tramites`) · cron de confirmación en un Worker de Cloudflare (`6f32de6`) · **KPI de gestión** en Datos (`d1d1d33`) · **Confirmación de turnos y entradas** (migs 149/149b) · pendientes chicos (`cf9711b`, `38ef264`) · planes a `planes/` (`cedf6f9`).
 

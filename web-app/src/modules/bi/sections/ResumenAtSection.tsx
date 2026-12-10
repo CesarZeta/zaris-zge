@@ -3,7 +3,8 @@ import { Cell, Label, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from
 import { ChartCard, CenterMsg, KpiCard, KpiRow } from '../components/ui'
 import { DonaCentro, Seccion, fmt, legendStyle, pieLabel, tooltipStyle, totalDe } from '../components/SeccionHeader'
 import { exportarCsv, hoyISO } from '../components/exportCsv'
-import { FichaAt, Tri, VAR_NEUTRO, cardStyle, h3Style, minutos, notaStyle, pct, useCabeTabla, varTxt } from '../components/atUtils'
+import { Tri, VAR_NEUTRO, cardStyle, h3Style, minutos, notaStyle, pct, varTxt } from '../components/atUtils'
+import { FichaTabla, useCabeTabla } from '../components/tablaFichas'
 import { useAtMatriz, useAtScore } from '../hooks/useBi'
 import { biApi } from '../lib/api'
 import { periodoEnLetras } from '../lib/periodo'
@@ -150,7 +151,7 @@ export function ResumenAtSection({ filtros }: { filtros: BiFiltros }) {
                     prestaciones={f.prestaciones}
                   />
                 ))}
-                <FichaAt
+                <FichaTabla
                   nombre={<strong>Total</strong>}
                   datos={datosFicha(matriz.data.total)}
                   fondo="var(--surface-400)"
@@ -351,12 +352,12 @@ function FichasGrupo({
 }) {
   return (
     <>
-      <FichaAt
+      <FichaTabla
         nombre={<BotonGrupo abierta={abierta} onToggle={onToggle} nombre={nombre} gestion={gestion} prestaciones={prestaciones} />}
         datos={datosFicha(fila)}
       />
       {abierta && prestaciones.map((p) => (
-        <FichaAt
+        <FichaTabla
           key={p.id_tipo_prestacion ?? 'sin'}
           nombre={<span style={{ color: 'var(--fg-2)' }}>{p.prestacion}</span>}
           datos={datosFicha(p)}

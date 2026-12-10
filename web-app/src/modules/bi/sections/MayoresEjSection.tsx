@@ -1,5 +1,6 @@
 import { Cell, Label, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { ChartCard, CenterMsg } from '../components/ui'
+import { FichaTabla, useAncho, useCabeTabla } from '../components/tablaFichas'
 import { DonaCentro, Seccion, fmt, legendStyle, pieLabel, tooltipStyle } from '../components/SeccionHeader'
 import { useEjTopTipos } from '../hooks/useBi'
 import { periodoEnLetras } from '../lib/periodo'
@@ -11,6 +12,10 @@ import { PALETA_CATEGORICA } from '../lib/theme'
 // cierre, cada uno con su participación por subárea.
 
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${v}%`)
+
+// Ancho de la grilla desde el que la tabla (~430 px con su tarjeta, 3/5 del
+// ancho) y la dona (300 px, 2/5) entran lado a lado.
+const ANCHO_DOS_COLUMNAS = 760
 
 function varColor(v: number | null | undefined): string {
   if (v == null) return 'var(--fg-3)'
@@ -28,9 +33,30 @@ function agruparPorSubarea(rows: EjTopTipo[], metrica: (r: EjTopTipo) => number)
 }
 
 function TablaTop({ rows, demora }: { rows: EjTopTipo[]; demora?: boolean }) {
+  // Tabla o fichas según el ancho (regla del módulo: sin scroll horizontal).
+  const { contRef, tablaRef, fichas } = useCabeTabla(rows)
+  if (fichas) {
+    return (
+      <div ref={contRef} role="list" style={{ minWidth: 0 }}>
+        {rows.map((r) => (
+          <FichaTabla
+            key={r.id_tipo ?? r.tipo}
+            nombre={<>{r.tipo}<span style={{ color: 'var(--fg-3)', fontSize: '0.72rem' }}> · {r.subarea}</span></>}
+            datos={[
+              { etiqueta: 'Total', valor: <strong>{fmt(r.total)}</strong> },
+              { etiqueta: '% Var', valor: varTxt(r.var_pct), color: varColor(r.var_pct) },
+              { etiqueta: '% Cierre', valor: pct(r.pct_cierre), color: '#2f7fd1' },
+              { etiqueta: demora ? 'Cierre prom. días' : 'Prom. días', valor: demora ? <strong>{r.prom_dias ?? '—'}</strong> : (r.prom_dias ?? '—') },
+              { etiqueta: '% Sat', valor: pct(r.pct_sat), color: '#6a1b9a' },
+            ]}
+          />
+        ))}
+      </div>
+    )
+  }
   return (
-    <div>
-      <table style={tableStyle}>
+    <div ref={contRef} style={{ minWidth: 0 }}>
+      <table ref={tablaRef} style={tableStyle}>
         <thead>
           <tr>
             <th style={{ ...thStyle, textAlign: 'left', width: 'auto' }}>Tipo de incidente</th>
@@ -78,6 +104,10 @@ function DonaSubareas({ data }: { data: Array<{ subarea: string; total: number }
 export function MayoresEjSection({ filtros }: { filtros: BiFiltros }) {
   const porCantidad = useEjTopTipos(filtros, 'cantidad', 10)
   const porDemora = useEjTopTipos(filtros, 'demora', 10)
+  // Tabla y dona lado a lado (3:2) solo si entran: con menos, la dona (mínimo
+  // 300 px) le dejaba a la tabla unos 40 px. Por debajo, una columna.
+  const { ref: grillaRef, ancho: anchoGrilla } = useAncho()
+  const unaColumna = anchoGrilla > 0 && anchoGrilla < ANCHO_DOS_COLUMNAS
 
   return (
     <Seccion
@@ -85,7 +115,10 @@ export function MayoresEjSection({ filtros }: { filtros: BiFiltros }) {
       titulo="Mayores incidentes"
       periodo={periodoEnLetras(filtros).actual}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(300px, 2fr)', gap: 16 }}>
+      <div
+        ref={grillaRef}
+        style={{ display: 'grid', gridTemplateColumns: unaColumna ? 'minmax(0, 1fr)' : 'minmax(0, 3fr) minmax(300px, 2fr)', gap: 16 }}
+      >
         <ChartCard title="Mayores incidentes por cantidad" height={430}>
           {porCantidad.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

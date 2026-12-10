@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Cell, Label, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { ChartCard, CenterMsg, KpiCard, KpiRow } from '../components/ui'
+import { FichaTabla, useCabeTabla } from '../components/tablaFichas'
 import { DonaCentro, Seccion, fmt, legendStyle, pieLabel, tooltipStyle, totalDe } from '../components/SeccionHeader'
 import { exportarCsv, hoyISO } from '../components/exportCsv'
 import { useEjCierresPorEstado, useEjMatriz, useEjScore } from '../hooks/useBi'
@@ -76,6 +77,8 @@ export function ResumenEjSection({ filtros }: { filtros: BiFiltros }) {
   const totalCierres = totalDe(cierres.data ?? [])
   const [abiertas, setAbiertas] = useState<Set<number | null>>(new Set())
   const [exportando, setExportando] = useState(false)
+  // Tabla o fichas según el ancho (regla del módulo: sin scroll horizontal).
+  const { contRef, tablaRef, fichas } = useCabeTabla(matriz.data)
   const s = score.data
   const periodo = periodoEnLetras(filtros)
 
@@ -170,17 +173,31 @@ export function ResumenEjSection({ filtros }: { filtros: BiFiltros }) {
           ) : !matriz.data?.filas.length ? (
             <div style={{ padding: 24 }}><CenterMsg>Sin datos para el filtro elegido.</CenterMsg></div>
           ) : (
-            <div>
-              <table style={tableStyle}>
+            <div ref={contRef} style={{ minWidth: 0 }}>
+              {fichas ? (
+                <div role="list">
+                  {matriz.data.filas.map((f) => (
+                    <FichasGrupo
+                      key={f.id_subarea ?? 'sin'}
+                      abierta={abiertas.has(f.id_subarea)}
+                      onToggle={() => toggle(f.id_subarea)}
+                      nombre={f.subarea}
+                      fila={f}
+                      tipos={f.tipos}
+                    />
+                  ))}
+                  <FichaTabla
+                    nombre={<strong>Total</strong>}
+                    datos={datosFicha(matriz.data.total)}
+                    fondo="var(--surface-400)"
+                  />
+                </div>
+              ) : (
+              <table ref={tablaRef} style={tableStyle}>
                 <thead>
                   <tr>
                     <th style={{ ...thStyle, textAlign: 'left', width: 'auto' }}>Subárea / tipo</th>
-                    <th style={thStyle}>Total</th>
-                    <th style={thStyle}>% Var</th>
-                    <th style={thStyle}>Prom. días</th>
-                    <th style={thStyle}>% Cierre</th>
-                    <th style={thStyle}>% SLA</th>
-                    <th style={thStyle}>% Sat</th>
+                    {METRICAS.map((m) => <th key={m.etiqueta} style={thStyle}>{m.etiqueta}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -200,6 +217,7 @@ export function ResumenEjSection({ filtros }: { filtros: BiFiltros }) {
                   </tr>
                 </tbody>
               </table>
+              )}
             </div>
           )}
         </div>
@@ -261,26 +279,59 @@ export function ResumenEjSection({ filtros }: { filtros: BiFiltros }) {
   )
 }
 
+// Las seis cifras de cada fila, en un solo lugar: las usan la tabla y las fichas.
+const METRICAS: { etiqueta: string; color?: (f: EjFilaBase) => string | undefined; valor: (f: EjFilaBase) => ReactNode }[] = [
+  { etiqueta: 'Total', valor: (f) => fmt(f.total) },
+  { etiqueta: '% Var', color: (f) => varColor(f.var_pct), valor: (f) => varTxt(f.var_pct) },
+  {
+    etiqueta: 'Prom. días',
+    valor: (f) => <>{f.prom_dias ?? '—'}<Tri actual={f.prom_dias} anterior={f.ant?.prom_dias} invertir /></>,
+  },
+  {
+    etiqueta: '% Cierre', color: () => '#2f7fd1',
+    valor: (f) => <>{pct(f.pct_cierre)}<Tri actual={f.pct_cierre} anterior={f.ant?.pct_cierre} /></>,
+  },
+  {
+    etiqueta: '% SLA', color: () => '#1f8a65',
+    valor: (f) => <>{pct(f.pct_sla)}<Tri actual={f.pct_sla} anterior={f.ant?.pct_sla} /></>,
+  },
+  {
+    etiqueta: '% Sat', color: () => '#6a1b9a',
+    valor: (f) => <>{pct(f.pct_sat)}<Tri actual={f.pct_sat} anterior={f.ant?.pct_sat} /></>,
+  },
+]
+
 function Celdas({ fila, bold }: { fila: EjFilaBase; bold?: boolean }) {
   const w = bold ? 700 : 500
-  const ant = fila.ant
   return (
     <>
-      <td style={{ ...tdStyle, fontWeight: w }}>{fmt(fila.total)}</td>
-      <td style={{ ...tdStyle, color: varColor(fila.var_pct), fontWeight: w }}>{varTxt(fila.var_pct)}</td>
-      <td style={{ ...tdStyle, fontWeight: w }}>
-        {fila.prom_dias ?? '—'}<Tri actual={fila.prom_dias} anterior={ant?.prom_dias} invertir />
-      </td>
-      <td style={{ ...tdStyle, color: '#2f7fd1', fontWeight: w }}>
-        {pct(fila.pct_cierre)}<Tri actual={fila.pct_cierre} anterior={ant?.pct_cierre} />
-      </td>
-      <td style={{ ...tdStyle, color: '#1f8a65', fontWeight: w }}>
-        {pct(fila.pct_sla)}<Tri actual={fila.pct_sla} anterior={ant?.pct_sla} />
-      </td>
-      <td style={{ ...tdStyle, color: '#6a1b9a', fontWeight: w }}>
-        {pct(fila.pct_sat)}<Tri actual={fila.pct_sat} anterior={ant?.pct_sat} />
-      </td>
+      {METRICAS.map((m) => (
+        <td key={m.etiqueta} style={{ ...tdStyle, color: m.color?.(fila), fontWeight: w }}>{m.valor(fila)}</td>
+      ))}
     </>
+  )
+}
+
+function datosFicha(fila: EjFilaBase) {
+  return METRICAS.map((m) => ({ etiqueta: m.etiqueta, valor: m.valor(fila), color: m.color?.(fila) }))
+}
+
+type TipoFila = EjFilaBase & { id_tipo: number | null; tipo: string }
+
+function BotonGrupo({ abierta, onToggle, nombre, tipos }: {
+  abierta: boolean
+  onToggle: () => void
+  nombre: string
+  tipos: TipoFila[]
+}) {
+  return (
+    <button type="button" onClick={onToggle} style={expandBtnStyle} aria-expanded={abierta}>
+      <span aria-hidden="true" style={{ display: 'inline-block', width: 14, flex: 'none' }}>{abierta ? '▾' : '▸'}</span>
+      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        <span style={{ fontWeight: 600 }}>{nombre}</span>
+        <span style={{ color: 'var(--fg-3)', fontSize: '0.72rem' }}> ({tipos.length} {tipos.length === 1 ? 'tipo' : 'tipos'})</span>
+      </span>
+    </button>
   )
 }
 
@@ -291,17 +342,13 @@ function FilaGrupo({
   onToggle: () => void
   nombre: string
   fila: EjFilaBase
-  tipos: Array<EjFilaBase & { id_tipo: number | null; tipo: string }>
+  tipos: TipoFila[]
 }) {
   return (
     <>
       <tr style={{ borderTop: '1px solid var(--border-primary)' }}>
         <td style={tdNombreStyle}>
-          <button type="button" onClick={onToggle} style={expandBtnStyle} aria-expanded={abierta}>
-            <span aria-hidden="true" style={{ display: 'inline-block', width: 14 }}>{abierta ? '▾' : '▸'}</span>
-            <span style={{ fontWeight: 600 }}>{nombre}</span>
-            <span style={{ color: 'var(--fg-3)', fontSize: '0.72rem' }}> ({tipos.length} {tipos.length === 1 ? 'tipo' : 'tipos'})</span>
-          </button>
+          <BotonGrupo abierta={abierta} onToggle={onToggle} nombre={nombre} tipos={tipos} />
         </td>
         <Celdas fila={fila} />
       </tr>
@@ -310,6 +357,35 @@ function FilaGrupo({
           <td style={{ ...tdNombreStyle, paddingLeft: 34, color: 'var(--fg-2)' }}>{t.tipo}</td>
           <Celdas fila={t} />
         </tr>
+      ))}
+    </>
+  )
+}
+
+// Modo angosto: la misma matriz como fichas (subárea con sus cifras y, al
+// desplegarla, una ficha por tipo con sangría).
+function FichasGrupo({
+  abierta, onToggle, nombre, fila, tipos,
+}: {
+  abierta: boolean
+  onToggle: () => void
+  nombre: string
+  fila: EjFilaBase
+  tipos: TipoFila[]
+}) {
+  return (
+    <>
+      <FichaTabla
+        nombre={<BotonGrupo abierta={abierta} onToggle={onToggle} nombre={nombre} tipos={tipos} />}
+        datos={datosFicha(fila)}
+      />
+      {abierta && tipos.map((t) => (
+        <FichaTabla
+          key={t.id_tipo ?? 'sin'}
+          nombre={<span style={{ color: 'var(--fg-2)' }}>{t.tipo}</span>}
+          datos={datosFicha(t)}
+          sangria
+        />
       ))}
     </>
   )
