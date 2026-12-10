@@ -78,7 +78,7 @@
     bo_ingreso: 'Ingreso',
     bo_segundo_factor: 'Código de la app de autenticación',
     bo_vincular_app: 'Vincular la app de autenticación',
-    bo_codigo_emergencia: 'Código de emergencia',
+    bo_codigo_emergencia: 'Códigos de emergencia',
     bo_recuperar_clave: 'Recuperar la clave',
     bo_recuperar_usuario: 'Recuperar el usuario',
     bo_clave_temporal: 'Cambiar la clave temporal'

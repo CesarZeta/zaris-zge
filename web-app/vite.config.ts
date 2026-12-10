@@ -6,4 +6,6 @@ import react from '@vitejs/plugin-react'
 export default defineConfig(({ command }) => ({
   plugins: [react()],
   base: command === 'build' ? '/web-app/dist/' : '/',
+  // El topbar de desarrollo carga el panel de ayuda del shell vanilla (frontend/js/ayuda.js).
+  server: { fs: { allow: ['..'] } },
 }))

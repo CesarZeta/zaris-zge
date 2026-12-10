@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { LogOut, User } from 'lucide-react'
 import { useAuthStore } from '../../stores/auth'
 import { useIdentidadMunicipio } from '../../modules/dashboard/hooks/useDashboardData'
+import { BotonAyuda } from './BotonAyuda'
 import { NotificacionesDropdown } from './NotificacionesDropdown'
 import { SelectorMunicipio } from './SelectorMunicipio'
 import s from './TopBar.module.css'
@@ -83,6 +84,7 @@ export function TopBar() {
       </div>
 
       <div className={s.right}>
+        <BotonAyuda />
         <NotificacionesDropdown />
 
         {user && (

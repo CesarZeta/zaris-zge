@@ -11,7 +11,27 @@
   <link rel="icon" type="image/svg+xml" href="../design-system/assets/zaris-favicon.svg">
   <link rel="stylesheet" href="../design-system/fonts/fonts.css">
   <link rel="stylesheet" href="../design-system/colors_and_type.css">
+  <link rel="stylesheet" href="css/ayuda.css?v=2026-12-10a">
   <style>
+    /* Lupa de ayuda (base de conocimiento): solo las preguntas del ingreso, sin sesión. */
+    .login-ayuda {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      font: inherit;
+      font-size: .85rem;
+      color: var(--fg-2);
+      background: var(--surface-100);
+      border: 1px solid var(--border-primary);
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .login-ayuda:hover { color: var(--fg-1); background: var(--surface-400); }
+
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
@@ -449,8 +469,48 @@
 
   <p class="login-foot" id="login-foot">zaris-zge</p>
 </div>
+<button type="button" class="login-ayuda" id="login-ayuda" title="Ayuda">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+  Ayuda
+</button>
 <!-- Versión de la publicación (la escribe el build; en local «dev»). -->
 <script src="js/version.js"></script>
+<script src="js/ayuda.js?v=2026-12-10a"></script>
+<script>
+  // Ayuda del ingreso (base de conocimiento, fase 2): sin sesión, solo el tema «Ingresar a ZARIS».
+  // La pantalla es el formulario visible (códigos en frontend/js/ayuda.js y backend/app/services/ayuda.py).
+  (function () {
+    if (!window.ZarisAyuda) return;
+    var local = ['localhost', '127.0.0.1', '0.0.0.0'];
+    var api = local.indexOf(window.location.hostname) >= 0
+      ? 'http://127.0.0.1:8000'
+      : 'https://zaris-api-production-bf0b.up.railway.app';
+    var vistas = [
+      ['codigo-form', 'bo_segundo_factor'], ['vincular-form', 'bo_vincular_app'],
+      ['emergencia-panel', 'bo_codigo_emergencia'], ['recuperar-pass-form', 'bo_recuperar_clave'],
+      ['resetear-pass-form', 'bo_recuperar_clave'], ['recuperar-user-form', 'bo_recuperar_usuario'],
+      ['cambio-form', 'bo_clave_temporal'], ['login-form', 'bo_ingreso']
+    ];
+    window.ZarisAyuda.montar({
+      boton: document.getElementById('login-ayuda'),
+      pantallaActual: function () {
+        for (var i = 0; i < vistas.length; i++) {
+          var el = document.getElementById(vistas[i][0]);
+          if (el && el.offsetParent !== null) return vistas[i][1];
+        }
+        return null;
+      },
+      buscar: async function (q, pantalla) {
+        var p = new URLSearchParams();
+        if (q) p.set('q', q);
+        if (pantalla) p.set('pantalla', pantalla);
+        var res = await fetch(api + '/api/v1/publico/ayuda/ingreso?' + p.toString());
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      }
+    });
+  })();
+</script>
 <script>
   (function () {
     var v = (window.ZARIS_VERSION && window.ZARIS_VERSION.version) || 'dev';
