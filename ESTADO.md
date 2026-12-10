@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-10, noche (Cesar). Ayuda del personal del municipio (base de conocimiento, fase 2) en producción: lupa en el shell y en el ingreso, 200 preguntas, manuales del backoffice y módulo Guías retirados (migs 154/154b).
+**Última actualización:** 2026-12-10, cierre de la noche (Cesar). Ayuda del personal del municipio (base de conocimiento, fase 2) en producción: lupa en el shell y en el ingreso, 200 preguntas, manuales del backoffice y módulo Guías retirados (migs 154/154b).
 
 ---
 
@@ -25,17 +25,15 @@
    - **KPI de gestión** (2026-12-09): Datos → «KPI de gestión» como administrador y supervisor. Decisiones de Claude (`planes/PLAN_KPI_GESTION_DISENO.md`): tabla de gestiones con KPI + casos; entradas de un evento cancelado = falla del municipio; «Evolución» alterna KPI / por fuente.
    - **Confirmación de turnos y entradas** (2026-12-09): Turnos (cancelar con causa, «Confirmó», «Desistido»), Entradas, Vecino 360; portal → Mis turnos / Mis entradas. Decisiones de Claude: dona de satisfacción de entradas en Atención → Eventos; el QR de la puerta (app de agentes) no controla la gestión del evento; «Atención del día» muestra solo «Confirmado».
    - **Trámites de empresa** (2026-12-09/10): Empresas → «Representantes»; configurador → «Exige representación validada»; portal → selector de CUIT y «¿A nombre de quién?». Decisiones de Claude: «Mi resumen» suma las empresas con detalle por empresa; al Contacto autorizado los avisos le dicen que lo presenta un representante.
-   - **Vecino 360** (2026-12-05): como administrador y supervisor, tilde «Jerárquico», pedidos de contacto; un aviso real de turno y un reporte real con el catálogo de emergencias.
-   - **2026-12-10 tarde:** Datos con la ventana angosta, mapa del inicio en modo oscuro, ingreso al portal con el correo. **Modo escritorio del portal** (2026-12-06), PC y celular.
+   - **Vecino 360** (2026-12-05), tilde «Jerárquico» y pedidos de contacto; Datos con la ventana angosta, mapa del inicio en modo oscuro, ingreso al portal con el correo y modo escritorio del portal (PC y celular).
    - **Ayuda del portal** (2026-12-10): la lupa con sesión (Inicio, Nuevo reclamo, Mis turnos; Claude solo la probó sin sesión). Maestros → Ayuda como super y como administrador: cargar una pregunta propia y buscarla desde el portal (hasta un minuto en aparecer).
+   - **Ayuda del personal** (2026-12-10 noche): la lupa con sesión en Reclamos, Turnos, Trámites y Maestros como administrador, supervisor y Atención (arriba, las preguntas de esa pantalla; cada nivel solo ve sus módulos; Atención no ve Datos). Claude la probó en local como super y en prod solo en el ingreso. Una respuesta que no coincida se corrige en Maestros → «Preguntas de ZARIS».
 4. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1` · un alta real de municipio con el clonador nuevo (crea un municipio; pide su OK).
-5. **Próximo trabajo:** la ayuda del vecino y la del personal están en producción (2026-12-10). Lo que sigue: la fase 3, la lupa en la app de agentes (ver «Pendientes»). Del lado del vecino, sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Decisiones de Claude en la fase 1 para revisar (detalle y menores diferidos en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`): manuales del vecino reemplazados por un aviso, no borrados; orden por `ts_rank_cd`; solo se tocan como teléfono los números cortos de emergencia, los 0800 y los de 8 dígitos o más.
+5. **Próximo trabajo:** la ayuda del vecino y la del personal están en producción (2026-12-10). Lo que sigue: la fase 3, la lupa en la app de agentes (ver «Pendientes»). Decisiones de Claude en la fase 2 para revisar (spec, «Ejecución de la fase 2»): se sumó «¿Cómo tomo un reclamo para trabajarlo yo?» (200 y no 199; se desactiva en Maestros si no se quiere); tres pantallas de la Agenda distintas de la lista aprobada (así es la pantalla real); la ayuda del personal no se guarda en el navegador (se pide en cada apertura); la ruta vieja `/guias` muestra la página «No encontramos esta página». Recomendación: dejarlas. Del lado del vecino, sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Decisiones de Claude en la fase 1 para revisar (detalle y menores diferidos en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`): manuales del vecino reemplazados por un aviso, no borrados; orden por `ts_rank_cd`; solo se tocan como teléfono los números cortos de emergencia, los 0800 y los de 8 dígitos o más.
 
 ---
 
 ## 🔵 En curso
-
-- **Ayuda del personal (base de conocimiento, fase 2): en producción desde el 2026-12-10** (migs 154/154b, código `eae52dc`). Verificado en prod: rutas `/api/v1/ayuda` (401 sin sesión) y `/api/v1/publico/ayuda/ingreso` (solo tema ingreso, 17 preguntas), la lupa del ingreso abre y busca. Pendiente de César: recorrer la lupa con sesión en Reclamos, Turnos, Trámites y Maestros como administrador, supervisor y Atención. Plan `planes/superpowers/plans/2026-12-10-base-conocimiento-personal.md`; decisiones y menores en el spec, «Ejecución de la fase 2».
 
 - **IT-01 multi-municipio: completa en prod (F1-F6).** Planes y decisiones en los `PLAN_MULTI_MUNICIPIO*.md`, reglas en CLAUDE.md §1/§3/§10. La prueba de cierre terminó el 2026-12-10; quedan los menores diferidos y un alta real con el clonador nuevo (pregunta 4).
   - **Para quien trabaje en local (Roy incluido):** sumar a `backend/.env.local` `SEGUNDO_FACTOR_OBLIGATORIO=false` y una `SEGUNDO_FACTOR_CLAVE` de desarrollo (comando en `backend/.env.example`). Sin eso, las cuentas de nivel 0/1 reciben 503 y los smokes que entran con un administrador fallan.
@@ -70,22 +68,19 @@
 - **Multi-municipio: UNA base para todos con `id_municipio`** (César, 2026-10-23; decisiones de cada fase en los `PLAN_MULTI_MUNICIPIO*.md`). **Documentos de identidad por país: tema reservado**, lo trae César.
 - **Orden por columnas: quedan afuera** las colas operativas, las tablas con orden propio y la configuración (César, 2026-10-22; lista en CLAUDE.md §23).
 - **Cron de confirmación = Worker de Cloudflare** `zaris-cron-recordatorios` (2026-12-09; GitHub lo corría una vez por día) · **KPI de un área = promedio de sus gestiones por volumen** (César) · **São Paulo DESCARTADO** (2026-09-26, CLAUDE.md §9) · «la ubicación» de Buscar actualizaciones (PWA) innecesaria · no se rotan `DISPATCHER_TOKEN` ni las claves push · el vecino no cambia su email desde la app · los reclamos **no se agendan**.
-- Purgas del historial git HECHAS el 2026-09-20 y el 2026-10-21 (mapas en `docs/commit-map-purga-*.txt`). Roy tiene que re-clonar.
 - **Cuentas de administrador sin segundo factor:** la de Roy se habilita cuando César lo indique (no preguntar); la otra cuenta de administrador de César (id 1) queda sin habilitar (César, 2026-10-26).
 - **Asignación automática: sin cambios** (César, 2026-10-30); volver a mirarla con un segundo municipio o volumen real.
 - **Santa Cruz y Santiago del Estero sin gobiernos locales en Georef: se espera** a que un municipio real lo pida (César, 2026-10-30).
 - **Guardia: el motivo de derivación sigue visible en la mesa** (César, 2026-10-26).
 - **El super administrador no opera trámites** (César, 2026-11-02): cadena de custodia; solo se corrige el mensaje.
 - **Encuestas fijas hasta nuevo aviso** (César, 2026-11-03): todo municipio arranca con las preguntas por defecto, en el formato de dos positivas, la neutra y dos negativas, y no se editan. El alta las copia siempre y el vaciado no las toca. Sin editor por municipio. Completar las ramas de la encuesta estándar sí se hace.
-- Fase 3 de roles (mig 92) y la auditoría de seguridad 2026-07 (48/48) COMPLETAS.
 
 ---
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-10 (cierre de la noche):** ayuda del personal (base de conocimiento, fase 2; migs 154/154b, `2e92612`…`e058d54`): `GET /api/v1/ayuda` (con sesión, solo los módulos de la cuenta, sin caché) y `GET /api/v1/publico/ayuda/ingreso` (sin sesión, solo «Ingresar a ZARIS»), lupa en el shell, el ingreso y el shell de desarrollo (`frontend/js/ayuda.js`), 200 preguntas, Maestros con las dos audiencias; manuales del backoffice → aviso, módulo Guías y skills `modulo-guias`/`generar-manual` retirados. `smoke_ayuda.py` 45, `smoke_ayuda_interna.py` 27, `tools/prueba_ayuda_pantallas.js`. Revisión independiente: 0 críticos; corregido Maestros sin `.html` en prod.
 - **2026-12-10 (cierre):** base de conocimiento del vecino (migs 153/153b): `GET /api/v1/publico/ayuda` (búsqueda en español sin acentos, por prefijo, sin preguntas de otro municipio ni de módulos deshabilitados), Maestros → Ayuda, lupa y panel en todos los encabezados del portal (no en la emergencia rápida; «atrás» la cierra sin perder lo cargado), 66 preguntas de ZARIS. `smoke_ayuda.py` 30/30 con y sin barrera. La restauración de exportaciones ya no manda valores a columnas generadas. Los dos manuales del vecino quedaron como aviso que manda a la lupa.
-- **2026-12-10 (noche):** baja de la cuenta del vecino y aviso de privacidad por municipio con versiones (Ley 25.326, mig 152; `b7ba705` … ). Controles `smoke_baja_cuenta.py` (67) y `smoke_privacidad.py` (12) y barrido `tools/barrido_correos_vecino.py`.
-- **2026-12-10 (tarde):** Datos sin desborde a lo ancho (tablas → fichas, tarjetas de KPIs 3+3, grillas sin mínimo fijo) · prueba de cierre del multi-municipio TERMINADA (inactividad compartida entre pestañas, vaciado que protegía de más, vaciar Operativo reinicia la numeración) · mapa del inicio en modo oscuro y sin caerse con el mapa casi sin tamaño · el vecino entra y recupera la clave con su correo (`4c97274` … `fe3c8ae`, `zaris-vecinos` `149990d`).
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
