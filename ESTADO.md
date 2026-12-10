@@ -34,7 +34,7 @@
    - **a)** «Mi resumen» sigue sumando los trámites de las empresas (como dice el spec) y suma el detalle por empresa: el inicio nombra la empresa del pedido y, si solo hay pedidos de una, «Ver» lleva a ella.
    - **b)** Al Contacto autorizado los avisos de pedido y de plazo de espera le dicen que «lo puede presentar/responder un representante legal o apoderado»; los títulos siguen diciendo «tu trámite».
 3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (también los trámites de empresa, 2026-12-09) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
-4. **Para otra sesión** (César, 2026-10-23): app del vecino con email además de DNI · el mapa del inicio tira «Attempted to load an infinite number of tiles» si el iframe arranca casi sin tamaño (local, 2026-12-05). La app de agentes está aprobada y cerrada (no pedir pruebas).
+4. **Para otra sesión** (César, 2026-10-23): app del vecino con email además de DNI. La app de agentes está aprobada y cerrada (no pedir pruebas).
 5. **Prueba de cierre del multi-municipio: TERMINADA el 2026-12-10** (`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «2026-12-10»). Sin preguntas abiertas; lo único sin verificar sigue siendo un alta real con el clonador nuevo (pide el OK de César porque crea un municipio).
 
 ---
@@ -88,6 +88,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-10 (tarde):** el inicio ya no se cae con el mapa casi sin tamaño («Attempted to load an infinite number of tiles»: zoom NaN al encuadrar el municipio).
 - **2026-12-10 (tarde):** mapa del inicio en modo oscuro: contornos y halo legibles, sin líneas claras cruzando el fondo, controles y popups oscuros, y el tema cambia en vivo.
 - **2026-12-10 (tarde):** prueba de cierre del multi-municipio, puntos 10 y 11: la sesión que se cerraba sola con dos pestañas abiertas (inactividad compartida) y el vaciado que no borraba el espacio del agente del administrador, ni una cuenta a la que él le había habilitado el segundo factor. Vaciar Operativo reinicia la numeración (decisión de César).
 - **2026-12-10 (tarde):** Datos sin desborde a lo ancho en ningún tablero (verificado a 671, 900 y 1400 px): las tablas que no entran pasan a fichas, las tarjetas de KPIs a filas parejas (3+3, aprobado por César) y las grillas ya no imponen su mínimo (`4c97274`, `5bcee53` y siguiente).

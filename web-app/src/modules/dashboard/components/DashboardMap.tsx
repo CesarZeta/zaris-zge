@@ -291,6 +291,12 @@ export function DashboardMap({
       // Zona libre demasiado chica (pantalla angosta): no es candidata.
       .filter((z) => z.x1 - z.x0 >= 120 && z.y1 - z.y0 >= 120)
     if (zonas.length === 0) zonas = [aZona(ENCUADRE_DEFAULT)]
+    // Contenedor casi sin tamaño (el iframe arranca colapsado o la ventana es minúscula): la zona
+    // queda con ancho o alto negativo, la escala negativa da zoom NaN y Leaflet tira «Attempted to
+    // load an infinite number of tiles», que se llevaba puesta la pantalla de inicio entera. No hay
+    // dónde encuadrar: se espera; el ResizeObserver vuelve a llamar cuando el mapa tenga tamaño.
+    zonas = zonas.filter((z) => z.x1 - z.x0 > 0 && z.y1 - z.y0 > 0)
+    if (zonas.length === 0) return
 
     const z0 = map.getZoom()
     const pts = lls.map((ll) => map.project(ll, z0))
@@ -302,8 +308,10 @@ export function DashboardMap({
       const z = z0 + Math.log2(escala)
       if (!elegida || z > elegida.zoom) elegida = { zona, zoom: z }
     }
-    if (!elegida) return
+    // NaN no lo corrigen Math.max/Math.min: pasaría derecho a setView.
+    if (!elegida || Number.isNaN(elegida.zoom)) return
     const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), Math.floor(elegida.zoom * 10) / 10))
+    if (!Number.isFinite(zoom)) return
 
     fittingRef.current = true
     try {
