@@ -1,0 +1,224 @@
+# -*- coding: utf-8 -*-
+"""
+Smoke in-process — base de conocimiento de ayudas (mig 153).
+
+    cd backend
+    $env:ENV_FILE=".env.local"; $env:PYTHONPATH="."; python smoke_ayuda.py
+
+SOLO LOCAL. Lo que crea lleva «smoke-ayuda» en palabras_clave y se borra al terminar. Correr con
+DB_BARRERA=true y false.
+Spec: planes/superpowers/specs/2026-12-10-base-conocimiento-design.md
+Plan: planes/superpowers/plans/2026-12-10-base-conocimiento-vecino.md (Tasks 2 y 3)
+"""
+import asyncio
+import os
+import re
+import sys
+
+os.environ.setdefault("ENV_FILE", ".env.local")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+
+import httpx  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+from app.core.config import settings  # noqa: E402
+
+if "zaris_dev" not in settings.ASYNC_DATABASE_URI:
+    sys.exit("ABORT: este smoke es SOLO LOCAL (la DB configurada no es zaris_dev).")
+
+from app.core.auth import create_access_token, crear_token_super_admin  # noqa: E402
+from app.core.sistema import SesionSistema  # noqa: E402
+from app.main import app  # noqa: E402
+
+MUN = 1          # el de direccion_base: lo resuelve el Origin del portal
+OTRO_MUN = 174   # otro municipio operable de la base local
+MARCA = "smoke-ayuda"
+URL = "/api/v1/publico/ayuda"
+HTML_MAESTROS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "admin_tablas.html")
+RES: list[bool] = []
+
+
+def check(nombre: str, ok, detalle="") -> None:
+    RES.append(bool(ok))
+    print(f"  {'OK  ' if ok else 'FAIL'} {nombre}{(' — ' + str(detalle)) if not ok else ''}")
+
+
+async def sql(q: str, **p) -> list[dict]:
+    async with SesionSistema() as db:
+        r = await db.execute(text(q), p)
+        filas = r.mappings().all() if r.returns_rows else []
+        await db.commit()
+        return [dict(f) for f in filas]
+
+
+async def global_(codigo: str, tema: str, pregunta: str, respuesta: str, palabras: str = "",
+                  pantalla: str | None = None, modulo: str | None = None, activo: bool = True) -> int:
+    return (await sql(
+        "INSERT INTO ayuda_pregunta_global (codigo, tema, pantalla, modulo, pregunta, respuesta, palabras_clave, activo) "
+        "VALUES (:c, :t, :p, :mo, :pr, :r, :k, :a) RETURNING id_ayuda_pregunta_global AS id",
+        c=f"{MARCA}.{codigo}", t=tema, p=pantalla, mo=modulo, pr=pregunta, r=respuesta,
+        k=f"{palabras}, {MARCA}", a=activo))[0]["id"]
+
+
+async def propia(mun: int, tema: str, pregunta: str, respuesta: str, pantalla: str | None = None) -> int:
+    return (await sql(
+        "INSERT INTO ayuda_pregunta (id_municipio, tema, pantalla, pregunta, respuesta, palabras_clave) "
+        "VALUES (:m, :t, :p, :pr, :r, :k) RETURNING id_ayuda_pregunta AS id",
+        m=mun, t=tema, p=pantalla, pr=pregunta, r=respuesta, k=MARCA))[0]["id"]
+
+
+async def limpiar() -> None:
+    await sql("DELETE FROM ayuda_pregunta_global WHERE palabras_clave LIKE :k OR codigo LIKE :c",
+              k=f"%{MARCA}%", c=f"{MARCA}%")
+    await sql("DELETE FROM ayuda_pregunta WHERE palabras_clave LIKE :k", k=f"%{MARCA}%")
+
+
+def valores_check(defn: str) -> list[str]:
+    return re.findall(r"'([a-z_]+)'::", defn)
+
+
+def opciones_html(campo: str) -> list[str]:
+    html = open(HTML_MAESTROS, encoding="utf-8").read()
+    bloque = html[html.find("ayuda_pregunta_global: {"):]
+    m = re.search(r"field: '" + campo + r"'.*?options: \[(.*?)\]", bloque, re.S)
+    return re.findall(r"v: '([a-z_]+)'", m.group(1)) if m else []
+
+
+async def token_nivel(nivel: int) -> dict:
+    u = (await sql("SELECT id_usuario FROM usuarios WHERE activo AND id_municipio = :m AND nivel_acceso = :n "
+                   "AND NOT COALESCE(debe_cambiar_password, FALSE) ORDER BY id_usuario LIMIT 1", m=MUN, n=nivel))[0]
+    return {"Authorization": "Bearer " + create_access_token({"sub": str(u["id_usuario"]), "mun": MUN, "sf": True})}
+
+
+async def token_super() -> dict:
+    u = (await sql("SELECT id_usuario FROM usuarios WHERE activo AND nivel_acceso = 0 AND id_municipio IS NULL "
+                   "ORDER BY id_usuario LIMIT 1"))[0]
+    return {"Authorization": "Bearer " + crear_token_super_admin(u["id_usuario"], segundo_factor=True),
+            "X-Municipio": str(MUN)}
+
+
+def preguntas(r) -> list[str]:
+    return [p["pregunta"] for p in r.json().get("preguntas", [])] if r.status_code == 200 else []
+
+
+async def main() -> int:
+    from app.services import ayuda as svc
+    from app.services.municipios.modulos import invalidar_modulos
+
+    print(f"DB_BARRERA={settings.DB_BARRERA}")
+    await limpiar()
+    cl = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://smoke.local",
+                           headers={"Origin": "https://vecinos.zaris.com.ar"})
+    turnos_estaba = None
+    try:
+        # Las tres listas cerradas coinciden (base, servicio, Maestros).
+        cks = {r["conname"]: valores_check(r["d"]) for r in await sql(
+            "SELECT conname, pg_get_constraintdef(oid) AS d FROM pg_constraint "
+            "WHERE conname IN ('ck_ayuda_pregunta_global_tema', 'ck_ayuda_pregunta_global_pantalla')")}
+        temas_py = [c for c, _ in svc.TEMAS]
+        check("listas: temas de la base = servicio", cks.get("ck_ayuda_pregunta_global_tema") == temas_py,
+              f"{cks.get('ck_ayuda_pregunta_global_tema')} vs {temas_py}")
+        check("listas: pantallas de la base = servicio",
+              cks.get("ck_ayuda_pregunta_global_pantalla") == list(svc.PANTALLAS_VECINO))
+        check("listas: temas de Maestros = servicio", opciones_html("tema") == temas_py, opciones_html("tema"))
+        check("listas: pantallas de Maestros = servicio",
+              opciones_html("pantalla") == list(svc.PANTALLAS_VECINO), opciones_html("pantalla"))
+
+        await global_("inscripcion", "tramites", "¿Cómo hago la inscripción profesional?", "Desde Trámites.")
+        await global_("turnos", "turnos", "¿Cómo pido turnos?", "Desde Turnos.", pantalla="turnos", modulo="turnos")
+        await global_("pozo", "reclamos", "¿Cómo aviso de un problema en la calle?", "Con un reclamo.",
+                      palabras="pozo, bache")
+        await global_("correo", "cuenta", "No me llegó el correo de activación", "Revisá el correo no deseado.",
+                      pantalla="activar")
+        await global_("turnos_otra", "turnos", "¿Qué pasa si falto a un turno?", "Se libera el turno.",
+                      pantalla="inicio")
+        await global_("baja", "cuenta", "Pregunta dada de baja", "No se ve.", activo=False)
+        await propia(MUN, "portal", "¿Dónde queda la Municipalidad?", "En la plaza.")
+        await propia(OTRO_MUN, "portal", "Pregunta de otro municipio", "No se ve desde el 1.")
+
+        r = await cl.get(URL)
+        b = r.json() if r.status_code == 200 else {}
+        origenes = {p["pregunta"]: p["origen"] for p in b.get("preguntas", [])}
+        check("sin q: 200", r.status_code == 200, r.status_code)
+        check("sin q: trae la de ZARIS", origenes.get("¿Cómo pido turnos?") == "zaris", origenes)
+        check("sin q: trae la del municipio", origenes.get("¿Dónde queda la Municipalidad?") == "municipio")
+        check("sin q: trae los temas", [t["codigo"] for t in b.get("temas", [])] == temas_py)
+        check("aislamiento: la de otro municipio no aparece", "Pregunta de otro municipio" not in origenes)
+        check("inactiva: no aparece", "Pregunta dada de baja" not in origenes)
+        campos = set(b["preguntas"][0]) if b.get("preguntas") else set()
+        check("forma de cada pregunta", campos == {"id", "origen", "tema", "pantalla", "pregunta", "respuesta",
+                                                     "enlace", "enlace_texto"}, campos)
+
+        check("sin acentos: «inscripcion» encuentra «inscripción»",
+              "¿Cómo hago la inscripción profesional?" in preguntas(await cl.get(URL, params={"q": "inscripcion"})))
+        check("prefijo: «turn» encuentra «turnos»",
+              "¿Cómo pido turnos?" in preguntas(await cl.get(URL, params={"q": "turn"})))
+        check("sinónimo: «pozo» encuentra por palabras asociadas",
+              "¿Cómo aviso de un problema en la calle?" in preguntas(await cl.get(URL, params={"q": "pozo"})))
+        check("si no hay todas las palabras, alcanza con alguna",
+              "No me llegó el correo de activación" in preguntas(await cl.get(URL, params={"q": "correo xyzzy"})))
+        check("aislamiento con q",
+              "Pregunta de otro municipio" not in preguntas(await cl.get(URL, params={"q": "municipio"})))
+
+        r = await cl.get(URL, params={"q": "turno & | ! :* ()"})
+        check("texto hostil: 200", r.status_code == 200, r.text[:200])
+        r = await cl.get(URL, params={"q": "de la el"})
+        check("solo palabras vacías: lista vacía", r.status_code == 200 and r.json()["preguntas"] == [], r.text[:200])
+        r = await cl.get(URL, params={"q": "a" * 500})
+        check("q larguísimo: 422", r.status_code == 422, r.status_code)
+        r = await cl.get(URL, params={"pantalla": "nada"})
+        check("pantalla inexistente: 422", r.status_code == 422, r.status_code)
+        r = await cl.get(URL, params={"q": "turno", "pantalla": "inicio"})
+        lista = preguntas(r)
+        check("a igual relevancia, primero la de la pantalla actual",
+              lista[:1] == ["¿Qué pasa si falto a un turno?"], lista)
+
+        # Módulo deshabilitado: sus preguntas no salen.
+        turnos_estaba = (await sql("SELECT habilitado FROM municipio_modulo WHERE id_municipio = :m "
+                                   "AND modulo_codigo = 'turnos'", m=MUN))[0]["habilitado"]
+        await sql("UPDATE municipio_modulo SET habilitado = FALSE WHERE id_municipio = :m AND modulo_codigo = 'turnos'",
+                  m=MUN)
+        invalidar_modulos(MUN)
+        check("módulo deshabilitado: sin q no aparece", "¿Cómo pido turnos?" not in preguntas(await cl.get(URL)))
+        check("módulo deshabilitado: con q no aparece",
+              "¿Cómo pido turnos?" not in preguntas(await cl.get(URL, params={"q": "turnos"})))
+        await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m AND modulo_codigo = 'turnos'",
+                  m=MUN, h=turnos_estaba)
+        invalidar_modulos(MUN)
+        turnos_estaba = None
+
+        # Maestros.
+        admin, sup = await token_nivel(1), await token_super()
+        cuerpo = {"codigo": f"{MARCA}.maestros", "audiencia": "vecino", "tema": "portal",
+                  "pregunta": "Pregunta desde Maestros", "respuesta": "Respuesta.", "palabras_clave": MARCA}
+        r = await cl.post("/api/v1/admin/ayuda_pregunta_global", json=cuerpo, headers=admin)
+        check("Maestros: el administrador no escribe las de ZARIS (403)", r.status_code == 403, r.status_code)
+        antes = (await sql("SELECT count(*) AS n FROM super_admin_acceso WHERE detalle LIKE '%ayuda_pregunta_global%'"))[0]["n"]
+        r = await cl.post("/api/v1/admin/ayuda_pregunta_global", json=cuerpo, headers=sup)
+        despues = (await sql("SELECT count(*) AS n FROM super_admin_acceso WHERE detalle LIKE '%ayuda_pregunta_global%'"))[0]["n"]
+        check("Maestros: el super escribe las de ZARIS", r.status_code in (200, 201), f"{r.status_code} {r.text[:200]}")
+        check("Maestros: queda registrado", despues == antes + 1, f"{antes} → {despues}")
+        propia_body = {k: v for k, v in cuerpo.items() if k != "codigo"}
+        r = await cl.post("/api/v1/admin/ayuda_pregunta", json=propia_body, headers=admin)
+        fila = await sql("SELECT id_municipio FROM ayuda_pregunta WHERE pregunta = 'Pregunta desde Maestros'")
+        check("Maestros: el administrador carga una propia en su municipio",
+              r.status_code in (200, 201) and fila and fila[0]["id_municipio"] == MUN, f"{r.status_code} {r.text[:200]}")
+        r = await cl.post("/api/v1/admin/ayuda_pregunta", json={**propia_body, "tema": "nada"}, headers=admin)
+        check("Maestros: tema fuera de la lista da 422", r.status_code == 422, f"{r.status_code} {r.text[:200]}")
+    finally:
+        if turnos_estaba is not None:
+            await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m "
+                      "AND modulo_codigo = 'turnos'", m=MUN, h=turnos_estaba)
+            invalidar_modulos(MUN)
+        await cl.aclose()
+        await limpiar()
+
+    print(f"\n== {sum(RES)}/{len(RES)} OK ==")
+    return 0 if all(RES) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
