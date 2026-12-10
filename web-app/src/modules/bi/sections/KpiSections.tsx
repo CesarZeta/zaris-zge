@@ -6,6 +6,7 @@ import { CenterMsg, ChartCard } from '../components/ui'
 import { AXIS, Seccion, exportBtnStyle, legendStyle, tooltipStyle } from '../components/SeccionHeader'
 import { Tri, cardStyle, h3Style, notaStyle, num } from '../components/atUtils'
 import { exportarCsv, hoyISO, type CsvColumna } from '../components/exportCsv'
+import { FichaTabla, useCabeTabla } from '../components/tablaFichas'
 import { mesesEjeSerie, periodoEnLetras } from '../lib/periodo'
 import { labelMes } from '../lib/theme'
 import {
@@ -56,7 +57,7 @@ export function ResumenKpiSection({ f }: { f: FiltrosKpi }) {
   return (
     <Seccion id="resumen" titulo="Resumen" periodo={per.actual}>
       {q.isLoading ? <CenterMsg>Cargando…</CenterMsg> : q.isError ? <CenterMsg>No se pudo cargar el resumen.</CenterMsg> : q.data && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 16 }}>
           {FAMILIAS.map((nombre) => (
             <TarjetaFamilia key={nombre} nombre={nombre} fam={q.data[nombre]}
               anterior={q.data.anterior?.[nombre] ?? null} periodoAnterior={per.anterior} />
@@ -71,6 +72,8 @@ function TarjetaFamilia({ nombre, fam, anterior, periodoAnterior }: {
   nombre: FamiliaNombre; fam: Familia; anterior: number | null; periodoAnterior: string | null
 }) {
   const comps = COMPONENTES_DE[nombre]
+  // Tabla o fichas según el ancho (regla del módulo: sin scroll horizontal).
+  const { contRef, tablaRef, fichas } = useCabeTabla(fam)
   return (
     <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 12, borderTop: `4px solid ${COLOR_FAMILIA[nombre]}` }}>
       <div>
@@ -99,7 +102,30 @@ function TarjetaFamilia({ nombre, fam, anterior, periodoAnterior }: {
         {fam.parcial && <span style={avisoStyle}>{PARCIAL_DE[nombre]}</span>}
         {fam.muestra_chica && <span style={avisoStyle}>Pocos casos</span>}
       </div>
-      <table style={tablaStyle}>
+      <div ref={contRef} style={{ minWidth: 0 }}>
+      {fichas ? (
+        <div role="list">
+          {FUENTES_DE[nombre].map((fu) => {
+            const x = fam.fuentes[fu]
+            return (
+              <FichaTabla
+                key={fu}
+                nombre={<span style={{ color: x?.muestra_chica ? 'var(--fg-3)' : undefined }}>
+                  {LABEL_FUENTE[fu]}<span style={{ fontSize: '0.7rem', color: 'var(--fg-3)' }}> · {num(x?.volumen ?? 0)} {VOLUMEN_DE[nombre]}</span>
+                </span>}
+                datos={[
+                  ...comps.map((c) => {
+                    const comp = x?.componentes[c]
+                    return { etiqueta: LABEL_COMPONENTE[c], valor: comp ? <PctPeso valor={comp.valor} peso={comp.peso} /> : '—' }
+                  }),
+                  { etiqueta: 'KPI', valor: <strong>{fmtKpi(x?.kpi)}</strong> },
+                ]}
+              />
+            )
+          })}
+        </div>
+      ) : (
+      <table ref={tablaRef} style={tablaStyle}>
         <thead>
           <tr>
             <th style={thTexto}>Fuente</th>
@@ -126,6 +152,8 @@ function TarjetaFamilia({ nombre, fam, anterior, periodoAnterior }: {
           })}
         </tbody>
       </table>
+      )}
+      </div>
     </div>
   )
 }

@@ -47,7 +47,7 @@ export function EvolucionEjSection({ filtros }: { filtros: BiFiltros }) {
       titulo="Evolución"
       periodo={periodoEnLetras(filtros).actual}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Incidentes ingresados vs. cerrados por mes" nota="últimos 12 meses" height={300}>
           {altasCierres.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

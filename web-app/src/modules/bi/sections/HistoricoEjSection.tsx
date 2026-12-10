@@ -86,7 +86,7 @@ export function HistoricoEjSection({ filtros }: { filtros: BiFiltros }) {
     >
       <HistoricoChart titulo="Incidentes mensuales por subárea" query={porSubarea} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
         <HistoricoChart titulo="Incidentes mensuales por canal de origen" query={porCanalHist} mapNombre={labelCanal} />
         <ChartCard title="Composición por canal de origen" height={300}>
           {donaCanal.isLoading ? (

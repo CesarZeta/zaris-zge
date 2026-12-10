@@ -97,12 +97,12 @@ export function SatisfaccionEjSection({ filtros }: { filtros: BiFiltros }) {
       titulo="Satisfacción vs cierre"
       periodo={periodoEnLetras(filtros).actual}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 16 }}>
         <BarrasSatCierre data={porSubarea.data} titulo="% Satisfacción vs % Cierre por subárea" />
         <BarrasSatCierre data={porLocalidad.data} titulo="% Satisfacción vs % Cierre por localidad" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Satisfacción geolocalizada (según encuestas)" height={420}>
           {geo.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

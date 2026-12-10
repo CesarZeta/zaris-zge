@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 // ── KpiCard ───────────────────────────────────────────────────────────────────
 // Tarjeta de número grande con etiqueta. `accent` colorea el valor. Compacta
-// (2026-08-30): la fila de KPIs de cada sección debe entrar en UNA línea.
+// (2026-08-30): la fila de KPIs de cada sección va en UNA línea mientras entre
+// (KpiRow la parte en filas parejas si no).
 export function KpiCard({
   label,
   value,
@@ -43,7 +44,7 @@ export function KpiCard({
       >
         {label}
       </span>
-      <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem', fontWeight: 700, lineHeight: 1.05, color: accent, whiteSpace: 'nowrap' }}>
+      <span data-kpi-valor="" style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem', fontWeight: 700, lineHeight: 1.05, color: accent, whiteSpace: 'nowrap' }}>
         {value}
       </span>
       {sub && (
@@ -55,10 +56,45 @@ export function KpiCard({
   )
 }
 
-// Fila ÚNICA de KPIs (no envuelve): N columnas iguales.
+// Fila de KPIs: N columnas iguales en UNA línea mientras las cifras entren
+// (César, 2026-08-30). Si no entran (área de contenido angosta), pasa a filas
+// parejas: 6 → 3 + 3 → 2 × 3 → 1 por fila; 4 → 2 + 2 → 1 (César, 2026-12-10).
+// Mide el ancho NATURAL de cada cifra (no el de su caja) al cambiar el ancho de
+// la fila o el texto, así el número de columnas no depende de sí mismo.
+const KPI_GAP = 10
+const KPI_RELLENO = 30 // padding 14 + 14 y el borde de KpiCard
+
 export function KpiRow({ n, children }: { n: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [cols, setCols] = useState(n)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const recalcular = () => {
+      let necesario = 0
+      el.querySelectorAll('[data-kpi-valor]').forEach((v) => {
+        const r = document.createRange()
+        r.selectNodeContents(v)
+        necesario = Math.max(necesario, r.getBoundingClientRect().width)
+      })
+      const ancho = el.clientWidth
+      if (!ancho || !necesario) return
+      const divisores = Array.from({ length: n }, (_, i) => n - i).filter((d) => n % d === 0)
+      const entra = divisores.find((d) => (ancho - KPI_GAP * (d - 1)) / d >= necesario + KPI_RELLENO)
+      setCols(entra ?? 1)
+    }
+    recalcular()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(recalcular)
+    ro.observe(el)
+    const mo = new MutationObserver(recalcular)
+    mo.observe(el, { subtree: true, childList: true, characterData: true })
+    return () => { ro.disconnect(); mo.disconnect() }
+  }, [n])
+
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, gap: 10 }}>
+    <div ref={ref} style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: KPI_GAP }}>
       {children}
     </div>
   )

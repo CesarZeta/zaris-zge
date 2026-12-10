@@ -54,7 +54,7 @@ export function UbicacionesAtSection({ filtros }: { filtros: BiFiltros }) {
         )}
       </ChartCard>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))', gap: 16 }}>
         <div style={cardStyle}>
           <h3 style={h3Style}>Ocupación por ubicación</h3>
           <p style={notaStyle}>Horas atendidas = duración de los turnos cumplidos · % Aus. = ausentes / (cumplidos + ausentes)</p>

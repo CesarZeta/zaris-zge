@@ -105,7 +105,7 @@ export function GuardiaAtSection({ filtros }: { filtros: BiFiltros }) {
         />
       </KpiRow>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(min(300px, 100%), 1fr)', gap: 16 }}>
         <HistogramaTemporal
           tituloBase="Derivaciones a la Guardia"
           series={SERIES}
@@ -134,7 +134,7 @@ export function GuardiaAtSection({ filtros }: { filtros: BiFiltros }) {
         </ChartCard>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
         <div style={cardStyle}>
           <h3 style={h3Style}>Atenciones por médico</h3>
           <p style={notaStyle}>Agente que registró la atención · demora = derivación → atención</p>

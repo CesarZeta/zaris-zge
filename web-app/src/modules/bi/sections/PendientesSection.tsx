@@ -93,7 +93,7 @@ export function PendientesSection({ filtros }: { filtros: BiFiltros }) {
       />
 
       {/* Donas: demora + estado */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Composición por tiempo de demora">
           {resumen.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

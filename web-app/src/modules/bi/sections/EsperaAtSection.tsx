@@ -36,7 +36,7 @@ export function EsperaAtSection({ filtros }: { filtros: BiFiltros }) {
         <KpiCard label="Re-llamados" value={fmt(e?.re_llamados)} accent="#f57f17" sub="turnos llamados más de una vez" />
       </KpiRow>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Distribución de la espera" height={300}>
           {espera.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

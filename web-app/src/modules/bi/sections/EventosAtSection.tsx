@@ -111,7 +111,7 @@ export function EventosAtSection({ filtros }: { filtros: BiFiltros }) {
         filtros={filtros}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Reservas por estado" height={300}>
           {eventos.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

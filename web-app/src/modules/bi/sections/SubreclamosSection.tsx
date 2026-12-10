@@ -82,7 +82,7 @@ export function SubreclamosSection({ filtros }: { filtros: BiFiltros }) {
         fetchDiario={(mes, f) => biApi.subreclamosDiario(mes, f)}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title={`${n.SubPlural} por estado`}>
           {resumen.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

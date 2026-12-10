@@ -48,7 +48,7 @@ export function EvolucionAtSection({ filtros }: { filtros: BiFiltros }) {
         filtros={filtros}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Turnos otorgados vs. cumplidos por mes" nota="últimos 12 meses" height={300}>
           {evolucion.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

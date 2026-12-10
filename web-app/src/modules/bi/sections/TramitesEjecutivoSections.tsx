@@ -222,7 +222,7 @@ export function EvolucionEjTrSection({ f }: { f: FiltrosTr }) {
   }, [ev.data])
   return (
     <Seccion id="evolucion" titulo="Evolución" periodo={periodoEnLetras(f).actual}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Trámites iniciados vs. terminados por mes" nota="últimos 12 meses" height={300}>
           {ac.isLoading ? <CenterMsg>Cargando…</CenterMsg> : !ac12.length ? <CenterMsg>Sin datos.</CenterMsg> : (
             <ResponsiveContainer>

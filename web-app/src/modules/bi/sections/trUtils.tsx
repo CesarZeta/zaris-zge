@@ -13,7 +13,7 @@ import {
 // Piezas de gráfico de los tableros de trámites, con las reglas del módulo (etiqueta de total,
 // pastilla oscura, total en el centro de las donas). Se usan solo acá, para no tocar los de reclamos.
 
-export const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }
+export const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }
 
 export interface Serie { key: string; name: string; color: string }
 

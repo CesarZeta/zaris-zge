@@ -222,7 +222,7 @@ export function ResumenEjSection({ filtros }: { filtros: BiFiltros }) {
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
           {/* Niveles de satisfacción (dona; sin emojis, §13). El total del centro
               son ENCUESTAS RESPONDIDAS, no incidentes (aclaración pedida por César). */}
           <ChartCard

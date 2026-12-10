@@ -95,7 +95,7 @@ export function ResumenSection({ filtros }: { filtros: BiFiltros }) {
       />
 
       {/* Donas: estado + canal */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title="Composición por estado">
           {porEstado.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>

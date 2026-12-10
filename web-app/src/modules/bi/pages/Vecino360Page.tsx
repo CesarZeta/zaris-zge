@@ -466,7 +466,7 @@ function Lista({ f, vista, titulo }: { f: FiltrosV360; vista: VistaListaV360; ti
 }
 
 // ── Estilos (tokens del DS; mismo panel naranja que los otros tableros) ─────
-const grid2: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 20 }
+const grid2: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))', gap: 20 }
 const panel: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 10,
   background: 'rgba(245, 78, 0, 0.10)', border: '2px solid var(--zaris-orange)', borderRadius: 12, padding: '8px 16px 12px',

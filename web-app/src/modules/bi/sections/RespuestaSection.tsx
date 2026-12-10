@@ -104,7 +104,7 @@ export function RespuestaSection({ filtros }: { filtros: BiFiltros }) {
       </ChartCard>
 
       {/* Tiempos por tipo + evolución */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 16 }}>
         <ChartCard title={`Tiempos por tipo de ${n.singular}`} height={Math.max(240, (tTipo.data?.length ?? 1) * 42 + 60)}>
           {tTipo.isLoading ? (
             <CenterMsg>Cargando…</CenterMsg>
