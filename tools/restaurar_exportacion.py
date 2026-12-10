@@ -177,11 +177,27 @@ async def volcar(salida: str) -> dict:
 
 # ── restaurar ───────────────────────────────────────────────────────────────
 
+# Columnas que se cargan: todas menos las generadas (GENERATED ... STORED, p. ej. ayuda_pregunta.busqueda,
+# mig 153), que la base calcula sola y rechaza si se les manda un valor.
+_SQL_COLUMNAS_CARGABLES = """
+    SELECT attname FROM pg_attribute
+     WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
+     ORDER BY attnum"""
+
+
+def sql_insercion(tabla: str, columnas: list[str]) -> str:
+    """INSERT de las filas de un lote json en esas columnas (las generadas quedan afuera)."""
+    cols = ", ".join(f'"{c}"' for c in columnas)
+    return (f'INSERT INTO "{tabla}" ({cols}) SELECT {cols} '
+            f'FROM json_populate_recordset(NULL::"{tabla}", $1::json)')
+
+
 async def _cargar(c, tabla: str, filas: list[dict]) -> None:
     # La lista va tal cual: el codec json de la conexión la serializa (ver _conectar).
+    columnas = [r["attname"] for r in await c.fetch(_SQL_COLUMNAS_CARGABLES, f'"{tabla}"')]
+    sql = sql_insercion(tabla, columnas)
     for i in range(0, len(filas), LOTE):
-        await c.execute(f'INSERT INTO "{tabla}" SELECT * FROM json_populate_recordset(NULL::"{tabla}", $1::json)',
-                        filas[i:i + LOTE])
+        await c.execute(sql, filas[i:i + LOTE])
 
 
 def _hash_al_azar() -> str:

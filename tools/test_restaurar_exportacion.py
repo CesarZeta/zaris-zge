@@ -36,6 +36,12 @@ caso("otras_tablas_sin_cambios", r.preparar_filas("reclamos", [{"id_reclamo": 3}
 f = r.preparar_filas("municipios", [{"id_municipio": 1}, {"id_municipio": 2}], "h", id_municipio=2)
 caso("municipios_solo_el_propio", f == [{"id_municipio": 2}])
 
+# sql_insercion: columnas explícitas (las generadas, como ayuda_pregunta.busqueda, no se mandan)
+q = r.sql_insercion("ayuda_pregunta", ["id_ayuda_pregunta", "pregunta"])
+caso("insercion_con_columnas_explicitas",
+     q == 'INSERT INTO "ayuda_pregunta" ("id_ayuda_pregunta", "pregunta") SELECT "id_ayuda_pregunta", "pregunta" '
+          'FROM json_populate_recordset(NULL::"ayuda_pregunta", $1::json)')
+
 # referencias_a_usuarios
 post = """
 ALTER TABLE ONLY public.reclamos
