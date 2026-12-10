@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-10 madrugada (Cesar). Pendientes menores de los trámites de empresa corregidos y publicados (mig 151, backend `cb4db99`, portal `262dee1`).
+**Última actualización:** 2026-12-10 tarde (Cesar). Datos sin desborde, prueba de cierre del multi-municipio terminada, mapa del inicio en oscuro y el vecino entra con su correo (backend y portal en prod, hasta `fe3c8ae` y `zaris-vecinos` `149990d`).
 
 ---
 
@@ -35,6 +35,10 @@
    - **b)** Al Contacto autorizado los avisos de pedido y de plazo de espera le dicen que «lo puede presentar/responder un representante legal o apoderado»; los títulos siguen diciendo «tu trámite».
 3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (también los trámites de empresa, 2026-12-09) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
 4. **App de agentes:** aprobada y cerrada (no pedir pruebas).
+03. **Lo publicado el 2026-12-10 (tarde), sin mirar en prod con cuentas reales** (verificado navegando en local):
+   - **Datos** (`https://zge.zaris.com.ar` → Datos, con la ventana angosta): las tablas que no entran pasan a fichas y las tarjetas de KPIs a 3+3. Decisión de Claude para revisar: fichas en lugar de ocultar columnas (como Vecino 360); recomendación: dejarlo.
+   - **Mapa del inicio en modo oscuro** (menú del avatar → «Modo oscuro»).
+   - **Portal del vecino con el correo** (`https://vecinos.zaris.com.ar` → «Iniciar sesión» con el correo y la clave). Decisión de Claude: un correo que figura en dos fichas del municipio no entra a ninguna (con el DNI sí); recomendación: dejarlo.
 5. **Prueba de cierre del multi-municipio: TERMINADA el 2026-12-10** (`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «2026-12-10»). Sin preguntas abiertas; lo único sin verificar sigue siendo un alta real con el clonador nuevo (pide el OK de César porque crea un municipio).
 
 ---
@@ -88,13 +92,8 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
-- **2026-12-10 (tarde):** el vecino entra y recupera la clave también con su correo (además del DNI y el número de usuario); un correo repetido en dos fichas no entra a ninguna.
-- **2026-12-10 (tarde):** el inicio ya no se cae con el mapa casi sin tamaño («Attempted to load an infinite number of tiles»: zoom NaN al encuadrar el municipio).
-- **2026-12-10 (tarde):** mapa del inicio en modo oscuro: contornos y halo legibles, sin líneas claras cruzando el fondo, controles y popups oscuros, y el tema cambia en vivo.
-- **2026-12-10 (tarde):** prueba de cierre del multi-municipio, puntos 10 y 11: la sesión que se cerraba sola con dos pestañas abiertas (inactividad compartida) y el vaciado que no borraba el espacio del agente del administrador, ni una cuenta a la que él le había habilitado el segundo factor. Vaciar Operativo reinicia la numeración (decisión de César).
-- **2026-12-10 (tarde):** Datos sin desborde a lo ancho en ningún tablero (verificado a 671, 900 y 1400 px): las tablas que no entran pasan a fichas, las tarjetas de KPIs a filas parejas (3+3, aprobado por César) y las grillas ya no imponen su mínimo (`4c97274`, `5bcee53` y siguiente).
-- **2026-12-10:** los 9 menores de la revisión de trámites de empresa, más el aviso del plazo de espera al Contacto autorizado (mig 151 = una vinculación activa por persona y empresa; `3d37454`, `cb4db99`, `zaris-vecinos` `262dee1`).
-- **2026-12-09:** **Trámites de empresa desde el portal** (migs 150/150b, `040498d`; reglas en la skill `modulo-tramites`) · cron de confirmación en un Worker de Cloudflare (`6f32de6`) · **KPI de gestión** en Datos (`d1d1d33`) · **Confirmación de turnos y entradas** (migs 149/149b) · pendientes chicos (`cf9711b`, `38ef264`) · planes a `planes/` (`cedf6f9`).
+- **2026-12-10 (tarde):** Datos sin desborde a lo ancho (tablas → fichas, tarjetas de KPIs 3+3, grillas sin mínimo fijo) · prueba de cierre del multi-municipio TERMINADA (inactividad compartida entre pestañas, vaciado que protegía de más, vaciar Operativo reinicia la numeración) · mapa del inicio en modo oscuro y sin caerse con el mapa casi sin tamaño · el vecino entra y recupera la clave con su correo (`4c97274` … `fe3c8ae`, `zaris-vecinos` `149990d`).
+- **2026-12-09/10:** trámites de empresa desde el portal y sus menores (migs 150/151), KPI de gestión, confirmación de turnos y entradas (migs 149), cron en un Worker de Cloudflare.
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 

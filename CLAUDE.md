@@ -582,6 +582,7 @@ El topbar del shell (`index.html`) tiene un dropdown al hacer clic en el nombre/
 - **Guías de uso**: `shellNavigate('web-app/dist/index.html#/guias')` (módulo Guías §37).
 - **Acerca de ZARIS** (2026-11-19): modal con la versión del sitio y la del servidor (`/api/health`), «© ZARIS. Todos los derechos reservados.» y el enlace a `zaris.com.ar` (texto aprobado por César). Las dos apps tienen el mismo texto en su «Acerca de».
 - **Cerrar sesión**: `localStorage.removeItem('zaris_session')` + redirect a `frontend/login.html`.
+- **Cierre por inactividad (10 min, `menu.js`): la inactividad es de toda la aplicación, no de cada pestaña.** Las pestañas comparten la sesión, así que cada una anota su actividad en `localStorage['zaris_ultima_actividad']` y, al vencer su temporizador, mira la de todas antes de cerrar; y si la sesión se borra en cualquier documento, las otras pestañas del shell van al login (evento `storage`). Contándola por pestaña, la que nadie miraba cerraba la sesión de la que estaba en uso, sin ningún 401 (2026-12-10).
 - CSS en `frontend/css/menu.css` bajo `.user-menu*`; lógica en `frontend/js/menu.js` (`_renderUserUI()` re-renderiza topbar+dropdown tras subir foto; el refresh contra `/me` también se dispara si la sesión vieja no trae `cargo_nombre`).
 
 IDs relevantes: `#user-menu-trigger`, `#user-menu-dropdown`, `#btn-perfil`, `#btn-logout`, `#btn-foto`, `#input-foto`, `#btn-theme`, `#theme-switch`, `#btn-guias`, `#topbar-avatar`, `#topbar-context`, `#user-menu-info`.
