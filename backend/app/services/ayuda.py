@@ -86,7 +86,11 @@ async def buscar_ayuda(db: AsyncSession, id_municipio: int, audiencia: str, q: s
                        pantalla: str | None, limite: int = 30) -> list[dict]:
     """Preguntas de ZARIS más las del municipio, de esa audiencia, sin las de módulos que el
     municipio no tiene. Sin `q`, todas (por tema y orden). Con `q`, por relevancia; si ninguna tiene
-    todas las palabras, las que tienen alguna. A igual relevancia, primero las de `pantalla`."""
+    todas las palabras, las que tienen alguna. A igual relevancia, primero las de `pantalla`.
+
+    La relevancia es ts_rank_cd y no ts_rank: con varias palabras y un prefijo que coincide con más de
+    una palabra de la fila («corre…» → «correo», «corregirlo»), ts_rank le da 0 a la fila que mejor
+    coincide (caso real «no me llegó el correo»; lo cubre smoke_ayuda.py)."""
     params = {"aud": audiencia, "mun": id_municipio,
               "mods": [m for m in await modulos_habilitados(db, id_municipio) if m in MODULOS_AYUDA],
               "temas": [t for t, _ in TEMAS]}
@@ -100,7 +104,7 @@ async def buscar_ayuda(db: AsyncSession, id_municipio: int, audiencia: str, q: s
         return []
     for consulta in consultas:
         filas = (await db.execute(text(f"""
-            SELECT p.*, ts_rank(p.busqueda, c.tq) AS rango
+            SELECT p.*, ts_rank_cd(p.busqueda, c.tq) AS rango
               FROM ({_UNION}) p, to_tsquery('spanish', :tq) AS c(tq)
              WHERE p.busqueda @@ c.tq
              ORDER BY rango DESC, (p.pantalla IS NOT DISTINCT FROM :pantalla) DESC, {_ORDEN_TEMA}, p.orden

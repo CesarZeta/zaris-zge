@@ -131,12 +131,12 @@ async def main() -> int:
               opciones_html("pantalla") == list(svc.PANTALLAS_VECINO), opciones_html("pantalla"))
 
         await global_("inscripcion", "tramites", "¿Cómo hago la inscripción profesional?", "Desde Trámites.")
-        await global_("turnos", "turnos", "¿Cómo pido turnos?", "Desde Turnos.", pantalla="turnos", modulo="turnos")
+        await global_("turnos", "turnos", "¿Cómo pido turnos cardenal?", "Desde Turnos.", pantalla="turnos", modulo="turnos")
         await global_("pozo", "reclamos", "¿Cómo aviso de un problema en la calle?", "Con un reclamo.",
                       palabras="pozo, bache")
         await global_("correo", "cuenta", "No me llegó el correo de activación", "Revisá el correo no deseado.",
                       pantalla="activar")
-        await global_("turnos_otra", "turnos", "¿Qué pasa si falto a un turno?", "Se libera el turno.",
+        await global_("turnos_otra", "turnos", "¿Qué pasa si falto a un turno cardenal?", "Se libera el turno.",
                       pantalla="inicio")
         await global_("baja", "cuenta", "Pregunta dada de baja", "No se ve.", activo=False)
         await propia(MUN, "portal", "¿Dónde queda la Municipalidad?", "En la plaza.")
@@ -146,7 +146,7 @@ async def main() -> int:
         b = r.json() if r.status_code == 200 else {}
         origenes = {p["pregunta"]: p["origen"] for p in b.get("preguntas", [])}
         check("sin q: 200", r.status_code == 200, r.status_code)
-        check("sin q: trae la de ZARIS", origenes.get("¿Cómo pido turnos?") == "zaris", origenes)
+        check("sin q: trae la de ZARIS", origenes.get("¿Cómo pido turnos cardenal?") == "zaris", origenes)
         check("sin q: trae la del municipio", origenes.get("¿Dónde queda la Municipalidad?") == "municipio")
         check("sin q: trae los temas", [t["codigo"] for t in b.get("temas", [])] == temas_py)
         check("aislamiento: la de otro municipio no aparece", "Pregunta de otro municipio" not in origenes)
@@ -158,7 +158,7 @@ async def main() -> int:
         check("sin acentos: «inscripcion» encuentra «inscripción»",
               "¿Cómo hago la inscripción profesional?" in preguntas(await cl.get(URL, params={"q": "inscripcion"})))
         check("prefijo: «turn» encuentra «turnos»",
-              "¿Cómo pido turnos?" in preguntas(await cl.get(URL, params={"q": "turn"})))
+              "¿Cómo pido turnos cardenal?" in preguntas(await cl.get(URL, params={"q": "turn"})))
         check("sinónimo: «pozo» encuentra por palabras asociadas",
               "¿Cómo aviso de un problema en la calle?" in preguntas(await cl.get(URL, params={"q": "pozo"})))
         check("si no hay todas las palabras, alcanza con alguna",
@@ -174,10 +174,27 @@ async def main() -> int:
         check("q larguísimo: 422", r.status_code == 422, r.status_code)
         r = await cl.get(URL, params={"pantalla": "nada"})
         check("pantalla inexistente: 422", r.status_code == 422, r.status_code)
-        r = await cl.get(URL, params={"q": "turno", "pantalla": "inicio"})
-        lista = preguntas(r)
-        check("a igual relevancia, primero la de la pantalla actual",
-              lista[:1] == ["¿Qué pasa si falto a un turno?"], lista)
+        await global_("empate_a", "turnos", "Pregunta empate gorrion", "Igual.", pantalla="turnos")
+        await global_("empate_b", "turnos", "Pregunta empate gorrion", "Igual.", pantalla="inicio")
+        r = await cl.get(URL, params={"q": "empate gorrion", "pantalla": "inicio"})
+        pants = [p["pantalla"] for p in r.json().get("preguntas", [])] if r.status_code == 200 else []
+        check("a igual relevancia, primero la de la pantalla actual", pants[:1] == ["inicio"], pants)
+
+        # La pregunta que coincide gana a una respuesta que solo repite las palabras (caso real con
+        # «no me llegó el correo»): con varias palabras y un prefijo («corre…») que coincide con más de una
+        # palabra de la fila («correo», «corregirlo»), ts_rank le da 0. «chingolo» identifica las filas de prueba.
+        await global_("rango_resp", "cuenta", "El municipio ya me cargó chingolo. ¿Cómo genero mi usuario?",
+                      "En el registro tocá «Ya estoy registrado en el municipio», ingresá tu documento y tocá «Enviarme el correo».\n\nTe llega un correo a la casilla que tiene registrada el municipio: abrí el enlace, elegí una contraseña y tocá «Generar mi usuario».\n\nSi el correo no te llega porque esa casilla ya no la usás, acercate a una oficina de atención del municipio para actualizarla.", palabras="generar usuario, ya estoy registrado, me cargaron, cuenta existente")
+        await global_("rango_preg", "cuenta", "No me llegó el correo chingolo para confirmar el registro.",
+                      "Puede tardar unos minutos. Revisá la carpeta de correo no deseado (spam) y la de promociones.\n\nSi no aparece, pedí otro desde el registro con «Ya estoy registrado en el municipio»: podés pedir uno nuevo cada 5 minutos.\n\nSi te registraste con un correo equivocado, acercate a una oficina de atención del municipio para corregirlo.",
+                      palabras="mail, email, correo, no llega, activacion, confirmar registro, spam")
+        lista = preguntas(await cl.get(URL, params={"q": "no me llegó el correo"}))
+        pos = {t: (lista.index(t) if t in lista else 99) for t in
+               ("No me llegó el correo chingolo para confirmar el registro.",
+                "El municipio ya me cargó chingolo. ¿Cómo genero mi usuario?")}
+        check("la pregunta que coincide va antes que la respuesta que repite las palabras",
+              pos["No me llegó el correo chingolo para confirmar el registro."]
+              < pos["El municipio ya me cargó chingolo. ¿Cómo genero mi usuario?"], pos)
 
         # Módulo deshabilitado: sus preguntas no salen.
         turnos_estaba = (await sql("SELECT habilitado FROM municipio_modulo WHERE id_municipio = :m "
@@ -185,9 +202,9 @@ async def main() -> int:
         await sql("UPDATE municipio_modulo SET habilitado = FALSE WHERE id_municipio = :m AND modulo_codigo = 'turnos'",
                   m=MUN)
         invalidar_modulos(MUN)
-        check("módulo deshabilitado: sin q no aparece", "¿Cómo pido turnos?" not in preguntas(await cl.get(URL)))
+        check("módulo deshabilitado: sin q no aparece", "¿Cómo pido turnos cardenal?" not in preguntas(await cl.get(URL)))
         check("módulo deshabilitado: con q no aparece",
-              "¿Cómo pido turnos?" not in preguntas(await cl.get(URL, params={"q": "turnos"})))
+              "¿Cómo pido turnos cardenal?" not in preguntas(await cl.get(URL, params={"q": "turnos"})))
         await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m AND modulo_codigo = 'turnos'",
                   m=MUN, h=turnos_estaba)
         invalidar_modulos(MUN)
