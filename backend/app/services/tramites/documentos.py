@@ -28,7 +28,7 @@ TRAMITES_BUCKET = "tramites-documentos"
 # requerido puede definir su propio tamano_max_mb (tiene prioridad). 10 MB es
 # suficiente para documentacion administrativa; evita binarios pesados en el
 # bucket. La UI espeja este valor (FileUploader) — si lo cambias, actualizar
-# tambien el hint del front y docs/manual_tramites.html S10.
+# tambien el hint del front y la ayuda de ZARIS (interno.tramites.documentos).
 UPLOADS_MAX_SIZE_MB = 10
 
 ALLOWED_MIME_MAP: dict[str, str] = {

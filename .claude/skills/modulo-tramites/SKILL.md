@@ -156,4 +156,4 @@ Spec: `planes/superpowers/specs/2026-12-09-tramites-empresa-portal-design.md`. C
 - **`seed_tramites.py` es el que fija el ordenamiento en cada demo**: `seed_subareas` manda las 7 al área de gobierno resuelta por nombre (y **falla ruidoso** si no existe), `upsert_subarea` **reencuadra el área de una subárea preexistente** (antes solo la reactivaba, y por eso el resultado dependía del estado previo de la base), y un bloque final asigna la gestión de los 15 tipos por mapa `codigo → subárea`. Si agregás un tipo al seed, sumalo a ese mapa o nace sin gestión.
 
 ### Manuales
-`docs/manual_tramites.html` (uso operativo) · `docs/manual_admin_tramites.html` (creación de tipos, admin). Vía módulo Guías §37.
+La ayuda de uso vive en la base de conocimiento (preguntas `interno.tramites.*`, CLAUDE.md §36); los manuales HTML se retiraron el 2026-12-10.

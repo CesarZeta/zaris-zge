@@ -60,7 +60,7 @@ Un funcionario existe PRIMERO como persona en la BUC (`ciudadanos.es_funcionario
 - **Mail de credenciales** (`enviar_mail_credenciales_usuario_interno`): con `dni` dice «Usuario: tu email o tu DNI» y suma el link de la app de agentes (`APP_AGENTES_FRONTEND_URL`, solo si está configurada). Links verificados con `curl` en prod (§5).
 - **Login por email o DNI** (`POST /auth/login`, `identificador`): detalle en CLAUDE.md §1. Los tres logins mandan `identificador` + `email` (compat).
 - Frontend: `web-app/src/modules/ciudadanos/` (`CiudadanoForm` sección «Funcionario municipal»: tilde solo-admin + `CuentaZarisCampos` inline cuando el tilde está puesto y no hay cuenta; `FormState.zaris_*` en `FormView`, usuario re-propuesto al cambiar nombre/apellido mientras no se edite a mano; `CuentasChips` con **«Reenviar correo de activación»** para la cuenta de vecino pendiente, vía `POST /cuenta-vecino`). No hay botón «Crear cuenta aplicación ZARIS» ni `CuentaZarisModal` (borrados 2026-10-13).
-- Smoke in-process: `backend/smoke_cuentas_funcionario.py` (63 casos, incluye la ficha demo, mail MOCK capturado parcheando `app.services.email.enviar_mail`). Manuales: `docs/manual_alta_ciudadanos.html` §4 y `docs/manual_app_agentes.html`.
+- Smoke in-process: `backend/smoke_cuentas_funcionario.py` (63 casos, incluye la ficha demo, mail MOCK capturado parcheando `app.services.email.enviar_mail`). Ayuda: preguntas `interno.padron.funcionario` y `interno.usuarios.*` de la base de conocimiento (CLAUDE.md §36); `docs/manual_app_agentes.html` sigue vigente hasta que la app de agentes tenga su lupa.
 
 ### Cuenta del portal dada de baja (mig 152, 2026-12-10)
 

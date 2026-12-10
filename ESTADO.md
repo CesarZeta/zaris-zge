@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-10, cierre del día (Cesar). Base de conocimiento del vecino en producción: lupa de ayuda en todo el portal, 66 preguntas de ZARIS, preguntas propias de cada municipio en Maestros → Ayuda (migs 153/153b).
+**Última actualización:** 2026-12-10, noche (Cesar). Ayuda del personal del municipio (base de conocimiento, fase 2) construida en local: lupa en el shell y en el ingreso, 200 preguntas, manuales del backoffice y módulo Guías retirados (migs 154/154b). Falta publicarla (ver «En curso»).
 
 ---
 
@@ -29,11 +29,13 @@
    - **2026-12-10 tarde:** Datos con la ventana angosta, mapa del inicio en modo oscuro, ingreso al portal con el correo. **Modo escritorio del portal** (2026-12-06), PC y celular.
    - **Ayuda del portal** (2026-12-10): la lupa con sesión (Inicio, Nuevo reclamo, Mis turnos; Claude solo la probó sin sesión). Maestros → Ayuda como super y como administrador: cargar una pregunta propia y buscarla desde el portal (hasta un minuto en aparecer).
 4. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1` · un alta real de municipio con el clonador nuevo (crea un municipio; pide su OK).
-5. **Próximo trabajo:** la base de conocimiento del vecino está en producción (2026-12-10). Lo que sigue: la fase 2, ayuda del personal del municipio en el backoffice (ver «Pendientes»). Del lado del vecino, sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Decisiones de Claude en la fase 1 para revisar (detalle y menores diferidos en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`): manuales del vecino reemplazados por un aviso, no borrados; orden por `ts_rank_cd`; solo se tocan como teléfono los números cortos de emergencia, los 0800 y los de 8 dígitos o más.
+5. **Próximo trabajo:** la ayuda del vecino está en producción y la del personal, construida en local para publicar (ver «En curso»). Lo que sigue: la fase 3, la lupa en la app de agentes (ver «Pendientes»). Del lado del vecino, sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Decisiones de Claude en la fase 1 para revisar (detalle y menores diferidos en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`): manuales del vecino reemplazados por un aviso, no borrados; orden por `ts_rank_cd`; solo se tocan como teléfono los números cortos de emergencia, los 0800 y los de 8 dígitos o más.
 
 ---
 
 ## 🔵 En curso
+
+- **Ayuda del personal (base de conocimiento, fase 2): construida en local, sin publicar.** Para publicar: César corre `backend/migrations/154_ayuda_listas_por_audiencia.sql` en el SQL Editor de Supabase (lleva `DROP CONSTRAINT`); después la 154b por MCP y el push del código. Recorrido en prod con cuentas reales: la lupa en Reclamos, Turnos y Trámites como administrador, supervisor y Atención, y en el ingreso. Plan `planes/superpowers/plans/2026-12-10-base-conocimiento-personal.md`; decisiones y menores en el spec, «Ejecución de la fase 2».
 
 - **IT-01 multi-municipio: completa en prod (F1-F6).** Planes y decisiones en los `PLAN_MULTI_MUNICIPIO*.md`, reglas en CLAUDE.md §1/§3/§10. La prueba de cierre terminó el 2026-12-10; quedan los menores diferidos y un alta real con el clonador nuevo (pregunta 4).
   - **Para quien trabaje en local (Roy incluido):** sumar a `backend/.env.local` `SEGUNDO_FACTOR_OBLIGATORIO=false` y una `SEGUNDO_FACTOR_CLAVE` de desarrollo (comando en `backend/.env.example`). Sin eso, las cuentas de nivel 0/1 reciben 503 y los smokes que entran con un administrador fallan.
@@ -58,7 +60,7 @@
 - 🟠 **Config/UX — reunión 2026-07-06** (ClickUp, lista CONFIGURACION y UX): **IT-01** (ver En curso) · **IT-08** botón SOS de la PWA · **IT-07** accesibilidad móvil (PWA) · **IT-09** módulo de Obras (backlog sin alcance).
 - 🟠 **IT-01 — menores diferidos de las revisiones finales (F1+F2, F3, F3b, F4+F5):** lista en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos». Ninguno afecta a San Andrés solo.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
-- 🟠 **Base de conocimiento — fase 2, ayuda del personal del municipio:** lupa en el shell del backoffice, endpoint autenticado, audiencia `interno`; después se retiran los manuales del backoffice y el módulo Guías. Diseño y menores de la fase 1 en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`; el plan se escribe al arrancar.
+- 🟢 **Base de conocimiento — fase 3, app de agentes:** lupa en `zaris-agentes` con las preguntas del personal; mientras tanto sigue `docs/manual_app_agentes.html`.
 
 **Infra / operativo**
 - 🟡 **Barrido visual de modo oscuro** en los módulos React restantes y el mapa del inicio (el contorno de los reclamos casi no se ve): **POSPUESTO por César 2026-09-20**.

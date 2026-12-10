@@ -7,6 +7,7 @@ import { useAuthStore } from '../../../stores/auth'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { Button, Input } from '../../../ui'
 import { useCambiarPassword, useIdentidadPerfil, useQuitarFoto, useSubirFoto } from '../hooks/usePerfil'
+import { urlDocs } from '../../../lib/urlDocs'
 import s from './PerfilPage.module.css'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -240,6 +241,12 @@ function AppAgentes() {
         Tus órdenes de trabajo en la calle: el mapa del reclamo, «Cómo llegar», las fotos de
         evidencia y el cambio de estado, desde el celular. Entrás con tu mismo usuario y
         contraseña de ZARIS. No está en las tiendas: se instala desde el navegador.
+      </p>
+      <p className={s.text}>
+        <a className={s.link} href={urlDocs('manual_app_agentes.html')} target="_blank" rel="noopener noreferrer">
+          Cómo se usa la app de agentes
+          <ExternalLink size={13} strokeWidth={1.5} />
+        </a>
       </p>
 
       {identidad.isLoading ? (

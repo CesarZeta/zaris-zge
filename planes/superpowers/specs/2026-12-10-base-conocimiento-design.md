@@ -200,3 +200,19 @@ En producción el 2026-12-10 (migs 153/153b, backend `e9b0c71`, portal `f1a6cef`
 - Smoke: aislamiento probado en un solo sentido, municipio de prueba fijo (174), sin asserts de `Cache-Control`/`Vary` ni de PUT/DELETE de la global.
 - Tres respuestas sin módulo nombran módulos que un municipio puede no tener (`privacidad.ubicacion`, `privacidad.baja`, `avisos.historial`).
 
+
+## Ejecución de la fase 2 (2026-12-10)
+
+Construida en local el 2026-12-10 (plan `planes/superpowers/plans/2026-12-10-base-conocimiento-personal.md`; migs 154 y 154b). Decisiones de César: solo el backoffice (la app de agentes, fase 3, conserva su manual); lupa también en el ingreso, solo con el tema «Ingresar a ZARIS»; contenido de todos los módulos; filtro solo por módulo, sin nivel. Decisiones tomadas al ejecutar:
+
+- Listas de temas y pantallas por audiencia (CHECK de la 154); las pantallas del personal empiezan con `bo_`.
+- `GET /api/v1/ayuda` responde con `Cache-Control: no-store`: con caché, el navegador servía la respuesta anterior al cambiar de municipio y no se enteraba de una sesión vencida.
+- La lupa es un panel vanilla (`frontend/js/ayuda.js`) que montan el shell, el ingreso y el AppShell de desarrollo (este último lo carga con `import()` solo en modo independiente; `vite.config` habilita leer fuera de `web-app` en `pnpm dev`).
+- 200 preguntas: las 199 aprobadas más «¿Cómo tomo un reclamo para trabajarlo yo?». Tres pantallas de la Agenda cambiaron respecto de la lista al recorrer la pantalla real.
+- Los diez manuales del backoffice quedaron como un aviso que manda a la lupa; el módulo Guías y las skills `modulo-guias` y `generar-manual` se retiraron. La guía de la app de agentes se enlaza desde «Mi perfil». La ruta vieja `/guias` muestra la página de dirección inexistente.
+
+### Menores diferidos (fase 2)
+
+- Maestros rechaza audiencia y pantalla cruzadas con el mensaje genérico «Uno de los valores no es válido», y ofrece en un solo desplegable los temas y pantallas de las dos audiencias.
+- El panel no tiene trampa de foco (igual que el del portal).
+- Las respuestas de Entradas y algunas de Datos describen la pantalla en términos generales: conviene repasarlas cuando haya uso real.

@@ -21,7 +21,7 @@ export function Sidebar() {
     ot: 'Órdenes de Trabajo',
     agenda: 'Agenda', contactos: 'Contactos',
     bi: 'Datos', encuestas: 'Encuestas', usuarios: 'Usuarios',
-    config: 'Configuración', guias: 'Guías',
+    config: 'Configuración',
   }
   // Sección de cada módulo (espeja .nav-flat__section del shell vanilla, §30).
   const SECCION: Record<string, string> = {
@@ -30,7 +30,7 @@ export function Sidebar() {
     ot: 'Supervisión',
     agenda: 'Común', contactos: 'Común',
     bi: 'Administración', encuestas: 'Administración', usuarios: 'Administración',
-    config: 'Administración', guias: 'Administración',
+    config: 'Administración',
   }
   // Ítems de "gestión del agente": otra puerta al mismo módulo (mismo
   // moduloCodigo de permiso). Van DESPUÉS de 'ot', como en prod.

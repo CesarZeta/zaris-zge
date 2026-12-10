@@ -437,8 +437,7 @@
     // Ocultar encabezados de sección (.nav-flat__section) cuyos ítems quedaron
     // todos ocultos por permisos — sino el título queda huérfano sobre un bloque
     // vacío. Cada sección "posee" los .nav-flat__item que la siguen hasta el
-    // próximo encabezado de sección. Guías no tiene data-modulo (siempre visible),
-    // así que la sección Administración nunca queda vacía para un usuario logueado.
+    // próximo encabezado de sección.
     document.querySelectorAll('.nav-flat__section').forEach(section => {
       let algunoVisible = false;
       let el = section.nextElementSibling;
