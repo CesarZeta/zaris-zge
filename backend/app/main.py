@@ -42,6 +42,7 @@ from app.api.routes.ot_adjuntos import router as ot_adjuntos_router
 from app.api.routes.geo import router as geo_router
 from app.api.routes.activos import router as activos_router
 from app.api.routes.config_identidad import router as config_identidad_router
+from app.api.routes.config_privacidad import router as config_privacidad_router
 from app.api.routes.contorno import router as contorno_router
 from app.services.contorno import ContornoInvalido
 from app.api.routes.super_admin import router as super_admin_router
@@ -244,6 +245,7 @@ app.include_router(ot_router, dependencies=_modulo("ot_router"))
 app.include_router(geo_router)
 app.include_router(activos_router)
 app.include_router(config_identidad_router)
+app.include_router(config_privacidad_router)
 app.include_router(contorno_router)
 # Super administrador (IT-01 F3): /api/v1/super/* y /api/v1/auditoria/* — prefijos propios,
 # fuera de /api/v1/admin (no los atrapa el /{tabla} greedy de admin_tablas).

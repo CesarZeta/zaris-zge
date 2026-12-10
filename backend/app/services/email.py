@@ -333,6 +333,36 @@ Si no esperabas este correo, podés ignorarlo.{pie_priv_text}
     return html, text
 
 
+def _url_privacidad(url_portal: str | None) -> str | None:
+    """«Cómo usamos tus datos» del pie de los correos al vecino: la página /privacidad del portal. Acepta la
+    base del portal o un enlace del portal (p. ej. el de /activar?token=…)."""
+    if not url_portal or not url_portal.startswith("http"):
+        return None
+    base = url_portal.split("?", 1)[0]
+    for corte in ("/activar", "/resetear-password", "/reclamos", "/tramites", "/turnos", "/entradas"):
+        if corte in base:
+            base = base.split(corte, 1)[0]
+    return base.rstrip("/") + "/privacidad"
+
+
+async def _resumen_privacidad(id_municipio: int) -> str:
+    """Resumen vigente del aviso de privacidad (Ley 25.326 art. 6), para el correo con el que se genera la
+    cuenta. Best-effort: si falla, el correo sale sin el resumen (el pie igual enlaza la página)."""
+    try:
+        from app.core.database import sesion_municipio
+        from app.services.privacidad import privacidad_vigente
+        async with sesion_municipio(id_municipio) as db:
+            return (await privacidad_vigente(db, id_municipio))["resumen"]
+    except Exception as e:  # noqa: BLE001
+        logger.warning("resumen de privacidad (municipio %s) fallo: %s", id_municipio, e)
+        return ""
+
+
+def _html_esc(t: str) -> str:
+    import html as _h
+    return _h.escape(t or "")
+
+
 async def enviar_mail_activacion_ciudadano(
     to: str,
     nombre: str,
@@ -352,6 +382,7 @@ async def enviar_mail_activacion_ciudadano(
     cta_url = f"{frontend_url.rstrip('/')}/activar?token={token}"
     saludo_nombre = (nombre or "").strip() or apellido or "vecino"
     subject = f"Generá tu usuario en {municipio_nombre} - Portal del Ciudadano"
+    resumen_priv = await _resumen_privacidad(id_municipio)
 
     html, text = _build_template_app_vecinos(
         titulo="Generá tu usuario",
@@ -361,6 +392,7 @@ async def enviar_mail_activacion_ciudadano(
             f"reservar entradas e iniciar trámites desde el Portal del Ciudadano, en la computadora o en el celular. "
             f"Para generarlo, elegí tu contraseña haciendo clic en el siguiente botón. "
             f"Después vas a ingresar con tu <strong>DNI o tu número de usuario</strong> y esa contraseña."
+            + (f"<br><br>{_html_esc(resumen_priv)}" if resumen_priv else "")
         ),
         cta_texto="Generar mi usuario",
         cta_url=cta_url,
@@ -368,6 +400,7 @@ async def enviar_mail_activacion_ciudadano(
         municipio_nombre=municipio_nombre,
         municipio_logo_url=municipio_logo_url,
         cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=_url_privacidad(frontend_url),
     )
 
     # Display name del municipio + address del subdominio Resend (decision sesion 2026-05-19).
@@ -489,6 +522,7 @@ async def enviar_mail_confirmacion_reclamo_ciudadano(
         municipio_nombre=municipio_nombre,
         municipio_logo_url=municipio_logo_url,
         cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=_url_privacidad(frontend_url),
     )
 
     from_header = formatear_remitente(municipio_nombre, _from_address_base())
@@ -537,6 +571,7 @@ async def enviar_mail_inicio_tramite(
         municipio_nombre=municipio_nombre,
         municipio_logo_url=municipio_logo_url,
         cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=_url_privacidad(portal_url),
     )
 
     from_header = formatear_remitente(municipio_nombre, _from_address_base())
@@ -586,6 +621,7 @@ async def enviar_mail_retrabajo_auditoria_ciudadano(
         municipio_nombre=municipio_nombre,
         municipio_logo_url=municipio_logo_url,
         cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=_url_privacidad(portal_url),
     )
 
     from_header = formatear_remitente(municipio_nombre, _from_address_base())
@@ -644,6 +680,7 @@ async def enviar_mail_verificacion_alta_ciudadano(
         municipio_nombre=municipio_nombre,
         municipio_logo_url=municipio_logo_url,
         cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=_url_privacidad(cta_url),
     )
 
     from_header = formatear_remitente(municipio_nombre, _from_address_base())
@@ -679,6 +716,7 @@ async def enviar_mail_usuario_generado_ciudadano(
         municipio_nombre=municipio_nombre,
         municipio_logo_url=municipio_logo_url,
         cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=_url_privacidad(frontend_url),
     )
     from_header = formatear_remitente(municipio_nombre, _from_address_base())
     return await enviar_mail(to=to, subject=f"Tu usuario en {municipio_nombre}: {numero_usuario}",
@@ -752,6 +790,7 @@ async def enviar_mail_recovery_ciudadano(
         municipio_nombre=municipio_nombre,
         municipio_logo_url=municipio_logo_url,
         cta_color=await _color_cta_municipio(id_municipio),
+        privacidad_url=_url_privacidad(frontend_url),
     )
 
     from_header = formatear_remitente(municipio_nombre, _from_address_base())

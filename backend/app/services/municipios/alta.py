@@ -355,6 +355,9 @@ async def dar_de_alta(db: AsyncSession, d: AltaMunicipioIn, *, id_super: int,
     except IntegrityError:
         raise HTTPException(409, "El subdominio, el código corto o el partido ya los usa otro municipio")
     omitidas, quitadas = await _copiar_catalogos(db, d, id_mun, v["modelo"], id_super)
+    # Aviso de privacidad (mig 152): solo la versión vigente del modelo.
+    from app.services.privacidad import copiar_privacidad_del_modelo
+    await copiar_privacidad_del_modelo(db, id_municipio=id_mun, id_modelo=v["modelo"], id_usuario=id_super)
     await db.execute(text("""
         INSERT INTO municipio_modulo (id_municipio, modulo_codigo, habilitado, min_nivel_acceso, id_usuario_alta)
         SELECT :m, modulo_codigo, modulo_codigo = ANY(:hab), min_nivel_acceso, :u FROM modulos WHERE activo"""),

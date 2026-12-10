@@ -10,6 +10,7 @@ from app.core.config_municipio import leer_configs
 from app.core.database import get_db
 from app.core.municipio import municipio_de_origen
 from app.services.geo_limite import encuadre_municipio
+from app.services.privacidad import privacidad_vigente
 from app.services.municipios.modulos import modulos_habilitados
 from app.core.urls import url_alta_publica
 from app.schemas.publico_auth import IdentidadMunicipioOut
@@ -65,3 +66,14 @@ async def encuadre_mapa(
     dirección: el mismo encuadre que el backoffice (`/geo/encuadre`). Sin auth: el formulario de
     emergencias también lo usa. Solo el recuadro, sin el contorno: la app no lo dibuja."""
     return await encuadre_municipio(db, id_municipio)
+
+
+@router.get("/privacidad", responses={200: {"description": "Aviso de privacidad vigente del municipio"}})
+async def privacidad(
+    db: AsyncSession = Depends(get_db),
+    id_municipio: int = Depends(municipio_de_origen),
+):
+    """Aviso de privacidad vigente del municipio de la dirección (Ley 25.326 art. 6, mig 152). Sin auth: lo
+    lee la página «Cómo usamos tus datos» del portal y el registro, antes de tener cuenta."""
+    v = await privacidad_vigente(db, id_municipio)
+    return {"resumen": v["resumen"], "texto": v["texto"], "vigente_desde": v["vigente_desde"]}
