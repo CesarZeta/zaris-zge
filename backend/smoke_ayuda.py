@@ -76,18 +76,20 @@ async def limpiar() -> None:
     await sql("DELETE FROM ayuda_pregunta WHERE palabras_clave LIKE :k", k=f"%{MARCA}%")
 
 
-def valores_check(defn: str) -> list[str]:
-    return re.findall(r"'([a-z_]+)'::", defn)
+def valores_check(defn: str) -> dict[str, list[str]]:
+    """Listas de un CHECK por audiencia (mig 154): {"vecino": [...], "interno": [...]}."""
+    partes = re.findall(r"audiencia\)::text = '([a-z]+)'::text\)(.*?)(?=audiencia\)::text =|$)", defn, re.S)
+    return {aud: re.findall(r"'([a-z0-9_]+)'::", resto) for aud, resto in partes}
 
 
 def opciones_html(campo: str) -> list[str]:
     html = open(HTML_MAESTROS, encoding="utf-8").read()
     if campo == "pantalla":
         m = re.search(r"const PANTALLAS_AYUDA = \[(.*?)\];", html, re.S)
-        return re.findall(r"v: '([a-z_]+)'", m.group(1)) if m else []
+        return re.findall(r"v: '([a-z0-9_]+)'", m.group(1)) if m else []
     bloque = html[html.find("ayuda_pregunta_global: {"):]
     m = re.search(r"field: '" + campo + r"'.*?options: \[(.*?)\]", bloque, re.S)
-    return re.findall(r"v: '([a-z_]+)'", m.group(1)) if m else []
+    return re.findall(r"v: '([a-z0-9_]+)'", m.group(1)) if m else []
 
 
 async def token_nivel(nivel: int) -> dict:
@@ -119,13 +121,30 @@ async def main() -> int:
     try:
         # Las tres listas cerradas coinciden (base, servicio, Maestros).
         cks = {r["conname"]: valores_check(r["d"]) for r in await sql(
-            "SELECT conname, pg_get_constraintdef(oid) AS d FROM pg_constraint "
-            "WHERE conname IN ('ck_ayuda_pregunta_global_tema', 'ck_ayuda_pregunta_global_pantalla')")}
-        temas_py = [c for c, _ in svc.TEMAS]
-        check("listas: temas de la base = servicio", cks.get("ck_ayuda_pregunta_global_tema") == temas_py,
-              f"{cks.get('ck_ayuda_pregunta_global_tema')} vs {temas_py}")
-        check("listas: pantallas de la base = servicio",
-              cks.get("ck_ayuda_pregunta_global_pantalla") == list(svc.PANTALLAS_VECINO))
+            "SELECT conname, pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname ~ "
+            "'^ck_ayuda_pregunta(_global)?_(tema|pantalla|enlace)$'")}
+        temas_py = [c for c, _ in svc.TEMAS_VECINO]
+        esperado = {
+            "tema": {"vecino": temas_py, "interno": [c for c, _ in svc.TEMAS_INTERNO]},
+            "pantalla": {"vecino": list(svc.PANTALLAS_VECINO), "interno": list(svc.PANTALLAS_INTERNO)},
+        }
+        esperado["enlace"] = esperado["pantalla"]
+        for tabla in ("ayuda_pregunta_global", "ayuda_pregunta"):
+            for col, listas in esperado.items():
+                ck = cks.get(f"ck_{tabla}_{col}")
+                check(f"listas: {col} de {tabla} en la base = servicio, por audiencia", ck == listas, ck)
+        check("listas: ninguna pantalla del vecino empieza con bo_",
+              not any(p.startswith("bo_") for p in svc.PANTALLAS_VECINO))
+        check("listas: todas las del personal empiezan con bo_",
+              all(p.startswith("bo_") for p in svc.PANTALLAS_INTERNO))
+        for aud, pant in (("interno", "turnos"), ("vecino", "bo_turnos")):
+            try:
+                await sql("INSERT INTO ayuda_pregunta_global (codigo, audiencia, tema, pantalla, pregunta, respuesta, "
+                          "palabras_clave) VALUES (:c, :a, 'turnos', :p, 'x', 'x', :k)",
+                          c=f"{MARCA}.cruce.{aud}", a=aud, p=pant, k=MARCA)
+                check(f"base: {aud} con pantalla {pant} rechazada", False, "se guardó")
+            except Exception as e:
+                check(f"base: {aud} con pantalla {pant} rechazada", "check" in str(e).lower(), str(e)[:120])
         check("listas: temas de Maestros = servicio", opciones_html("tema") == temas_py, opciones_html("tema"))
         check("listas: pantallas de Maestros = servicio",
               opciones_html("pantalla") == list(svc.PANTALLAS_VECINO), opciones_html("pantalla"))

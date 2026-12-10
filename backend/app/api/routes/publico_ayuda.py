@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.municipio import municipio_de_origen
 from app.middleware.rate_limit import check_rate_limit
-from app.services.ayuda import PANTALLAS_VECINO, TEMAS, buscar_ayuda
+from app.services.ayuda import PANTALLAS_VECINO, TEMAS_VECINO, buscar_ayuda
 from app.utils.request_helpers import get_real_ip
 
 router = APIRouter(prefix="/api/v1/publico", tags=["publico-ayuda"])
@@ -34,4 +34,4 @@ async def ayuda(
         raise HTTPException(status_code=422, detail="Pantalla inexistente")
     preguntas = await buscar_ayuda(db, id_municipio, "vecino", q, pantalla)
     response.headers["Cache-Control"] = "public, max-age=60"
-    return {"temas": [{"codigo": c, "nombre": n} for c, n in TEMAS], "preguntas": preguntas}
+    return {"temas": [{"codigo": c, "nombre": n} for c, n in TEMAS_VECINO], "preguntas": preguntas}

@@ -5,7 +5,7 @@ Preguntas de ZARIS (`ayuda_pregunta_global`, iguales para todos los municipios) 
 cada municipio (`ayuda_pregunta`). La búsqueda usa el texto en español de PostgreSQL sobre la
 columna generada `busqueda`, con los acentos plegados por `ayuda_plegar`.
 
-Las listas TEMAS y PANTALLAS_VECINO son también CHECK de la base (mig 153) y opciones de
+Las listas de temas y pantallas (por audiencia) son también CHECK de la base (migs 153 y 154) y opciones de
 Maestros (frontend/admin_tablas.html); smoke_ayuda.py verifica que coincidan.
 Spec: planes/superpowers/specs/2026-12-10-base-conocimiento-design.md
 """
@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.municipios.modulos import modulos_habilitados
 
-TEMAS: list[tuple[str, str]] = [
+TEMAS_VECINO: list[tuple[str, str]] = [
     ("portal", "Usar el portal"),
     ("cuenta", "Tu cuenta"),
     ("reclamos", "Reclamos"),
@@ -36,6 +36,55 @@ PANTALLAS_VECINO: tuple[str, ...] = (
     "tramites", "tramite_nuevo", "tramite_detalle", "turnos", "turno_nuevo", "entradas",
     "eventos", "emergencias", "emergencia_nueva", "historial", "alertas", "configuracion",
     "datos_personales", "baja_cuenta", "empresas", "empresa_nueva", "acerca",
+)
+
+# Personal del municipio (fase 2, mig 154). Los códigos de pantalla del personal empiezan con «bo_»
+# y los del vecino nunca: así Maestros los ofrece en un solo desplegable sin confundirlos.
+TEMAS_INTERNO: list[tuple[str, str]] = [
+    ("ingreso", "Ingresar a ZARIS"),
+    ("sistema", "Usar ZARIS"),
+    ("cuenta", "Tu cuenta"),
+    ("emergencias", "Emergencias"),
+    ("reclamos", "Reclamos"),
+    ("ot", "Órdenes de trabajo"),
+    ("turnos", "Turnos"),
+    ("entradas", "Entradas y eventos"),
+    ("tramites", "Trámites"),
+    ("agenda", "Agenda"),
+    ("padron", "Vecinos y empresas"),
+    ("datos", "Datos"),
+    ("encuestas", "Encuestas"),
+    ("maestros", "Maestros"),
+    ("usuarios", "Usuarios y permisos"),
+    ("configuracion", "Configuración"),
+    ("municipios", "Municipios"),
+]
+
+# Pantallas del ingreso (frontend/login.html): las únicas que ve la ayuda sin sesión.
+PANTALLAS_INGRESO: tuple[str, ...] = (
+    "bo_ingreso", "bo_segundo_factor", "bo_vincular_app", "bo_codigo_emergencia",
+    "bo_recuperar_clave", "bo_recuperar_usuario", "bo_clave_temporal",
+)
+
+# Pantallas del shell; la tabla de rutas que las marca está en frontend/js/ayuda.js (PANTALLAS_SHELL).
+PANTALLAS_INTERNO: tuple[str, ...] = PANTALLAS_INGRESO + (
+    "bo_inicio", "bo_perfil",
+    "bo_emergencias", "bo_emergencia_recepcion", "bo_emergencia_detalle",
+    "bo_reclamos", "bo_reclamo_form", "bo_reclamo_detalle",
+    "bo_ot_supervisor", "bo_ot_agente", "bo_ot_auditoria",
+    "bo_turnos", "bo_turnos_mesa", "bo_turnos_lista", "bo_mis_turnos", "bo_turnos_agenda",
+    "bo_turnos_atendidos", "bo_turnos_consultas", "bo_turnos_prestaciones",
+    "bo_entradas",
+    "bo_tramites", "bo_tramites_mi_bandeja", "bo_tramite_nuevo", "bo_tramites_config", "bo_tramite_detalle",
+    "bo_agenda", "bo_agenda_eventos", "bo_agenda_disponibilidad", "bo_agenda_conflictos", "bo_agenda_config",
+    "bo_contactos", "bo_ciudadanos", "bo_ciudadano_ficha", "bo_empresas", "bo_empresa_ficha",
+    "bo_datos", "bo_datos_operativo", "bo_datos_ejecutivo", "bo_datos_atencion", "bo_datos_vecino360",
+    "bo_datos_tramites", "bo_datos_kpi",
+    "bo_encuestas", "bo_encuestas_contacto", "bo_encuestas_envios", "bo_encuestas_plantillas",
+    "bo_maestros",
+    "bo_usuarios", "bo_usuarios_modulos", "bo_accesos_super",
+    "bo_config_sistema", "bo_config_identidad",
+    "bo_municipios", "bo_municipio_alta", "bo_super_administradores", "bo_municipio_ficha",
 )
 
 MODULOS_AYUDA: tuple[str, ...] = ("reclamos", "tramites", "turnos", "entradas", "emergencias")
@@ -93,7 +142,7 @@ async def buscar_ayuda(db: AsyncSession, id_municipio: int, audiencia: str, q: s
     coincide (caso real «no me llegó el correo»; lo cubre smoke_ayuda.py)."""
     params = {"aud": audiencia, "mun": id_municipio,
               "mods": [m for m in await modulos_habilitados(db, id_municipio) if m in MODULOS_AYUDA],
-              "temas": [t for t, _ in TEMAS]}
+              "temas": [t for t, _ in TEMAS_VECINO]}
     if not (q or "").strip():
         filas = (await db.execute(text(
             f"SELECT * FROM ({_UNION}) p ORDER BY {_ORDEN_TEMA}, orden, pregunta"), params)).fetchall()
