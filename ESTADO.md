@@ -18,38 +18,24 @@
 
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
-00. **KPI de gestión (publicado el 2026-12-09), sin recorrer con cuentas reales:** `https://zge.zaris.com.ar` → Datos → «KPI de gestión», como administrador y como supervisor. Decisiones de Claude para revisar (`planes/PLAN_KPI_GESTION_DISENO.md`):
-   - **b)** La tabla de gestiones muestra KPI + casos; los componentes quedan en las tarjetas y en el CSV (en pantallas angostas no entraban).
-   - **c)** Las entradas de un evento cancelado por el municipio cuentan como falla suya (cancelar un evento no cancela sus reservas).
-   - **d)** «Evolución» alterna KPI / KPI por fuente, no componentes por mes.
-0. **Confirmación de turnos y entradas (en prod desde el 2026-12-09), sin recorrer con cuentas reales:**
-   - **a)** Backoffice → Turnos (cancelar con causa, «Confirmó», filtro «Desistido»), Entradas y Vecino 360; portal → Mis turnos / Mis entradas.
-01. **Pendientes chicos cerrados el 2026-12-09 (tarde) — decisiones de Claude para revisar:**
-   - **a)** Datos → Atención → Eventos: dona nueva «Niveles de satisfacción» de las entradas; para que entre, el histograma pasó a todo el ancho y las dos donas quedaron juntas debajo.
-   - **b)** La lectura del QR en la puerta desde la app de agentes **no** controla la gestión del evento (quien controla la entrada puede ser de otra gestión); las tres vías del backoffice sí. Recomendación: dejarla así.
-   - **c)** «Atención del día» muestra solo «Confirmado» (no «No requiere», que el día del turno saldría en todas las filas).
-1. **Modo escritorio del portal (publicado el 2026-12-06):** que César lo mire en la PC (`https://vecinos.zaris.com.ar`, ancha y por debajo de 900 px) y en el celular. Decisión de Claude: en «Mis emergencias» del teléfono la barra del 911 sigue antes del botón de reportar. La base de conocimiento queda para después (César, 2026-12-07).
-2. **Vecino 360 (en prod desde el 2026-12-05), sin recorrer con cuentas reales:** Datos → «Vecino 360» como administrador y supervisor; tilde «Jerárquico» en Usuarios; pedidos de contacto como supervisor; «Interacciones» con un nivel 3. **Sin verificar de antes:** un aviso real de turno y un reporte real con el catálogo nuevo de emergencias. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1`.
-02. **Trámites de empresa desde el portal (en prod desde el 2026-12-09; menores corregidos el 2026-12-10), sin recorrer con cuentas reales:** backoffice → Empresas → ficha → «Representantes» (vincular, validar, cambiar tipo, baja); configurador → «Exige representación validada»; portal → inicio (aviso «Le piden algo a <empresa>»), Mis trámites con selector de CUIT y «¿A nombre de quién?». Decisiones de Claude para revisar (spec `planes/superpowers/specs/2026-12-09-tramites-empresa-portal-design.md` → «Pendientes menores»):
-   - **a)** «Mi resumen» sigue sumando los trámites de las empresas (como dice el spec) y suma el detalle por empresa: el inicio nombra la empresa del pedido y, si solo hay pedidos de una, «Ver» lleva a ella.
-   - **b)** Al Contacto autorizado los avisos de pedido y de plazo de espera le dicen que «lo puede presentar/responder un representante legal o apoderado»; los títulos siguen diciendo «tu trámite».
-3. **Bloque del vecino (orden de César, 2026-10-27):** hechos el modo escritorio del portal, las prestaciones del vecino desde la app (también los trámites de empresa, 2026-12-09) y Vecino 360. Falta la **base de conocimiento de ayudas** (canales del vecino y gestión interna; relevamiento inicial del 2026-10-27), que **queda para después** (César, 2026-12-07). Mientras tanto no se tocan manuales.
-4. **App de agentes:** aprobada y cerrada (no pedir pruebas).
-03. **Lo publicado el 2026-12-10 (tarde), sin mirar en prod con cuentas reales** (verificado navegando en local):
-   - **Datos** (`https://zge.zaris.com.ar` → Datos, con la ventana angosta): las tablas que no entran pasan a fichas y las tarjetas de KPIs a 3+3. Decisión de Claude para revisar: fichas en lugar de ocultar columnas (como Vecino 360); recomendación: dejarlo.
-   - **Mapa del inicio en modo oscuro** (menú del avatar → «Modo oscuro»).
-   - **Portal del vecino con el correo** (`https://vecinos.zaris.com.ar` → «Iniciar sesión» con el correo y la clave). Decisión de Claude: un correo que figura en dos fichas del municipio no entra a ninguna (con el DNI sí); recomendación: dejarlo.
-04. **Baja de la cuenta del vecino y aviso de privacidad (Ley 25.326, publicado el 2026-12-10 noche), sin recorrer en prod con cuentas reales** (spec `planes/superpowers/specs/2026-12-10-baja-cuenta-privacidad-design.md`):
-   - **De César, antes que nada:** completar el domicilio legal en el aviso de San Andrés (`https://zge.zaris.com.ar` → Configuración → Identidad → «Aviso de privacidad»: el texto modelo dice «[completar: domicilio legal de la Municipalidad]», y así lo ve hoy el vecino en `https://vecinos.zaris.com.ar/privacidad`). Que lo revise el área legal.
-   - **Recorrido:** portal → Configuración → «Privacidad y cuenta» → «Dar de baja mi cuenta» (con la clave); ingresar de nuevo (dice que está de baja) → «Volver a usar el portal» → correo → clave nueva. Backoffice → ficha del vecino → «Dar de baja la cuenta del portal» (solo administrador, con motivo) y «Reenviar correo de activación»; buscar a ese vecino desde el alta de un reclamo (avisa la baja y ofrece reenviar).
-   - **Decisiones de Claude para revisar:** la reapertura se concreta recién cuando la persona elige la clave (con solo un DNI nadie reabre la cuenta de otro); las sesiones de antes de la baja no reviven; la cuenta de baja tiene el mismo bloqueo por intentos; el aviso no lleva casilla «Acepto» (la ley exige informar, no consentir); los menores diferidos están en la spec → «Pendientes menores».
-5. **Prueba de cierre del multi-municipio: TERMINADA el 2026-12-10** (`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «2026-12-10»). Sin preguntas abiertas; lo único sin verificar sigue siendo un alta real con el clonador nuevo (pide el OK de César porque crea un municipio).
+1. **De César, antes que nada — aviso de privacidad de San Andrés (publicado el 2026-12-10 noche):** el texto modelo dice «[completar: domicilio legal de la Municipalidad]» y así lo ve hoy el vecino en `https://vecinos.zaris.com.ar/privacidad`. Se completa en `https://zge.zaris.com.ar` → Configuración → Identidad → «Aviso de privacidad» (guardar crea una versión nueva); que lo revise el área legal.
+2. **Baja de la cuenta del vecino (Ley 25.326, 2026-12-10 noche) — decisiones de Claude para revisar** (spec `planes/superpowers/specs/2026-12-10-baja-cuenta-privacidad-design.md`, con «Pendientes menores»): la reapertura se concreta recién cuando la persona elige la clave (con solo un DNI nadie reabre la cuenta de otro); las sesiones de antes de la baja no reviven; la cuenta de baja tiene el mismo bloqueo por intentos; el aviso no lleva casilla «Acepto» (la ley exige informar, no consentir). Recomendación: dejarlas.
+3. **Recorridos en prod con cuentas reales (Claude no puede: no lee la planilla de credenciales).** Todo publicado y verificado navegando en local:
+   - **Baja de cuenta:** portal → Configuración → «Privacidad y cuenta» → «Dar de baja mi cuenta»; ingresar de nuevo → «Volver a usar el portal» → correo → clave nueva. Backoffice → ficha → «Dar de baja la cuenta del portal» y «Reenviar correo de activación»; buscar a ese vecino desde el alta de un reclamo.
+   - **KPI de gestión** (2026-12-09): Datos → «KPI de gestión» como administrador y supervisor. Decisiones de Claude (`planes/PLAN_KPI_GESTION_DISENO.md`): tabla de gestiones con KPI + casos; entradas de un evento cancelado = falla del municipio; «Evolución» alterna KPI / por fuente.
+   - **Confirmación de turnos y entradas** (2026-12-09): Turnos (cancelar con causa, «Confirmó», «Desistido»), Entradas, Vecino 360; portal → Mis turnos / Mis entradas. Decisiones de Claude: dona de satisfacción de entradas en Atención → Eventos; el QR de la puerta (app de agentes) no controla la gestión del evento; «Atención del día» muestra solo «Confirmado».
+   - **Trámites de empresa** (2026-12-09/10): Empresas → «Representantes»; configurador → «Exige representación validada»; portal → selector de CUIT y «¿A nombre de quién?». Decisiones de Claude: «Mi resumen» suma las empresas con detalle por empresa; al Contacto autorizado los avisos le dicen que lo presenta un representante.
+   - **Vecino 360** (2026-12-05): como administrador y supervisor, tilde «Jerárquico», pedidos de contacto; un aviso real de turno y un reporte real con el catálogo de emergencias.
+   - **Lo del 2026-12-10 tarde:** Datos con la ventana angosta (fichas en lugar de ocultar columnas), mapa del inicio en modo oscuro, ingreso al portal con el correo (un correo en dos fichas no entra a ninguna).
+   - **Modo escritorio del portal** (2026-12-06), en la PC y en el celular.
+4. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1` · un alta real de municipio con el clonador nuevo (crea un municipio; pide su OK).
+5. **Próximo trabajo:** el bloque del vecino quedó completo salvo la base de conocimiento de ayudas, que César dejó para después (2026-12-07). Pendientes del lado del vecino sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Recomendación: que César elija.
 
 ---
 
 ## 🔵 En curso
 
-- **IT-01 multi-municipio: completa en prod (F1-F6).** Planes y decisiones en los `PLAN_MULTI_MUNICIPIO*.md`, reglas en CLAUDE.md §1/§3/§10. Quedan los arreglos de la prueba de cierre (pregunta 5) y los menores diferidos.
+- **IT-01 multi-municipio: completa en prod (F1-F6).** Planes y decisiones en los `PLAN_MULTI_MUNICIPIO*.md`, reglas en CLAUDE.md §1/§3/§10. La prueba de cierre terminó el 2026-12-10; quedan los menores diferidos y un alta real con el clonador nuevo (pregunta 4).
   - **Para quien trabaje en local (Roy incluido):** sumar a `backend/.env.local` `SEGUNDO_FACTOR_OBLIGATORIO=false` y una `SEGUNDO_FACTOR_CLAVE` de desarrollo (comando en `backend/.env.example`). Sin eso, las cuentas de nivel 0/1 reciben 503 y los smokes que entran con un administrador fallan.
 - **App de agentes** publicada en `https://agentes.zaris.com.ar` (color del municipio, instalación desde «Mi perfil»); el vecino instala la suya desde su portal. Detalle en `zaris-agentes/ESTADO.md`.
 
@@ -78,7 +64,7 @@
 
 **Decisiones cerradas — NO re-proponer**
 - **Marketing va en sus propias conversaciones** (César, 2026-11-24): en las de desarrollo no se plantea ni se mezcla.
-- **Ayudas: una sola página de base de conocimiento con preguntas, no manuales por módulo** (César, 2026-10-22). No se crean ni actualizan `docs/manual_*.html` mientras tanto (CLAUDE.md §36). Diseño pendiente (pregunta 3).
+- **Ayudas: una sola página de base de conocimiento con preguntas, no manuales por módulo** (César, 2026-10-22). No se crean ni actualizan `docs/manual_*.html` mientras tanto (CLAUDE.md §36). Diseño pendiente, para después (pregunta 5).
 - **Multi-municipio: UNA base para todos con `id_municipio`** (César, 2026-10-23; decisiones de cada fase en los `PLAN_MULTI_MUNICIPIO*.md`). **Documentos de identidad por país: tema reservado**, lo trae César.
 - **Orden por columnas: quedan afuera** las colas operativas, las tablas con orden propio y la configuración (César, 2026-10-22; lista en CLAUDE.md §23).
 - **Cron de confirmación = Worker de Cloudflare** `zaris-cron-recordatorios` (2026-12-09; GitHub lo corría una vez por día) · **KPI de un área = promedio de sus gestiones por volumen** (César) · **São Paulo DESCARTADO** (2026-09-26, CLAUDE.md §9) · «la ubicación» de Buscar actualizaciones (PWA) innecesaria · no se rotan `DISPATCHER_TOKEN` ni las claves push · el vecino no cambia su email desde la app · los reclamos **no se agendan**.
