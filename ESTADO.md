@@ -52,7 +52,7 @@
 ## 🟠 Pendientes (backoffice / backend)
 
 **KPI de gestión y agenda**
-- 🟢 **Datos — tabla «Ubicación / prestación» del Resumen de Atención:** con el área de contenido por debajo de ~650 px desborda a lo ancho (visto en local el 2026-12-09, previo; la regla del módulo es sin scroll horizontal).
+- 🟢 **Datos — tablas que no entran (2026-12-10):** Atención resuelto (las tablas pasan a fichas cuando no entran; `useCabeTabla`, skill `modulo-bi`). Quedan con el mismo defecto, previo, a ~730 px de ventana: la matriz del Resumen de los dos Ejecutivos (reclamos y trámites) y los tops de Mayores del Ejecutivo de reclamos. Además, la fila de seis tarjetas de indicadores (`KpiRow n=6`) desborda en un área angosta (cifras de 1,6 rem en tarjetas de 63 px), en Atención y en los otros tableros: César decidió que fuera UNA línea, así que cambiarla pide su OK.
 - La agenda en la app de agentes no se promete.
 
 **Decisiones de negocio pendientes (César)**
