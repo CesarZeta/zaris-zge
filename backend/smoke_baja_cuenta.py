@@ -441,6 +441,11 @@ async def casos_backoffice(r: dict) -> None:
         tr = await q1("SELECT estado FROM turnos WHERE id_turno = :i", i=t)
         check("admin_da_baja: cancela el turno", tr["estado"] == "cancelado", tr)
 
+        dni_c = (await q1("SELECT doc_nro FROM ciudadanos WHERE id_ciudadano = :c", c=c))["doc_nro"]
+        rb = await cl.get("/api/v1/buc/ciudadanos/buscar", headers=h3, params={"q": dni_c})
+        item = next((x for x in rb.json() if x["id_ciudadano"] == c), {}) if rb.status_code == 200 else {}
+        check("buscador: informa la cuenta dada de baja", item.get("tiene_cuenta") is False and item.get("cuenta_de_baja") is True,
+              (rb.status_code, item))
         rq = await cl.get(f"/api/v1/buc/ciudadanos/{c}/cuentas", headers=h3)
         v = rq.json().get("vecino", {}) if rq.status_code == 200 else {}
         check("cuentas_estado_baja", v.get("estado") == "baja" and v.get("baja_origen") == "municipio"

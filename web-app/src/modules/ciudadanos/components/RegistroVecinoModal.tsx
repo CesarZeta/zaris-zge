@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { Button } from '../../../ui'
 import { useNotificationsStore } from '../../../stores/notifications'
-import { estadoCuentasCiudadano } from '../api/ciudadanosApi'
+import { crearCuentaVecino, estadoCuentasCiudadano } from '../api/ciudadanosApi'
 import { useEmpresasVinculadas } from '../hooks/useCiudadanos'
 import { useFichaCiudadano } from '../hooks/useFichaCiudadano'
 import type { Ciudadano } from '../types/ciudadano'
@@ -43,6 +43,28 @@ export function RegistroVecinoModal({ idCiudadano, docInicial, onListo, onCerrar
   }, [])
 
   const esFichaDemo = !!ficha.cuentas.data?.vecino.ficha_demo
+  // Dio de baja su cuenta del portal (Ley 25.326, mig 152): guardar la ficha no la reabre; solo el vecino, con
+  // el correo de activación que se le reenvía con su conformidad. Hasta que elija su clave no se le carga nada.
+  const deBaja = !esAlta && ficha.cuentas.data?.vecino.estado === 'baja'
+
+  async function reenviarActivacion() {
+    if (ocupado || !idCiudadano) return
+    setOcupado(true)
+    setAviso(null)
+    try {
+      const r = await crearCuentaVecino(idCiudadano)
+      push({
+        kind: 'success',
+        title: 'Correo de activación reenviado',
+        body: `Le llega a ${r.email}. Cuando elija su clave vas a poder cargarle lo que estabas cargando.`,
+      })
+      onCerrar()
+    } catch (e) {
+      setAviso((e as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
   const cargandoFicha = !esAlta && (ficha.detalle.isLoading || ficha.cuentas.isLoading)
   const errorFicha = !esAlta && ficha.detalle.isError
 
@@ -56,6 +78,10 @@ export function RegistroVecinoModal({ idCiudadano, docInicial, onListo, onCerrar
       // El guardado puede salir bien y la cuenta no crearse (DNI de prueba, o un correo que ya
       // es de la cuenta de otra persona): sin cuenta no se sigue, y se dice por qué.
       const cuentas = await estadoCuentasCiudadano(r.ciudadano.id_ciudadano).catch(() => null)
+      if (cuentas && cuentas.vecino.estado === 'baja') {
+        setAviso('La ficha se guardó, pero el vecino dio de baja su cuenta del portal: guardar no la reabre.')
+        return
+      }
       if (cuentas && cuentas.vecino.estado === 'sin_cuenta') {
         setAviso(cuentas.vecino.ficha_demo
           ? 'La ficha se guardó, pero el DNI sigue siendo de prueba (rango 99.000.000) y no se le crea la cuenta. Cargá el DNI real y volvé a guardar.'
@@ -91,7 +117,7 @@ export function RegistroVecinoModal({ idCiudadano, docInicial, onListo, onCerrar
       <div style={caja}>
         <header style={cabecera}>
           <h2 style={titulo}>
-            {guardado ? 'Empresa que representa' : esAlta ? 'Registrar un vecino' : 'Completar el registro del vecino'}
+            {guardado ? 'Empresa que representa' : esAlta ? 'Registrar un vecino' : deBaja ? 'Cuenta del portal dada de baja' : 'Completar el registro del vecino'}
           </h2>
           <button type="button" aria-label="Cerrar" onClick={() => (guardado ? onListo(guardado) : onCerrar())} style={cerrar}>
             <X size={18} strokeWidth={1.5} />
@@ -118,6 +144,13 @@ export function RegistroVecinoModal({ idCiudadano, docInicial, onListo, onCerrar
             <p style={nota}>Cargando la ficha…</p>
           ) : errorFicha ? (
             <p style={{ ...nota, color: 'var(--color-error)' }}>No se pudo cargar la ficha: {(ficha.detalle.error as Error).message}</p>
+          ) : deBaja ? (
+            <p style={nota}>
+              {`${ficha.form.apellido ?? ''}, ${ficha.form.nombre ?? ''}`.replace(/^, |, $/g, '')} dio de baja su cuenta del
+              portal y, sin ella, no se puede cargar nada a su nombre. Si el vecino está de acuerdo en volver, reenviale el
+              correo de activación: le llega a {ficha.cuentas.data?.vecino.email ?? 'el correo de su ficha'} y, cuando elija
+              su clave, vas a poder cargarle esto.
+            </p>
           ) : (
             <>
               <p style={nota}>
@@ -149,6 +182,13 @@ export function RegistroVecinoModal({ idCiudadano, docInicial, onListo, onCerrar
           {aviso && <div role="alert" style={{ flex: 1, fontSize: 13, color: 'var(--color-error)' }}>{aviso}</div>}
           {guardado ? (
             <Button variant="accent" disabled={ocupado} onClick={() => onListo(guardado)}>Seguir con este vecino</Button>
+          ) : deBaja ? (
+            <>
+              <Button variant="ghost" disabled={ocupado} onClick={onCerrar}>Cancelar</Button>
+              <Button variant="accent" disabled={ocupado} onClick={() => { void reenviarActivacion() }}>
+                {ocupado ? 'Enviando…' : 'Reenviar correo de activación (con su conformidad)'}
+              </Button>
+            </>
           ) : (
             <>
               <Button variant="ghost" disabled={ocupado} onClick={onCerrar}>Cancelar</Button>

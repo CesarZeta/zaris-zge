@@ -254,6 +254,8 @@ export interface CiudadanoMinimo {
   email: string | null
   /** Cuenta del portal (activa o pendiente). Solo la informa el buscador. */
   tiene_cuenta?: boolean | null
+  /** Dio de baja su cuenta del portal (mig 152). Solo la informa el buscador. */
+  cuenta_de_baja?: boolean | null
 }
 
 // Catalogos de autocompletar / filtros (sub-fase 3.B)

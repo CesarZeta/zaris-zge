@@ -165,7 +165,9 @@ export function CiudadanoSearch({ onSelect, placeholder = 'DNI, CUIL, teléfono 
                 <strong>{c.apellido}, {c.nombre}</strong>
                 {c.doc_nro && <span style={{ color: 'var(--fg-3)' }}> · DNI {c.doc_nro}</span>}
                 {exigirCuenta && c.tiene_cuenta === false && (
-                  <span style={{ color: 'var(--color-error)' }}> · sin cuenta: completar su ficha</span>
+                  <span style={{ color: 'var(--color-error)' }}>
+                    {c.cuenta_de_baja ? ' · dio de baja su cuenta del portal' : ' · sin cuenta: completar su ficha'}
+                  </span>
                 )}
               </div>
               <div style={{ fontSize: 11, color: 'var(--fg-3)', fontFamily: 'var(--font-mono)' }}>

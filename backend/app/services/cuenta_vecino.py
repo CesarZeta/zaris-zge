@@ -115,6 +115,18 @@ async def vecinos_con_cuenta(db: AsyncSession, ids: list[int]) -> set[int]:
     return {f.id_ciudadano for f in filas.fetchall()}
 
 
+async def vecinos_de_baja(db: AsyncSession, ids: list[int]) -> set[int]:
+    """De `ids`, los que dieron de baja su cuenta del portal (credencial inactiva, mig 152)."""
+    if not ids:
+        return set()
+    filas = await db.execute(
+        text("SELECT id_ciudadano FROM ciudadano_credencial "
+             "WHERE NOT activo AND id_ciudadano = ANY(CAST(:ids AS integer[]))"),
+        {"ids": ids},
+    )
+    return {f.id_ciudadano for f in filas.fetchall()}
+
+
 async def asignar_numero_usuario(db: AsyncSession, id_ciudadano_credencial: int, id_municipio: int) -> int:
     """Número de usuario del vecino (mig 143): el que ya tenía o el siguiente del municipio. Se
     llama en la misma transacción que activa la cuenta; el lock serializa dos activaciones a la

@@ -333,6 +333,8 @@ class CiudadanoOut(BaseModel):
     modificado_por: Optional[int]
     # Solo lo completa /ciudadanos/buscar (el buscador de los formularios); None = no se consultó.
     tiene_cuenta: Optional[bool] = None
+    # Solo /ciudadanos/buscar: el vecino dio de baja su cuenta del portal (mig 152) y hay que reabrirla.
+    cuenta_de_baja: Optional[bool] = None
 
     @computed_field
     @property
