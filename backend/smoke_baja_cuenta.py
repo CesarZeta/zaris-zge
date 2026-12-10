@@ -263,14 +263,15 @@ async def casos_servicio(r: dict) -> None:
                       email=ficha["email"], id_municipio=MUN, id_usuario_alta=None, background_tasks=Tareas(),
                       reabrir=True)
     k2 = await cred(c)
-    check("reapertura: True y correo de activación", si is True and [t[0] for t in TAREAS] == ["enviar_mail_activacion_ciudadano"],
+    check("reapertura pedida: True y correo de activación", si is True and [t[0] for t in TAREAS] == ["enviar_mail_activacion_ciudadano"],
           (si, TAREAS))
-    check("reapertura: activa sin activar, sin clave ni baja_en, mismo número",
-          k2["activo"] is True and k2["activado"] is False and k2["password_hash"] is None and k2["baja_en"] is None
+    check("reapertura pedida: sigue de baja hasta que la persona elige la clave (token nuevo, clave y número guardados)",
+          k2["activo"] is False and k2["activado"] is False and k2["password_hash"] is not None and k2["baja_en"] is not None
           and k2["numero_usuario"] == num_antes and k2["token_activacion"] is not None, k2)
-    movs = await movimientos(c)
-    check("reapertura: movimiento reapertura/vecino", [(m["tipo"], m["origen"]) for m in movs][-1] == ("reapertura", "vecino"), movs)
-    check("acepta_correos: False tras reabrir sin activar", await llamar(cv.acepta_correos, c) is False)
+    check("reapertura pedida: todavía sin movimiento de reapertura", [m["tipo"] for m in await movimientos(c)] == ["baja"])
+    st, det4 = await status_de(cv.exigir_cuenta_vecino, c)
+    check("reapertura pedida: el municipio todavía no puede cargarle nada", st == 422 and det4 == cv.MSG_CUENTA_DE_BAJA, (st, det4))
+    check("acepta_correos: False con la reapertura pedida", await llamar(cv.acepta_correos, c) is False)
 
     # Reapertura con el correo tomado por otra cuenta activa.
     d = await nuevo_vecino("Tomado")
@@ -306,6 +307,16 @@ async def casos_servicio(r: dict) -> None:
 
 
 # ── Task 3: rutas del vecino ──────────────────────────────────────────────────
+
+def token_con_iat(c: int, segundos_atras: int) -> str:
+    """Token de vecino emitido hace `segundos_atras` (simula una sesión abierta antes de la reactivación)."""
+    from datetime import timezone
+    from jose import jwt
+    from app.core.auth import ALGORITHM
+    ahora = datetime.now(timezone.utc)
+    return jwt.encode({"sub": str(c), "mun": MUN, "scope": "publico", "iat": int(ahora.timestamp()) - segundos_atras,
+                       "exp": ahora + timedelta(days=30)}, settings.SECRET_KEY, algorithm=ALGORITHM)
+
 
 def cliente():
     import httpx
@@ -348,18 +359,42 @@ async def casos_vecino(r: dict) -> None:
               rl2.status_code == 401 and rl2.json().get("detail") == "Credenciales inválidas", (rl2.status_code, rl2.text[:200]))
 
         slug = (await q1("SELECT codigo_corto FROM municipios WHERE id_municipio = :m", m=MUN))["codigo_corto"]
+        token_viejo = token_con_iat(c, segundos_atras=120)
         ra = await cl.post("/api/v1/publico/alta/activar-existente", json={"municipio_slug": slug, "doc_nro": dni})
         k = await cred(c)
-        check("activar_existente_reabre", ra.status_code == 200 and k["activo"] is True and k["activado"] is False,
-              (ra.status_code, k["activo"], k["activado"]))
-        rac = await cl.post("/api/v1/publico/auth/activar", json={"token": str(k["token_activacion"]), "password": CLAVE})
+        check("activar_existente: pide la reapertura sin abrir la cuenta", ra.status_code == 200 and k["activo"] is False
+              and k["token_activacion"] is not None, (ra.status_code, k["activo"], k["token_activacion"]))
+        rl3 = await cl.post("/api/v1/publico/auth/login", json={"identificador": dni, "password": CLAVE})
+        check("activar_existente: el login sigue explicando la baja", rl3.status_code == 403, (rl3.status_code, rl3.text[:150]))
+        rcc = await cl.post("/api/v1/publico/auth/confirmar-correo", json={"token": str(k["token_activacion"])})
+        check("confirmar-correo acepta el token de una reapertura", rcc.status_code == 200, (rcc.status_code, rcc.text[:150]))
+        rac = await cl.post("/api/v1/publico/auth/activar", json={"token": str(k["token_activacion"]), "password": CLAVE + "x"})
+        k = await cred(c)
         canal = await q1("SELECT canal_email FROM ciudadano_canal_preferido WHERE id_ciudadano = :c", c=c)
-        check("activar: vuelve a aceptar correos", rac.status_code == 200 and canal["canal_email"] is True,
-              (rac.status_code, rac.text[:200], canal))
+        movs = await movimientos(c)
+        check("activar: completa la reapertura y vuelve a aceptar correos",
+              rac.status_code == 200 and k["activo"] is True and k["activado"] is True and k["baja_en"] is None
+              and canal["canal_email"] is True and [(m["tipo"], m["origen"]) for m in movs][-1] == ("reapertura", "vecino"),
+              (rac.status_code, rac.text[:200], canal, movs))
+        rviejo = await cl.get("/api/v1/publico/auth/me", headers={"Authorization": f"Bearer {token_viejo}"})
+        check("sesiones_viejas: un token de antes de la reactivación no vale", rviejo.status_code == 401, rviejo.status_code)
+        CLAVE_NUEVA = CLAVE + "x"
+        del CLAVE_NUEVA
 
         h2 = {"Authorization": f"Bearer {crear_token_ciudadano(c, MUN)}"}
         rme2 = await cl.get("/api/v1/publico/auth/me", headers=h2)
         check("ruta_greedy_intacta: /auth/me con la cuenta reabierta", rme2.status_code == 200, rme2.status_code)
+
+        # Bloqueo por intentos también con la cuenta de baja.
+        b = await nuevo_vecino("Bloqueo")
+        await llamar(__import__("app.services.baja_cuenta", fromlist=["x"]).dar_baja_cuenta, id_ciudadano=b,
+                     id_municipio=MUN, origen="vecino", id_usuario=None, motivo=None, background_tasks=Tareas())
+        dni_b = (await q1("SELECT doc_nro FROM ciudadanos WHERE id_ciudadano = :c", c=b))["doc_nro"]
+        await sql("UPDATE ciudadano_credencial SET intentos_fallidos = 4 WHERE id_ciudadano = :c", c=b)
+        await cl.post("/api/v1/publico/auth/login", json={"identificador": dni_b, "password": "otra-clave-1"})
+        rlb = await cl.post("/api/v1/publico/auth/login", json={"identificador": dni_b, "password": CLAVE})
+        check("lockout_de_baja: tras 5 intentos fallidos, ni la clave correcta muestra la baja",
+              rlb.status_code == 401 and "bloqueada" in rlb.json().get("detail", ""), (rlb.status_code, rlb.text[:150]))
 
 
 # ── Task 4: rutas del backoffice ──────────────────────────────────────────────
@@ -389,6 +424,8 @@ async def casos_backoffice(r: dict) -> None:
         check("nivel2_403", r2.status_code == 403 and (await cred(c))["activo"] is True, (r2.status_code, r2.text[:150]))
         rc = await cl.post(base, headers=ha, json={"motivo": "abc"})
         check("motivo_corto_422", rc.status_code == 422, (rc.status_code, rc.text[:150]))
+        rs = await cl.post(base, headers=ha, json={"motivo": "        "})
+        check("motivo_solo_espacios_422", rs.status_code == 422 and (await cred(c))["activo"] is True, (rs.status_code, rs.text[:150]))
         otro_mun = await q1("SELECT c.id_ciudadano FROM ciudadanos c JOIN ciudadano_credencial k USING (id_ciudadano) "
                             "WHERE c.id_municipio <> :m AND c.activo AND k.activo LIMIT 1", m=MUN)
         if otro_mun:
@@ -416,9 +453,16 @@ async def casos_backoffice(r: dict) -> None:
         del ficha
 
         rr = await cl.post(f"/api/v1/buc/ciudadanos/{c}/cuenta-vecino", headers=h3)
+        kc = await cred(c)
+        check("reenvio: pide la reapertura (sigue de baja hasta que el vecino elige la clave)",
+              rr.status_code == 200 and kc["activo"] is False and kc["token_activacion"] is not None, (rr.status_code, rr.text[:150]))
+        rac = await cl.post("/api/v1/publico/auth/activar", json={"token": str(kc["token_activacion"]), "password": CLAVE})
         movs = await movimientos(c)
-        check("reenvio_reabre", rr.status_code == 200 and (await cred(c))["activo"] is True
-              and bool(movs) and movs[-1]["tipo"] == "reapertura" and movs[-1]["origen"] == "municipio", (rr.status_code, rr.text[:150]))
+        _, id_h3 = await token_nivel(3)
+        check("reenvio: al activar queda la reapertura pedida por el municipio",
+              rac.status_code == 200 and (await cred(c))["activo"] is True and bool(movs)
+              and (movs[-1]["tipo"], movs[-1]["origen"], movs[-1]["id_usuario"]) == ("reapertura", "municipio", id_h3),
+              (rac.status_code, rac.text[:150], movs[-1:] if movs else movs))
 
         # Correo tomado por otra cuenta activa mientras estaba de baja.
         d = await nuevo_vecino("FichaTomada")
@@ -507,8 +551,8 @@ async def casos_silencio(r: dict) -> None:
 
     MAILS.clear()
     async with sesion_municipio(MUN) as db:
-        await enc.enviar_email_encuesta(db, env)
-        await db.commit()
+        res_env = await enc.enviar_email_encuesta(db, env)  # sin commit del llamador: el servicio guarda lo suyo
+    check("encuesta_pendiente_no_sale: no cuenta como falla", res_env is None, res_env)
     e = await q1("SELECT estado, ultimo_error_envio, intentos_envio FROM encuesta_envio WHERE id_encuesta_envio = :e", e=env)
     check("encuesta_pendiente_no_sale", MAILS == [] and e["estado"] == "expirada"
           and e["ultimo_error_envio"] == "Cuenta del portal dada de baja" and not e["intentos_envio"], (MAILS, e))
@@ -527,6 +571,27 @@ async def casos_silencio(r: dict) -> None:
 
     enviados = await enviar_push_ciudadano(c, titulo="Smoke", cuerpo="Smoke", url="/inicio")
     check("push_no_sale", not enviados, enviados)
+
+
+async def casos_vaciado() -> None:
+    """El vaciado del grupo «usuarios» borra cuentas: un movimiento hecho por el municipio queda con id_usuario
+    NULL (ON DELETE SET NULL) y el borrado no se frena (hallazgo de la revisión final)."""
+    print("\n== Vaciado de usuarios con movimientos del municipio ==")
+    c = await nuevo_vecino("Vaciado")
+    u = (await q1("""INSERT INTO usuarios (nombre, nivel_acceso, username, password_hash, activo, buc_acceso, id_municipio, email)
+                     VALUES ('Smoke Vaciado', 1, :un, 'x', TRUE, FALSE, :m, :em) RETURNING id_usuario""",
+                  un=f"smoke-vaciado-{c}", m=MUN, em=f"smoke-vaciado-{c}@municipio.gob.ar"))["id_usuario"]
+    await sql("""INSERT INTO ciudadano_cuenta_movimiento (id_ciudadano, tipo, origen, id_usuario, motivo, id_municipio)
+                   VALUES (:c, 'baja', 'municipio', :u, 'Smoke vaciado', :m)""", c=c, u=u, m=MUN)
+    try:
+        await sql("DELETE FROM usuarios WHERE id_usuario = :u", u=u)
+        ok = True
+    except Exception as e:  # noqa: BLE001
+        ok, err = False, str(e).splitlines()[0]
+        CREADOS["usuarios"].append(u)
+    mov = await q1("SELECT id_usuario FROM ciudadano_cuenta_movimiento WHERE id_ciudadano = :c", c=c)
+    check("vaciado_usuarios: borrar la cuenta deja el movimiento con id_usuario NULL", ok and mov["id_usuario"] is None,
+          locals().get("err", mov))
 
 
 async def limpiar() -> None:
@@ -562,6 +627,7 @@ async def main() -> int:
         await casos_vecino(r)
         await casos_backoffice(r)
         await casos_silencio(r)
+        await casos_vaciado()
     finally:
         await limpiar()
     ok = sum(RES)

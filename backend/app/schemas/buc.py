@@ -389,6 +389,11 @@ class CuentaVecinoEstado(BaseModel):
 class BajaCuentaVecinoIn(BaseModel):
     motivo: str = Field(..., min_length=5, max_length=500)
 
+    @field_validator("motivo", mode="before")
+    @classmethod
+    def _sin_espacios_de_relleno(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
 
 class CuentaZarisEstado(BaseModel):
     id_usuario: int

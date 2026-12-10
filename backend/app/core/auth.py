@@ -119,11 +119,14 @@ def crear_token_super_admin(id_usuario: int, *, segundo_factor: bool) -> str:
 def crear_token_ciudadano(id_ciudadano: int, id_municipio: int, expira_dias: Optional[int] = None) -> str:
     """Emite JWT para ciudadano publico. Vigencia configurable via JWT_PUBLICO_EXPIRA_DIAS (default 30)."""
     dias = expira_dias if expira_dias is not None else settings.JWT_PUBLICO_EXPIRA_DIAS
+    ahora = datetime.now(timezone.utc)
     to_encode = {
         "sub": str(id_ciudadano),
         "mun": id_municipio,
         "scope": "publico",
-        "exp": datetime.now(timezone.utc) + timedelta(days=dias),
+        # iat: una sesión emitida antes de la última activación (reapertura tras la baja, mig 152) no vale.
+        "iat": int(ahora.timestamp()),
+        "exp": ahora + timedelta(days=dias),
     }
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
 
@@ -281,7 +284,8 @@ async def get_current_ciudadano(
         text("""
             SELECT c.id_ciudadano, c.doc_nro, c.nombre, c.apellido, c.email,
                    c.estado_validacion, c.ficha_completa, c.activo,
-                   cc.activado, cc.activo AS credencial_activa, cc.numero_usuario, c.id_municipio
+                   cc.activado, cc.activo AS credencial_activa, cc.numero_usuario, c.id_municipio,
+                   cc.activado_en
               FROM ciudadanos c
               JOIN ciudadano_credencial cc ON cc.id_ciudadano = c.id_ciudadano
              WHERE c.id_ciudadano = :id
@@ -291,8 +295,17 @@ async def get_current_ciudadano(
     row = result.fetchone()
     if not row or not row.activo or not row.credencial_activa or not row.activado:
         raise unauthorized
+    # Sesión anterior a la última activación (la cuenta se dio de baja y se reabrió, mig 152): no vale.
+    # Los tokens sin iat (anteriores a este cambio) se fechan por su vencimiento menos la vigencia.
+    iat = payload.get("iat")
+    if not isinstance(iat, (int, float)) and isinstance(payload.get("exp"), (int, float)):
+        iat = payload["exp"] - settings.JWT_PUBLICO_EXPIRA_DIAS * 86400
+    if row.activado_en is not None and isinstance(iat, (int, float)) and iat < int(row.activado_en.timestamp()):
+        raise unauthorized
     await _validar_municipio_token(payload.get("mun"), row.id_municipio, request, db)
-    return dict(row._mapping)
+    out = dict(row._mapping)
+    out.pop("activado_en", None)
+    return out
 
 
 async def modulos_permitidos(db: AsyncSession, id_usuario: int, nivel: int,

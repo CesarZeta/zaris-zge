@@ -175,7 +175,8 @@ async def confirmar_correo(data: ConfirmarCorreoIn, request: Request, db: AsyncS
              WHERE cc.token_activacion = CAST(:token AS uuid)
                AND cc.token_activacion_expira > NOW()
                AND cc.activado = FALSE
-               AND cc.activo = TRUE AND c.activo = TRUE
+               AND (cc.activo = TRUE OR cc.baja_en IS NOT NULL)  -- reapertura pedida (mig 152)
+               AND c.activo = TRUE
         """),
         {"token": token},
     )).fetchone()
@@ -205,7 +206,8 @@ async def activar_cuenta(data: ActivarIn, background_tasks: BackgroundTasks, db:
     await fijar_por_token(db, token_activacion, "activacion_vecino")  # segunda barrera (IT-01 F6): municipio del token
     res = await db.execute(
         text("""
-            SELECT cc.id_ciudadano_credencial, cc.id_ciudadano,
+            SELECT cc.id_ciudadano_credencial, cc.id_ciudadano, cc.activo AS cc_activo,
+                   cc.id_usuario_modificacion AS pidio_reapertura,
                    c.doc_nro, c.nombre, c.apellido, c.email, c.estado_validacion,
                    c.ficha_completa, c.activo AS c_activo, c.id_municipio
               FROM ciudadano_credencial cc
@@ -213,7 +215,8 @@ async def activar_cuenta(data: ActivarIn, background_tasks: BackgroundTasks, db:
              WHERE cc.token_activacion = CAST(:token AS uuid)
                AND cc.token_activacion_expira > NOW()
                AND cc.activado = FALSE
-               AND cc.activo = TRUE
+               AND (cc.activo = TRUE OR cc.baja_en IS NOT NULL)  -- reapertura pedida (mig 152)
+             FOR UPDATE OF cc
         """),
         {"token": token_activacion},
     )
@@ -240,7 +243,21 @@ async def activar_cuenta(data: ActivarIn, background_tasks: BackgroundTasks, db:
         {"ph": hashed, "id": row.id_ciudadano_credencial},
     )
     numero = await asignar_numero_usuario(db, row.id_ciudadano_credencial, row.id_municipio)
-    # Una cuenta reabierta tras la baja (mig 152) vuelve a aceptar correos recién al elegir la clave.
+    # Reapertura de una cuenta dada de baja (mig 152): se concreta acá, cuando la persona eligió la clave.
+    if not row.cc_activo:
+        await db.execute(
+            text("UPDATE ciudadano_credencial SET activo = TRUE, baja_en = NULL WHERE id_ciudadano_credencial = :id"),
+            {"id": row.id_ciudadano_credencial},
+        )
+        pidio = row.pidio_reapertura
+        await db.execute(
+            text("""INSERT INTO ciudadano_cuenta_movimiento (id_ciudadano, tipo, origen, id_usuario, id_municipio,
+                                                             id_usuario_alta)
+                    VALUES (:c, 'reapertura', :o, :u, :m, :u)"""),
+            {"c": row.id_ciudadano, "o": "vecino" if pidio is None else "municipio", "u": pidio,
+             "m": row.id_municipio},
+        )
+    # Una cuenta reabierta tras la baja vuelve a aceptar correos recién al elegir la clave.
     await db.execute(
         text("UPDATE ciudadano_canal_preferido SET canal_email = TRUE, fecha_modificacion = NOW() "
              "WHERE id_ciudadano = :id AND canal_email IS NOT TRUE"),
@@ -384,12 +401,10 @@ async def login_ciudadano(data: LoginCiudadanoIn, request: Request, db: AsyncSes
     )
     row = _una_sola(res)
 
-    # Cuenta dada de baja (mig 152): solo quien prueba ser el dueño (clave correcta) se entera; con otra
-    # clave, el 401 de siempre. No toca el lockout.
-    if (row and row.c_activo and not row.cc_activo and row.password_hash
-            and verify_password(data.password, row.password_hash)):
-        raise HTTPException(status_code=403, detail=MSG_LOGIN_DE_BAJA)
-    if not row or not row.c_activo or not row.cc_activo or not row.activado or not row.password_hash:
+    # Cuenta dada de baja (mig 152): pasa por el mismo bloqueo por intentos y, solo con la clave correcta,
+    # se entera de que está de baja (403). Con otra clave, el 401 de siempre.
+    de_baja = bool(row and row.c_activo and not row.cc_activo and row.password_hash)
+    if not de_baja and (not row or not row.c_activo or not row.cc_activo or not row.activado or not row.password_hash):
         raise invalido
 
     # Lockout
@@ -425,6 +440,9 @@ async def login_ciudadano(data: LoginCiudadanoIn, request: Request, db: AsyncSes
             )
         await db.commit()
         raise invalido
+
+    if de_baja:
+        raise HTTPException(status_code=403, detail=MSG_LOGIN_DE_BAJA)
 
     # OK
     await db.execute(

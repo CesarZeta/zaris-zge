@@ -58,8 +58,8 @@ MSG_SIN_CUENTA_FICHA_DEMO = (
 MSG_VECINO_DE_BAJA = "El vecino está dado de baja: reactivá su ficha antes de seguir"
 # Baja de la cuenta del portal (Ley 25.326, mig 152): la ficha sigue activa, la credencial no.
 MSG_CUENTA_DE_BAJA = (
-    "El vecino dio de baja su cuenta del portal. Para cargarle algo tiene que volver: reenviale el "
-    "correo de activación con su conformidad."
+    "El vecino dio de baja su cuenta del portal. Para cargarle algo tiene que volver: con su conformidad, "
+    "reenviale el correo de activación desde su ficha (Ciudadanos)."
 )
 MSG_YA_DE_BAJA = "La cuenta ya está dada de baja."
 MSG_LOGIN_DE_BAJA = (
@@ -302,9 +302,11 @@ async def _encolar_activacion(db: AsyncSession, background_tasks: BackgroundTask
 async def _reabrir(db: AsyncSession, id_credencial: int, *, id_ciudadano: int, nombre: str, apellido: str,
                    email: str, id_municipio: int, id_usuario: int | None,
                    background_tasks: BackgroundTasks) -> bool:
-    """Reabre una cuenta dada de baja (spec §5.3): la misma credencial vuelve a activa SIN activar (sin clave,
-    token nuevo); el vecino la usa cuando elige la clave. Conserva el número de usuario. Si el correo ya es
-    de otra cuenta activa del municipio, no reabre (devuelve False)."""
+    """Pide la reapertura de una cuenta dada de baja (spec §5.3): token nuevo y correo de activación, pero la
+    cuenta SIGUE de baja (activo = FALSE, clave y número guardados) hasta que la persona abre el correo y
+    elige la clave en `/publico/auth/activar`, que es donde se reabre y se registra el movimiento. Así nadie
+    con solo un DNI le reabre la cuenta a otro. Quién la pidió queda en `id_usuario_modificacion` (NULL = el
+    vecino). Si el correo ya es de otra cuenta activa del municipio, no hace nada (devuelve False)."""
     tomado = await db.scalar(
         text("""SELECT 1 FROM ciudadano_credencial k
                   JOIN ciudadanos c ON c.id_ciudadano = k.id_ciudadano
@@ -320,7 +322,7 @@ async def _reabrir(db: AsyncSession, id_credencial: int, *, id_ciudadano: int, n
     token = str((await db.execute(
         text(f"""
             UPDATE ciudadano_credencial
-               SET activo = TRUE, activado = FALSE, password_hash = NULL, baja_en = NULL,
+               SET activado = FALSE,
                    token_activacion = gen_random_uuid(),
                    token_activacion_expira = NOW() + INTERVAL '{DIAS_ACTIVACION} days',
                    fecha_ultimo_email_activacion = NOW(),
@@ -331,14 +333,7 @@ async def _reabrir(db: AsyncSession, id_credencial: int, *, id_ciudadano: int, n
         """),
         {"id": id_credencial, "u": id_usuario},
     )).scalar_one())
-    await db.execute(
-        text("""INSERT INTO ciudadano_cuenta_movimiento (id_ciudadano, tipo, origen, id_usuario, id_municipio,
-                                                         id_usuario_alta)
-                VALUES (:c, 'reapertura', :o, :u, :mun, :u)"""),
-        {"c": id_ciudadano, "o": "vecino" if id_usuario is None else "municipio", "u": id_usuario,
-         "mun": id_municipio},
-    )
     await _encolar_activacion(db, background_tasks, email=email, nombre=nombre, apellido=apellido, token=token,
                               id_municipio=id_municipio)
-    logger.info("cuenta_vecino: cuenta de %s reabierta, activación encolada", id_ciudadano)
+    logger.info("cuenta_vecino: reapertura pedida para %s, activación encolada", id_ciudadano)
     return True

@@ -833,7 +833,7 @@ def _esc(s: str) -> str:
 # Enviar email de la encuesta
 # =============================================================================
 
-async def enviar_email_encuesta(db: AsyncSession, id_encuesta_envio: int) -> bool:
+async def enviar_email_encuesta(db: AsyncSession, id_encuesta_envio: int) -> Optional[bool]:
     """Toma un envio 'pendiente', arma y manda el email. Actualiza estado/intentos.
 
     Soporta envios de reclamo (id_reclamo), de turno (id_turno, mig 72) y de
@@ -878,8 +878,9 @@ async def enviar_email_encuesta(db: AsyncSession, id_encuesta_envio: int) -> boo
                 UPDATE encuesta_envio SET estado = 'expirada', ultimo_error_envio = :m, fecha_modificacion = NOW()
                  WHERE id_encuesta_envio = :id
             """), {"id": id_encuesta_envio, "m": MOTIVO_CUENTA_DE_BAJA})
+            await db.commit()
             logger.info("enviar_email: envio=%s, cuenta del portal dada de baja: expirada", id_encuesta_envio)
-            return False
+            return None  # omitida: no es una falla
 
         from app.core.urls import base_app
         shell = await base_app(db, env["id_municipio"], "zge")
@@ -1281,7 +1282,9 @@ async def procesar_envios_pendientes(db: AsyncSession, *, id_municipio: int, lim
         for row in rows:
             resultado["procesados"] += 1
             ok = await enviar_email_encuesta(db, row[0])
-            if ok:
+            if ok is None:  # la persona dio de baja su cuenta del portal (mig 152): no es una falla
+                resultado["omitidos"] = resultado.get("omitidos", 0) + 1
+            elif ok:
                 resultado["exitosos"] += 1
             else:
                 resultado["fallidos"] += 1

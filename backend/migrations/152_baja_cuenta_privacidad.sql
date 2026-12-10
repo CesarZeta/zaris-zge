@@ -5,6 +5,7 @@
 --      lógica: la credencial queda activo = FALSE y nada se borra.
 --   2. ciudadano_cuenta_movimiento: una fila por baja y por reapertura, append-only (nadie la edita ni la
 --      borra). origen = 'vecino' (desde el portal) o 'municipio' (un administrador o un agente, con id_usuario).
+--      La reapertura se registra recién cuando la persona elige la clave (/publico/auth/activar).
 --   3. municipio_privacidad_version: el aviso de privacidad de cada municipio, una fila por versión; la
 --      vigente es la de mayor id activa. Nunca se edita una versión: guardar crea una nueva.
 --   4. Clasificación, RLS, permisos de zaris_app y política barrera_municipio de las dos tablas nuevas.
@@ -33,8 +34,9 @@ CREATE TABLE IF NOT EXISTS ciudadano_cuenta_movimiento (
     id_usuario_alta         INTEGER      REFERENCES usuarios (id_usuario) ON DELETE SET NULL,
     id_usuario_modificacion INTEGER      REFERENCES usuarios (id_usuario) ON DELETE SET NULL,
     CONSTRAINT ck_ciudadano_cuenta_movimiento_tipo CHECK (tipo IN ('baja', 'reapertura')),
-    CONSTRAINT ck_ciudadano_cuenta_movimiento_origen CHECK (origen IN ('vecino', 'municipio')),
-    CONSTRAINT ck_ciudadano_cuenta_movimiento_usuario CHECK (origen = 'vecino' OR id_usuario IS NOT NULL)
+    CONSTRAINT ck_ciudadano_cuenta_movimiento_origen CHECK (origen IN ('vecino', 'municipio'))
+    -- Sin CHECK «origen = 'municipio' ⇒ id_usuario»: id_usuario es ON DELETE SET NULL y el vaciado del grupo
+    -- «usuarios» borra cuentas; el código ya lo garantiza al escribir.
 );
 COMMENT ON TABLE ciudadano_cuenta_movimiento IS
     'Bajas y reaperturas de la cuenta del portal del vecino. Append-only (mig 152).';
