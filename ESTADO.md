@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-10 tarde (Cesar). Datos sin desborde, prueba de cierre del multi-municipio terminada, mapa del inicio en oscuro y el vecino entra con su correo (backend y portal en prod, hasta `fe3c8ae` y `zaris-vecinos` `149990d`).
+**Última actualización:** 2026-12-10 noche (Cesar). Baja de la cuenta del vecino y aviso de privacidad (Ley 25.326): mig 152 en prod, backend, backoffice y portal publicados.
 
 ---
 
@@ -39,6 +39,10 @@
    - **Datos** (`https://zge.zaris.com.ar` → Datos, con la ventana angosta): las tablas que no entran pasan a fichas y las tarjetas de KPIs a 3+3. Decisión de Claude para revisar: fichas en lugar de ocultar columnas (como Vecino 360); recomendación: dejarlo.
    - **Mapa del inicio en modo oscuro** (menú del avatar → «Modo oscuro»).
    - **Portal del vecino con el correo** (`https://vecinos.zaris.com.ar` → «Iniciar sesión» con el correo y la clave). Decisión de Claude: un correo que figura en dos fichas del municipio no entra a ninguna (con el DNI sí); recomendación: dejarlo.
+04. **Baja de la cuenta del vecino y aviso de privacidad (Ley 25.326, publicado el 2026-12-10 noche), sin recorrer en prod con cuentas reales** (spec `planes/superpowers/specs/2026-12-10-baja-cuenta-privacidad-design.md`):
+   - **De César, antes que nada:** completar el domicilio legal en el aviso de San Andrés (`https://zge.zaris.com.ar` → Configuración → Identidad → «Aviso de privacidad»: el texto modelo dice «[completar: domicilio legal de la Municipalidad]», y así lo ve hoy el vecino en `https://vecinos.zaris.com.ar/privacidad`). Que lo revise el área legal.
+   - **Recorrido:** portal → Configuración → «Privacidad y cuenta» → «Dar de baja mi cuenta» (con la clave); ingresar de nuevo (dice que está de baja) → «Volver a usar el portal» → correo → clave nueva. Backoffice → ficha del vecino → «Dar de baja la cuenta del portal» (solo administrador, con motivo) y «Reenviar correo de activación»; buscar a ese vecino desde el alta de un reclamo (avisa la baja y ofrece reenviar).
+   - **Decisiones de Claude para revisar:** la reapertura se concreta recién cuando la persona elige la clave (con solo un DNI nadie reabre la cuenta de otro); las sesiones de antes de la baja no reviven; la cuenta de baja tiene el mismo bloqueo por intentos; el aviso no lleva casilla «Acepto» (la ley exige informar, no consentir); los menores diferidos están en el registro de ejecución (`.superpowers/sdd/2026-12-10-baja-cuenta-privacidad/progress.md`, local).
 5. **Prueba de cierre del multi-municipio: TERMINADA el 2026-12-10** (`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md` → «2026-12-10»). Sin preguntas abiertas; lo único sin verificar sigue siendo un alta real con el clonador nuevo (pide el OK de César porque crea un municipio).
 
 ---
@@ -49,7 +53,7 @@
   - **Para quien trabaje en local (Roy incluido):** sumar a `backend/.env.local` `SEGUNDO_FACTOR_OBLIGATORIO=false` y una `SEGUNDO_FACTOR_CLAVE` de desarrollo (comando en `backend/.env.example`). Sin eso, las cuentas de nivel 0/1 reciben 503 y los smokes que entran con un administrador fallan.
 - **App de agentes** publicada en `https://agentes.zaris.com.ar` (color del municipio, instalación desde «Mi perfil»); el vecino instala la suya desde su portal. Detalle en `zaris-agentes/ESTADO.md`.
 
-> **PWA `zaris-vecinos`:** consume todo lo que el backend entregó. Falta backend nuevo: noticias, redes, emergencias en `mi-resumen` y baja de cuenta ([`docs/contrato_api_publica.md`](docs/contrato_api_publica.md)).
+> **PWA `zaris-vecinos`:** consume todo lo que el backend entregó. Falta backend nuevo: noticias, redes y emergencias en `mi-resumen` ([`docs/contrato_api_publica.md`](docs/contrato_api_publica.md)).
 
 ---
 
@@ -66,7 +70,6 @@
 - 🟠 **Atención — residuos del plan (§4):** "ocupación vs disponibilidad efectiva" en el BI de atención · etapa 2 de HC (vista admin de `historia_clinica_acceso`, break-the-glass, ficha ampliada) · walk-in de Guardia sin evento de Emergencias.
 - 🟠 **Trámites — residuo:** los 4 tipos sin circuito (exención de tasas, permiso de espacio público, arbolado urbano, inscripción profesional) tienen la gestión asignada por criterio de Claude, cambiable desde el builder.
 - 🟠 **Config/UX — reunión 2026-07-06** (ClickUp, lista CONFIGURACION y UX): **IT-01** (ver En curso) · **IT-08** botón SOS de la PWA · **IT-07** accesibilidad móvil (PWA) · **IT-09** módulo de Obras (backlog sin alcance).
-- 🟢 **Baja de cuenta del vecino:** sin endpoint ni definición; obligatoria si la app va a las stores.
 - 🟠 **IT-01 — menores diferidos de las revisiones finales (F1+F2, F3, F3b, F4+F5):** lista en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos». Ninguno afecta a San Andrés solo.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
 
@@ -92,6 +95,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-10 (noche):** baja de la cuenta del vecino y aviso de privacidad por municipio con versiones (Ley 25.326, mig 152; `b7ba705` … ). Controles `smoke_baja_cuenta.py` (67) y `smoke_privacidad.py` (12) y barrido `tools/barrido_correos_vecino.py`.
 - **2026-12-10 (tarde):** Datos sin desborde a lo ancho (tablas → fichas, tarjetas de KPIs 3+3, grillas sin mínimo fijo) · prueba de cierre del multi-municipio TERMINADA (inactividad compartida entre pestañas, vaciado que protegía de más, vaciar Operativo reinicia la numeración) · mapa del inicio en modo oscuro y sin caerse con el mapa casi sin tamaño · el vecino entra y recupera la clave con su correo (`4c97274` … `fe3c8ae`, `zaris-vecinos` `149990d`).
 - **2026-12-09/10:** trámites de empresa desde el portal y sus menores (migs 150/151), KPI de gestión, confirmación de turnos y entradas (migs 149), cron en un Worker de Cloudflare.
 
