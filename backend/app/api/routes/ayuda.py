@@ -34,5 +34,6 @@ async def ayuda(
         raise HTTPException(status_code=422, detail="Pantalla inexistente")
     modulos = await modulos_permitidos(db, current_user["id_usuario"], current_user["nivel_real"], id_municipio)
     preguntas = await buscar_ayuda(db, id_municipio, "interno", q, pantalla, modulos=modulos)
-    response.headers["Cache-Control"] = "private, max-age=60"
+    # Sin caché: la misma URL cambia con la cuenta, sus permisos y el municipio que elige el super.
+    response.headers["Cache-Control"] = "no-store"
     return {"temas": [{"codigo": c, "nombre": n} for c, n in TEMAS_INTERNO], "preguntas": preguntas}

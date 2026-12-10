@@ -127,7 +127,8 @@ async def main() -> int:
               and "¿Cómo uso el portal lechuza?" not in lista, lista[:5])
         check("temas = los del personal", [t["codigo"] for t in r.json().get("temas", [])]
               == [c for c, _ in svc.TEMAS_INTERNO])
-        check("Cache-Control privado", "private" in r.headers.get("cache-control", ""), r.headers.get("cache-control"))
+        # Sin caché del navegador: la misma URL cambia con la cuenta y con el municipio que elige el super.
+        check("Cache-Control no-store", "no-store" in r.headers.get("cache-control", ""), r.headers.get("cache-control"))
         check("con q tampoco salen las del vecino",
               "¿Cómo uso el portal lechuza?" not in preguntas(await cl.get(URL, params={"q": "lechuza"},
                                                                             headers=token(atencion))))

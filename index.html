@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="design-system/fonts/fonts.css">
   <link rel="stylesheet" href="design-system/colors_and_type.css">
   <link rel="stylesheet" href="frontend/css/menu.css?v=2026-11-19b">
+  <link rel="stylesheet" href="frontend/css/ayuda.css?v=2026-12-10a">
 
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
@@ -99,6 +100,14 @@
             <line x1="22" y1="11" x2="16" y2="11"/>
           </svg>
           <span class="topbar__altavecino-label">Alta vecino</span>
+        </button>
+
+        <!-- Ayuda: base de conocimiento del personal (panel en frontend/js/ayuda.js) -->
+        <button class="topbar__bell topbar__ayuda" id="topbar-ayuda" type="button" aria-label="Ayuda" title="Ayuda">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
         </button>
 
         <!-- Campana de notificaciones (logica en menu.js) -->
@@ -162,10 +171,10 @@
               <span class="user-menu__switch" id="theme-switch" aria-hidden="true"></span>
             </button>
 
-            <!-- Ayuda: link al módulo Guías -->
-            <button class="user-menu__item" id="btn-guias">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-              Guías de uso
+            <!-- Ayuda: abre el panel de la base de conocimiento (frontend/js/ayuda.js) -->
+            <button class="user-menu__item" id="btn-ayuda">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              Ayuda
             </button>
 
             <!-- Acerca de: propiedad de ZARIS, enlace y versión (planes/PLAN_VERSIONADO.md) -->
@@ -492,6 +501,7 @@
 
   <script src="frontend/js/version.js"></script>
   <script src="frontend/js/qrcode.bundle.js?v=2026-07-15a"></script>
-  <script src="frontend/js/menu.js?v=2026-12-10a"></script>
+  <script src="frontend/js/ayuda.js?v=2026-12-10a"></script>
+  <script src="frontend/js/menu.js?v=2026-12-10b"></script>
 </body>
 </html>

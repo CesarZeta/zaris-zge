@@ -282,13 +282,41 @@
     } catch (err) { /* ignorar */ }
   });
 
-  // ── Guías de uso (dropdown → módulo Guías) ───────────────────
-  const btnGuias = document.getElementById('btn-guias');
-  if (btnGuias) {
-    btnGuias.addEventListener('click', function () {
-      closeMenu();
-      window.shellNavigate('web-app/dist/index.html#/guias');
+  // ── Ayuda (lupa del topbar y menú del usuario → panel de frontend/js/ayuda.js) ──
+  // Toma la pantalla del módulo abierto en el iframe (mismo origen) y pide las preguntas de los
+  // módulos que la cuenta puede ver, en el municipio de la sesión (base de conocimiento, fase 2).
+  if (window.ZarisAyuda) {
+    const frameAyuda = document.getElementById('module-frame');
+    window.ZarisAyuda.montar({
+      boton: document.getElementById('topbar-ayuda'),
+      arriba: 52,
+      abajo: 30,
+      pantallaActual: function () {
+        let url = '';
+        try { url = frameAyuda.contentWindow.location.href; } catch (e) { url = frameAyuda.getAttribute('src') || ''; }
+        return window.ZarisAyuda.pantallaDeUrl(url);
+      },
+      buscar: async function (q, pantalla) {
+        const p = new URLSearchParams();
+        if (q) p.set('q', q);
+        if (pantalla) p.set('pantalla', pantalla);
+        const res = await fetch(`${API}/api/v1/ayuda?${p}`, { headers: _authHeaders() });
+        if (res.status === 401) { _cerrarSesion(); throw new Error('Sesión vencida'); }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      },
+      irA: function (codigo) {
+        const url = window.ZarisAyuda.urlDePantalla(codigo);
+        if (url) window.shellNavigate(url);
+      },
     });
+    const btnAyuda = document.getElementById('btn-ayuda');
+    if (btnAyuda) {
+      btnAyuda.addEventListener('click', function () {
+        closeMenu();
+        window.ZarisAyuda.abrir();
+      });
+    }
   }
 
   // ── Auto-logout por inactividad (10 min) ─────────────────────

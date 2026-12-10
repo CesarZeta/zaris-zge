@@ -37,6 +37,7 @@ MUN = 1          # el de direccion_base: lo resuelve el Origin del portal
 OTRO_MUN = 174   # otro municipio operable de la base local
 MARCA = "smoke-ayuda"
 URL = "/api/v1/publico/ayuda"
+JS_AYUDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "js", "ayuda.js")
 HTML_MAESTROS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "admin_tablas.html")
 RES: list[bool] = []
 
@@ -87,6 +88,14 @@ def opciones_html(constante: str) -> list[str]:
     html = open(HTML_MAESTROS, encoding="utf-8").read()
     m = re.search(r"const " + constante + r" = \[(.*?)\];", html, re.S)
     return re.findall(r"v: '([a-z0-9_]+)'", m.group(1)) if m else []
+
+
+def pantallas_shell() -> list[tuple[str, str | None]]:
+    """(código, enlace) de PANTALLAS_SHELL en frontend/js/ayuda.js, en orden."""
+    js = open(JS_AYUDA, encoding="utf-8").read() if os.path.exists(JS_AYUDA) else ""
+    m = re.search(r"PANTALLAS_SHELL = \[(.*?)\n\s*\];", js, re.S)
+    filas = re.findall(r"codigo: '([a-z0-9_]+)'.*?enlace: (null|'[^']*')", m.group(1)) if m else []
+    return [(c, None if e == "null" else e.strip("'")) for c, e in filas]
 
 
 async def token_nivel(nivel: int) -> dict:
@@ -148,6 +157,9 @@ async def main() -> int:
         check("listas: pantallas de Maestros = servicio (vecino y personal)",
               opciones_html("PANTALLAS_AYUDA") == list(svc.PANTALLAS_VECINO) + list(svc.PANTALLAS_INTERNO),
               opciones_html("PANTALLAS_AYUDA"))
+        shell = [c for c, _ in pantallas_shell()]
+        check("listas: pantallas del shell (ayuda.js) = servicio sin las del ingreso",
+              shell == [p for p in svc.PANTALLAS_INTERNO if p not in svc.PANTALLAS_INGRESO], shell)
         mods_base = sorted(r["modulo_codigo"] for r in await sql("SELECT modulo_codigo FROM modulos WHERE activo"))
         check("listas: módulos de Maestros = catálogo de módulos", sorted(opciones_html("MODULOS_AYUDA")) == mods_base,
               opciones_html("MODULOS_AYUDA"))
