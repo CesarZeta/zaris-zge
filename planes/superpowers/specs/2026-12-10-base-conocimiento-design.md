@@ -177,3 +177,26 @@ Lupa en la barra superior del shell vanilla (`index.html`, `menu.js`, `menu.css`
 - Si hace falta la segunda vuelta con `ILIKE`.
 - Estilos del panel siguiendo el diseño del portal.
 - El plan detallado de la fase 2, cuando se cierre la fase 1.
+
+## Ejecución de la fase 1 (2026-12-10)
+
+En producción el 2026-12-10 (migs 153/153b, backend `e9b0c71`, portal `f1a6cef`). Decisiones tomadas al ejecutar:
+
+- Relevancia con `ts_rank_cd`: `ts_rank` le daba 0 a la pregunta que mejor coincidía cuando el prefijo de la última palabra tocaba más de una palabra de la fila («no me llegó el correo»).
+- `enlace` guarda un código de pantalla, no una ruta.
+- «Ir a…» se oculta cuando lleva a la pantalla actual.
+- El panel ocupa un paso del historial: «atrás» lo cierra sin salir de la pantalla de abajo.
+- Solo se vuelven teléfono los números cortos de emergencia, los 0800/0810 y los de 8 dígitos o más (`zaris-vecinos/src/lib/telefonos.ts`); el contenido de ZARIS no lleva otros (lo controla `smoke_ayuda.py`).
+- Los dos manuales del vecino quedaron como un aviso que manda a la lupa, en vez de borrarse.
+- La restauración de exportaciones (`tools/restaurar_exportacion.py`) ya no manda valores a columnas generadas.
+
+### Menores diferidos (revisión final)
+
+- Panel sin trampa de foco ni región `aria-live`.
+- Un salto de línea simple no separa párrafos en la respuesta.
+- Una pantalla nueva del portal publicada antes que el backend da 422 en la ayuda de esa pantalla (publicar el backend primero).
+- Maestros: `codigo` editable después de creado; «Ir a…» ofrece pantallas no enlazables (activar, confirmar, detalles); enlace sin texto da el error genérico.
+- `ayuda_plegar` sin `SET search_path` (aviso del asesor de Supabase).
+- Smoke: aislamiento probado en un solo sentido, municipio de prueba fijo (174), sin asserts de `Cache-Control`/`Vary` ni de PUT/DELETE de la global.
+- Tres respuestas sin módulo nombran módulos que un municipio puede no tener (`privacidad.ubicacion`, `privacidad.baja`, `avisos.historial`).
+
