@@ -356,7 +356,9 @@ Tipo de reclamo: escribí y elegí de la lista; la prioridad se completa sola.
 Detalle del reclamo y canal por el que llegó.
 Ubicación: buscá la dirección o marcala en el mapa.
 
-Tocá «Guardar reclamo». El reclamo queda «Sin asignar» hasta que alguien de la gestión lo toma o se asigna solo.$t$,
+Tocá «Guardar reclamo». El reclamo queda «Sin asignar» hasta que alguien de la gestión lo toma o se asigna solo.
+
+Cargan reclamos Atención, el supervisor y el administrador. Si sos de Gestión, no los cargás: trabajás los que llegan a tu gestión.$t$,
      $t$nuevo reclamo, cargar, crear, alta, registrar reclamo$t$, $t$bo_reclamo_form$t$, $t$Ir a Nuevo reclamo$t$, 5, TRUE),
     ($t$interno.reclamos.vecino_sin_cuenta$t$, 'interno', $t$reclamos$t$, $t$bo_reclamo_form$t$, $t$reclamos$t$,
      $t$El vecino no tiene cuenta: ¿cómo lo registro sin perder lo cargado?$t$,

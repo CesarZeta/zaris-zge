@@ -99,7 +99,8 @@
   // Código de pantalla de una URL del iframe (absoluta o relativa), o null si no está en la lista.
   function pantallaDeUrl(url) {
     url = String(url || '');
-    if (/frontend\/admin_tablas\.html/i.test(url)) return 'bo_maestros';
+    // Cloudflare Pages sirve `x.html` como `x` (CLAUDE.md §32): en prod el iframe no trae el .html.
+    if (/frontend\/admin_tablas(\.html)?(?=[?#]|$)/i.test(url)) return 'bo_maestros';
     var i = url.indexOf('web-app/dist/');
     if (i === -1) return null;
     var h = url.indexOf('#', i);

@@ -13,6 +13,7 @@ Plan: planes/superpowers/plans/2026-12-10-base-conocimiento-vecino.md (Tasks 2 y
 import asyncio
 import os
 import re
+import subprocess
 import sys
 
 os.environ.setdefault("ENV_FILE", ".env.local")
@@ -157,6 +158,17 @@ async def main() -> int:
         check("listas: pantallas de Maestros = servicio (vecino y personal)",
               opciones_html("PANTALLAS_AYUDA") == list(svc.PANTALLAS_VECINO) + list(svc.PANTALLAS_INTERNO),
               opciones_html("PANTALLAS_AYUDA"))
+        html_m = open(HTML_MAESTROS, encoding="utf-8").read()
+        check("Maestros avisa que las preguntas del ingreso se ven sin sesión",
+              html_m.count("se ven sin iniciar sesión") == 2)
+        check("Maestros no promete teléfonos tocables al personal",
+              "Los teléfonos se pueden tocar para llamar." not in html_m)
+        # El reconocimiento de pantallas del panel (también con las URL de Cloudflare Pages, sin .html).
+        raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        prueba = subprocess.run(["node", os.path.join(raiz, "tools", "prueba_ayuda_pantallas.js"), JS_AYUDA],
+                                capture_output=True, text=True, encoding="utf-8")
+        check("ayuda.js: reconoce las pantallas por su URL (node)", prueba.returncode == 0,
+              (prueba.stdout + prueba.stderr)[-400:])
         shell = [c for c, _ in pantallas_shell()]
         check("listas: pantallas del shell (ayuda.js) = servicio sin las del ingreso",
               shell == [p for p in svc.PANTALLAS_INTERNO if p not in svc.PANTALLAS_INGRESO], shell)
