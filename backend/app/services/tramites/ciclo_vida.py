@@ -279,21 +279,32 @@ async def al_terminar(id_tramite: int, *, con_email: bool = False) -> None:
 _ETIQUETA_NIVEL = {1: "1er aviso", 2: "2do aviso", 3: "último aviso"}
 
 
-def _texto_aviso(nivel: int, d: dict, dias_restantes: int, final_horas: int) -> tuple[str, str]:
+def _texto_aviso(nivel: int, d: dict, dias_restantes: int, final_horas: int,
+                 *, solo_ve: bool = False) -> tuple[str, str]:
+    """Título y cuerpo del aviso de un trámite en espera del iniciador. `solo_ve`: la versión para quien
+    ve el trámite de la empresa pero no puede actuar (Contacto autorizado): no le pide que complete nada."""
     n = d["numero_expediente"]
     tipo = d.get("tipo_nombre") or "Trámite"
-    estado = d.get("estado_etiqueta") or "a la espera de tu respuesta"
+    estado = d.get("estado_etiqueta") or ("a la espera de la empresa" if solo_ve else "a la espera de tu respuesta")
+    actua = "Lo puede presentar un representante legal o apoderado de la empresa desde el Portal del Ciudadano."
     if nivel == 1:
-        return (f"Tu trámite {n} está pendiente de tu respuesta",
-                f"{tipo}: el expediente está en \"{estado}\" y necesitamos que completes lo solicitado. "
-                f"Si no hay novedades en los próximos {dias_restantes} días, el trámite se dará por desistido.")
+        titulo = f"Tu trámite {n} está pendiente de tu respuesta"
+        plazo = f"Si no hay novedades en los próximos {dias_restantes} días, el trámite se dará por desistido."
+        if solo_ve:
+            return titulo, f"{tipo}: el expediente está en \"{estado}\" y espera lo que se le solicitó a la empresa. {actua} {plazo}"
+        return titulo, f"{tipo}: el expediente está en \"{estado}\" y necesitamos que completes lo solicitado. {plazo}"
     if nivel == 2:
-        return (f"Recordatorio: tu trámite {n} sigue pendiente",
-                f"{tipo}: todavía no recibimos tu respuesta (\"{estado}\"). "
-                f"Quedan {dias_restantes} días antes de que el trámite se dé por desistido.")
-    return (f"Último aviso: tu trámite {n} se dará por desistido en {final_horas} horas",
-            f"{tipo}: si no completás lo solicitado (\"{estado}\") en las próximas {final_horas} horas, "
-            "el trámite se dará por desistido automáticamente.")
+        titulo = f"Recordatorio: tu trámite {n} sigue pendiente"
+        plazo = f"Quedan {dias_restantes} días antes de que el trámite se dé por desistido."
+        if solo_ve:
+            return titulo, f"{tipo}: el expediente sigue esperando a la empresa (\"{estado}\"). {plazo} {actua}"
+        return titulo, f"{tipo}: todavía no recibimos tu respuesta (\"{estado}\"). {plazo}"
+    titulo = f"Último aviso: tu trámite {n} se dará por desistido en {final_horas} horas"
+    if solo_ve:
+        return titulo, (f"{tipo}: si la empresa no presenta lo solicitado (\"{estado}\") en las próximas {final_horas} horas, "
+                        f"el trámite se dará por desistido automáticamente. {actua}")
+    return titulo, (f"{tipo}: si no completás lo solicitado (\"{estado}\") en las próximas {final_horas} horas, "
+                    "el trámite se dará por desistido automáticamente.")
 
 
 # Los dos timers eligen candidatos con una lectura y después procesan CADA fila en su propia
@@ -398,6 +409,7 @@ async def procesar_desistimiento_tramite(db: AsyncSession, id_tramite: int, cfg:
     if nuevo_nivel is not None:
         restantes = max(0, int(round(dd - dias)))
         titulo, cuerpo = _texto_aviso(nuevo_nivel, d, restantes, fh)
+        _, cuerpo_solo_ve = _texto_aviso(nuevo_nivel, d, restantes, fh, solo_ve=True)
         await db.execute(text("""
             UPDATE tramite SET desist_aviso_nivel = :n, desist_aviso_en = NOW(),
                                fecha_modificacion = NOW()
@@ -414,7 +426,7 @@ async def procesar_desistimiento_tramite(db: AsyncSession, id_tramite: int, cfg:
         )
         await db.commit()
         # Post-commit, best-effort: vecino (bandeja + push + mail) e interno.
-        await _avisar_vecino(d, "tramite_pendiente", titulo, cuerpo, con_email=True)
+        await _avisar_vecino(d, "tramite_pendiente", titulo, cuerpo, con_email=True, cuerpo_solo_ve=cuerpo_solo_ve)
         try:
             from app.services import notificaciones as svc_notif
             await svc_notif.notificar_tramite_pendiente_vecino(db, id_t, nuevo_nivel, int(dias))

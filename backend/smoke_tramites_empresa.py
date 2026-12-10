@@ -644,6 +644,12 @@ async def test_aviso_pedido_al_contacto(c, x: Ctx) -> None:
     except TypeError as e:
         textos, ok_ = [str(e)], False
     check(ok_, "avisos del timer al Contacto autorizado sin pedirle que responda", str(textos))
+    try:
+        textos = [_ciclo_vida._texto_aviso(n, d, 10, 72, solo_ve=True)[1] for n in (1, 2, 3)]
+        ok_ = all("complet" not in t and "tu respuesta" not in t and "representante" in t for t in textos)
+    except TypeError as e:
+        textos, ok_ = [str(e)], False
+    check(ok_, "avisos de la espera al Contacto autorizado sin pedirle que complete", str(textos))
 
 
 async def test_nombre_escapado_en_mail_final(c, x: Ctx) -> None:

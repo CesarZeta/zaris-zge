@@ -236,6 +236,8 @@ Detectados en la revisión de cierre y corregidos al día siguiente (mig 151, sm
 - «Mi resumen»: solo empresas activas, y `tramites.empresas` con el detalle; el inicio dice de qué empresa es cada pedido y, si solo hay pedidos de una empresa, «Ver» lleva a esa empresa.
 - Mails repetidos: un solo mail por correo, sin distinguir mayúsculas.
 - Aviso de pedido al Contacto autorizado: dice que puede responderlo un representante legal o apoderado (pedido nuevo y los tres avisos del timer).
+  Lo mismo se corrigió en los tres avisos del plazo de espera del iniciador («necesitamos que completes lo solicitado»),
+  que tenían el mismo problema y no estaban en la lista.
 - Mail de estado final: nombre, mensaje, tipo, estado y número escapados.
 - PWA con `?empresa=` donde no actúa y sin otras: vuelve a «a mi nombre».
 - Smokes: casos nuevos de la vinculación vieja validada con Contacto activo y de iniciar, subir y responder después de la baja (404 sin escribir).
