@@ -82,6 +82,9 @@ def valores_check(defn: str) -> list[str]:
 
 def opciones_html(campo: str) -> list[str]:
     html = open(HTML_MAESTROS, encoding="utf-8").read()
+    if campo == "pantalla":
+        m = re.search(r"const PANTALLAS_AYUDA = \[(.*?)\];", html, re.S)
+        return re.findall(r"v: '([a-z_]+)'", m.group(1)) if m else []
     bloque = html[html.find("ayuda_pregunta_global: {"):]
     m = re.search(r"field: '" + campo + r"'.*?options: \[(.*?)\]", bloque, re.S)
     return re.findall(r"v: '([a-z_]+)'", m.group(1)) if m else []

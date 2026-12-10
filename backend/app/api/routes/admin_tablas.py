@@ -232,6 +232,19 @@ TABLE_CONFIG: dict[str, dict] = {
                  "descripcion_obligatoria", "texto_ayuda", "orden"],
         "fecha_mod": "fecha_modificacion",
     },
+    # ── Base de conocimiento de ayudas (mig 153). `busqueda` es una columna generada: nunca en cols.
+    "ayuda_pregunta": {
+        "pk": "id_ayuda_pregunta",
+        "cols": ["audiencia", "tema", "pantalla", "modulo", "pregunta", "respuesta", "palabras_clave",
+                 "enlace", "enlace_texto", "orden"],
+        "fecha_mod": "fecha_modificacion",
+    },
+    "ayuda_pregunta_global": {
+        "pk": "id_ayuda_pregunta_global",
+        "cols": ["codigo", "audiencia", "tema", "pantalla", "modulo", "pregunta", "respuesta", "palabras_clave",
+                 "enlace", "enlace_texto", "orden"],
+        "fecha_mod": "fecha_modificacion",
+    },
 }
 
 ALLOWED_TABLES = set(TABLE_CONFIG.keys())
@@ -240,7 +253,7 @@ ALLOWED_TABLES = set(TABLE_CONFIG.keys())
 # configuracion_general es mixta: se ven y se editan solo las filas del municipio
 # (las claves globales, como las VAPID, no salen por acá).
 _TABLAS_GLOBALES = {"tipo_usuario", "estado_reclamo", "estado_ot", "municipios", "actividades",
-                    "tipo_representacion", "nacionalidades", "emergencia_estado"}
+                    "tipo_representacion", "nacionalidades", "emergencia_estado", "ayuda_pregunta_global"}
 _SOLO_SUPER_LECTURA = {"municipios"}
 
 # Columnas del body que apuntan a otra tabla del municipio: (tabla, PK, entidad).

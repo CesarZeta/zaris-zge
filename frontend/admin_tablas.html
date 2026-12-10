@@ -742,11 +742,24 @@
     <div class="sidebar-item" data-tabla="tipo_representacion" onclick="selectTabla(this)"><i data-lucide="shield"   class="si"></i>Tipo de Representación</div>
     <div class="sidebar-item" data-tabla="nacionalidades"      onclick="selectTabla(this)"><i data-lucide="globe"    class="si"></i>Nacionalidades</div>
 
+    <div class="sidebar-group">Ayuda</div>
+    <div class="sidebar-item" data-tabla="ayuda_pregunta"        onclick="selectTabla(this)"><i data-lucide="circle-help" class="si"></i>Preguntas del municipio</div>
+    <div class="sidebar-item" data-tabla="ayuda_pregunta_global" data-solo-super onclick="selectTabla(this)"><i data-lucide="book-open" class="si"></i>Preguntas de ZARIS</div>
+
     <div class="sidebar-group">Sistema</div>
     <div class="sidebar-item" data-tabla="municipios"            onclick="selectTabla(this)"><i data-lucide="landmark"  class="si"></i>Municipios</div>
     <div class="sidebar-item" data-tabla="configuracion_general" onclick="selectTabla(this)"><i data-lucide="settings-2" class="si"></i>Configuración general</div>
 
   </nav>
+  <script>
+    // Las tablas globales de ayuda solo las edita el super administrador: al resto no se le muestran.
+    (function () {
+      var ses = JSON.parse(localStorage.getItem('zaris_session') || 'null');
+      if (!(ses && ses.user && ses.user.es_super_admin === true)) {
+        document.querySelectorAll('[data-solo-super]').forEach(function (el) { el.remove(); });
+      }
+    })();
+  </script>
 
   <!-- Content -->
   <main class="main" id="main">
@@ -874,6 +887,22 @@ function _campoBloqueado(field, record) {
 }
 
 // ── Esquemas de formulario ────────────────────────────────────
+// Pantallas del portal del vecino (mig 153; también en backend/app/services/ayuda.py).
+const PANTALLAS_AYUDA = [
+  { v: '', l: '— Ninguna —' },
+  { v: 'ingreso', l: 'Ingreso' }, { v: 'registro', l: 'Registro' }, { v: 'activar', l: 'Activar la cuenta' },
+  { v: 'recuperar', l: 'Recuperar la clave' }, { v: 'confirmar', l: 'Confirmar turno o entrada' },
+  { v: 'privacidad', l: 'Cómo usamos tus datos' }, { v: 'cuenta_dada_de_baja', l: 'Cuenta dada de baja' },
+  { v: 'inicio', l: 'Inicio' }, { v: 'reclamos', l: 'Mis reclamos' }, { v: 'reclamo_nuevo', l: 'Nuevo reclamo' },
+  { v: 'reclamo_detalle', l: 'Detalle de un reclamo' }, { v: 'tramites', l: 'Mis trámites' },
+  { v: 'tramite_nuevo', l: 'Nuevo trámite' }, { v: 'tramite_detalle', l: 'Detalle de un trámite' },
+  { v: 'turnos', l: 'Mis turnos' }, { v: 'turno_nuevo', l: 'Pedir turno' }, { v: 'entradas', l: 'Mis entradas' },
+  { v: 'eventos', l: 'Eventos' }, { v: 'emergencias', l: 'Mis emergencias' }, { v: 'emergencia_nueva', l: 'Nueva emergencia' },
+  { v: 'historial', l: 'Historial' }, { v: 'alertas', l: 'Alertas' }, { v: 'configuracion', l: 'Cuenta' },
+  { v: 'datos_personales', l: 'Datos personales' }, { v: 'baja_cuenta', l: 'Dar de baja la cuenta' },
+  { v: 'empresas', l: 'Mis empresas' }, { v: 'empresa_nueva', l: 'Nueva empresa' }, { v: 'acerca', l: 'Acerca de' },
+];
+
 const SCHEMAS = {
 
   // ── Organización
@@ -1251,6 +1280,74 @@ const SCHEMAS = {
     filtros: ['id_grupo', 'id_tipo'],
     display: ['id_emergencia_opcion_vecino', 'nombre', 'id_grupo', 'id_tipo', 'id_subtipo', 'boton_sos', 'orden'],
   },
+  // Base de conocimiento de ayudas (mig 153). Las listas de tema y pantalla son también CHECK de la
+  // base y constantes de backend/app/services/ayuda.py: smoke_ayuda.py verifica que coincidan.
+  ayuda_pregunta: {
+    label: 'Pregunta de ayuda', titulo: 'Ayuda: preguntas del municipio',
+    pk: 'id_ayuda_pregunta',
+    cols: [
+      { field: 'audiencia', label: 'Para quién', type: 'select', required: true, options: [
+        { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' } ] },
+      { field: 'tema', label: 'Tema', type: 'select', required: true, options: [
+        { v: 'portal', l: 'Usar el portal' }, { v: 'cuenta', l: 'Tu cuenta' }, { v: 'reclamos', l: 'Reclamos' },
+        { v: 'tramites', l: 'Trámites' }, { v: 'turnos', l: 'Turnos' }, { v: 'entradas', l: 'Entradas y eventos' },
+        { v: 'emergencias', l: 'Emergencias' }, { v: 'empresas', l: 'Empresas' }, { v: 'avisos', l: 'Avisos' },
+        { v: 'privacidad', l: 'Tus datos y privacidad' } ] },
+      { field: 'pregunta', label: 'Pregunta', type: 'textarea', required: true,
+        hint: 'Como la haría el vecino: «¿Cómo cancelo un turno?».' },
+      { field: 'respuesta', label: 'Respuesta', type: 'textarea', required: true,
+        hint: 'Texto simple. Separá los párrafos con una línea en blanco. Los teléfonos se pueden tocar para llamar.' },
+      { field: 'palabras_clave', label: 'Palabras asociadas', th: 'Palabras', type: 'text', required: false,
+        hint: 'Sinónimos separados por coma: pozo, bache.' },
+      { field: 'pantalla', label: 'Pantalla donde aparece primero', th: 'Pantalla', type: 'select', required: false, options: PANTALLAS_AYUDA,
+        hint: 'Al abrir la ayuda desde esa pantalla, la pregunta sale arriba. Sin pantalla, solo por búsqueda y por tema.' },
+      { field: 'enlace', label: 'Botón «Ir a…»', th: 'Ir a', type: 'select', required: false, options: PANTALLAS_AYUDA,
+        hint: 'Pantalla a la que lleva el botón «Ir a…».' },
+      { field: 'enlace_texto', label: 'Texto del botón', th: 'Botón', type: 'text', required: false,
+        hint: 'Obligatorio si elegiste una pantalla: «Ir a Mis turnos».' },
+      { field: 'modulo', label: 'Solo si el municipio tiene', th: 'Módulo', type: 'select', required: false, options: [
+        { v: '', l: '— Siempre —' }, { v: 'reclamos', l: 'Reclamos' }, { v: 'tramites', l: 'Trámites' },
+        { v: 'turnos', l: 'Turnos' }, { v: 'entradas', l: 'Entradas' }, { v: 'emergencias', l: 'Emergencias' } ],
+        hint: 'Si el municipio no tiene ese módulo, la pregunta no se muestra.' },
+      { field: 'orden', label: 'Orden', type: 'number', required: true, hint: 'De menor a mayor dentro del tema.' },
+    ],
+    filtros: ['tema', 'audiencia'],
+    display: ['id_ayuda_pregunta', 'pregunta', 'tema', 'pantalla', 'orden'],
+  },
+  ayuda_pregunta_global: {
+    label: 'Pregunta de ayuda de ZARIS', titulo: 'Ayuda: preguntas de ZARIS (todos los municipios)',
+    pk: 'id_ayuda_pregunta_global',
+    cols: [
+      { field: 'codigo', label: 'Código', type: 'text', required: true,
+        hint: 'Clave fija de la pregunta, en minúsculas: tema.accion (turnos.cancelar). No se repite ni se cambia.' },
+      { field: 'audiencia', label: 'Para quién', type: 'select', required: true, options: [
+        { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' } ] },
+      { field: 'tema', label: 'Tema', type: 'select', required: true, options: [
+        { v: 'portal', l: 'Usar el portal' }, { v: 'cuenta', l: 'Tu cuenta' }, { v: 'reclamos', l: 'Reclamos' },
+        { v: 'tramites', l: 'Trámites' }, { v: 'turnos', l: 'Turnos' }, { v: 'entradas', l: 'Entradas y eventos' },
+        { v: 'emergencias', l: 'Emergencias' }, { v: 'empresas', l: 'Empresas' }, { v: 'avisos', l: 'Avisos' },
+        { v: 'privacidad', l: 'Tus datos y privacidad' } ] },
+      { field: 'pregunta', label: 'Pregunta', type: 'textarea', required: true,
+        hint: 'Como la haría el vecino: «¿Cómo cancelo un turno?».' },
+      { field: 'respuesta', label: 'Respuesta', type: 'textarea', required: true,
+        hint: 'Texto simple. Separá los párrafos con una línea en blanco. Los teléfonos se pueden tocar para llamar.' },
+      { field: 'palabras_clave', label: 'Palabras asociadas', th: 'Palabras', type: 'text', required: false,
+        hint: 'Sinónimos separados por coma: pozo, bache.' },
+      { field: 'pantalla', label: 'Pantalla donde aparece primero', th: 'Pantalla', type: 'select', required: false, options: PANTALLAS_AYUDA,
+        hint: 'Al abrir la ayuda desde esa pantalla, la pregunta sale arriba. Sin pantalla, solo por búsqueda y por tema.' },
+      { field: 'enlace', label: 'Botón «Ir a…»', th: 'Ir a', type: 'select', required: false, options: PANTALLAS_AYUDA,
+        hint: 'Pantalla a la que lleva el botón «Ir a…».' },
+      { field: 'enlace_texto', label: 'Texto del botón', th: 'Botón', type: 'text', required: false,
+        hint: 'Obligatorio si elegiste una pantalla: «Ir a Mis turnos».' },
+      { field: 'modulo', label: 'Solo si el municipio tiene', th: 'Módulo', type: 'select', required: false, options: [
+        { v: '', l: '— Siempre —' }, { v: 'reclamos', l: 'Reclamos' }, { v: 'tramites', l: 'Trámites' },
+        { v: 'turnos', l: 'Turnos' }, { v: 'entradas', l: 'Entradas' }, { v: 'emergencias', l: 'Emergencias' } ],
+        hint: 'Si el municipio no tiene ese módulo, la pregunta no se muestra.' },
+      { field: 'orden', label: 'Orden', type: 'number', required: true, hint: 'De menor a mayor dentro del tema.' },
+    ],
+    filtros: ['tema', 'audiencia'],
+    display: ['id_ayuda_pregunta_global', 'pregunta', 'codigo', 'tema', 'pantalla', 'orden'],
+  },
 };
 
 // ── Toast ─────────────────────────────────────────────────────
@@ -1296,6 +1393,8 @@ const TABLA_META = {
   emergencia_tipo:                 { icon: '<path d="M2 18h20"/><path d="M5 18V9.5a2.5 2.5 0 0 1 5 0V18"/><path d="M14 18v-7a2 2 0 0 1 4 0v7"/><circle cx="7.5" cy="5.5" r="1.5"/>',  sub: 'Tipos de incidente / emergencia por subárea' },
   emergencia_subtipo:              { icon: '<line x1="6" y1="3" x2="6" y2="15"/><path d="M21 6H8"/><path d="M21 12H8"/><path d="M21 18H8"/>',  sub: 'Subtipos dentro de cada tipo de emergencia' },
   emergencia_grupo_vecino:         { icon: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',  sub: 'Los grupos que ve el vecino al reportar una emergencia' },
+  ayuda_pregunta:                  { icon: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>', sub: 'Preguntas y respuestas propias del municipio para la ayuda del portal' },
+  ayuda_pregunta_global:           { icon: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>', sub: 'Preguntas de ZARIS para todos los municipios. Solo las edita el super administrador' },
   emergencia_opcion_vecino:        { icon: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',  sub: 'Lo que elige el vecino, con el tipo de emergencia al que corresponde' },
 };
 
@@ -1972,6 +2071,11 @@ const ENUM_LABELS = {
   tipo_grupo: { mesa_tramites: 'Mesa de entrada de trámites', trabajo_reclamos: 'Grupo de trabajo (cuadrilla)' },
   boton_sos: { seguridad: 'Seguridad (pánico)', incendio: 'Incendio', asistencia: 'Asistencia', accidente: 'Accidente de tránsito', tormenta: 'Tormenta' },
   icono: { salud: 'Salud', fuego: 'Fuego', gas: 'Gas y sustancias', arbol: 'Árbol', derrumbe: 'Derrumbe', agua: 'Agua y tormenta', personas: 'Personas', animales: 'Animales', seguridad: 'Seguridad', otra: 'Otra' },
+  // Ayuda (mig 153): las etiquetas salen de las mismas opciones del formulario.
+  tema: Object.fromEntries(SCHEMAS.ayuda_pregunta.cols.find(c => c.field === 'tema').options.map(o => [o.v, o.l])),
+  pantalla: Object.fromEntries(PANTALLAS_AYUDA.filter(o => o.v).map(o => [o.v, o.l])),
+  enlace: Object.fromEntries(PANTALLAS_AYUDA.filter(o => o.v).map(o => [o.v, o.l])),
+  audiencia: { vecino: 'Vecino (portal)', interno: 'Personal del municipio' },
 };
 
 // Plazos guardados en minutos (SLA de tipos de reclamo, mig 120): se cargan y se
