@@ -82,13 +82,10 @@ def valores_check(defn: str) -> dict[str, list[str]]:
     return {aud: re.findall(r"'([a-z0-9_]+)'::", resto) for aud, resto in partes}
 
 
-def opciones_html(campo: str) -> list[str]:
+def opciones_html(constante: str) -> list[str]:
+    """Valores (sin el vacío) de una lista de Maestros: PANTALLAS_AYUDA, TEMAS_AYUDA o MODULOS_AYUDA."""
     html = open(HTML_MAESTROS, encoding="utf-8").read()
-    if campo == "pantalla":
-        m = re.search(r"const PANTALLAS_AYUDA = \[(.*?)\];", html, re.S)
-        return re.findall(r"v: '([a-z0-9_]+)'", m.group(1)) if m else []
-    bloque = html[html.find("ayuda_pregunta_global: {"):]
-    m = re.search(r"field: '" + campo + r"'.*?options: \[(.*?)\]", bloque, re.S)
+    m = re.search(r"const " + constante + r" = \[(.*?)\];", html, re.S)
     return re.findall(r"v: '([a-z0-9_]+)'", m.group(1)) if m else []
 
 
@@ -145,9 +142,15 @@ async def main() -> int:
                 check(f"base: {aud} con pantalla {pant} rechazada", False, "se guardó")
             except Exception as e:
                 check(f"base: {aud} con pantalla {pant} rechazada", "check" in str(e).lower(), str(e)[:120])
-        check("listas: temas de Maestros = servicio", opciones_html("tema") == temas_py, opciones_html("tema"))
-        check("listas: pantallas de Maestros = servicio",
-              opciones_html("pantalla") == list(svc.PANTALLAS_VECINO), opciones_html("pantalla"))
+        temas_todos = temas_py + [c for c, _ in svc.TEMAS_INTERNO if c not in temas_py]
+        check("listas: temas de Maestros = servicio (vecino y personal)",
+              opciones_html("TEMAS_AYUDA") == temas_todos, opciones_html("TEMAS_AYUDA"))
+        check("listas: pantallas de Maestros = servicio (vecino y personal)",
+              opciones_html("PANTALLAS_AYUDA") == list(svc.PANTALLAS_VECINO) + list(svc.PANTALLAS_INTERNO),
+              opciones_html("PANTALLAS_AYUDA"))
+        mods_base = sorted(r["modulo_codigo"] for r in await sql("SELECT modulo_codigo FROM modulos WHERE activo"))
+        check("listas: módulos de Maestros = catálogo de módulos", sorted(opciones_html("MODULOS_AYUDA")) == mods_base,
+              opciones_html("MODULOS_AYUDA"))
 
         await global_("inscripcion", "tramites", "¿Cómo hago la inscripción profesional?", "Desde Trámites.")
         await global_("turnos", "turnos", "¿Cómo pido turnos cardenal?", "Desde Turnos.", pantalla="turnos", modulo="turnos")
