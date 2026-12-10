@@ -196,6 +196,21 @@ async def main() -> int:
               pos["No me llegó el correo chingolo para confirmar el registro."]
               < pos["El municipio ya me cargó chingolo. ¿Cómo genero mi usuario?"], pos)
 
+        # Ningún número de las respuestas de ZARIS se vuelve un link de teléfono en el portal, salvo el 911
+        # (misma regla que zaris-vecinos/src/lib/telefonos.ts). Un ejemplo de teléfono o «100 × 100 píxeles»
+        # llamaba a un particular o a los bomberos.
+        cortos = {"100", "101", "102", "103", "105", "106", "107", "108", "112", "134", "135", "137", "141",
+                  "144", "145", "147", "911"}
+        links = []
+        for f in await sql("SELECT codigo, respuesta FROM ayuda_pregunta_global WHERE activo AND audiencia = 'vecino' "
+                           "AND codigo NOT LIKE :c", c=f"{MARCA}%"):
+            for i, trozo in enumerate(re.split(r"(\d(?:[\d -]*\d)?)", f["respuesta"])):
+                dig = re.sub(r"\D", "", trozo)
+                if i % 2 == 1 and (dig in cortos or re.match(r"^0(800|810)\d{6,}$", dig) or len(dig) >= 8) \
+                        and dig != "911":
+                    links.append(f"{f['codigo']}: {dig}")
+        check("las respuestas de ZARIS no tienen números que se vuelvan teléfonos (salvo el 911)", not links, links)
+
         # Módulo deshabilitado: sus preguntas no salen.
         turnos_estaba = (await sql("SELECT habilitado FROM municipio_modulo WHERE id_municipio = :m "
                                    "AND modulo_codigo = 'turnos'", m=MUN))[0]["habilitado"]

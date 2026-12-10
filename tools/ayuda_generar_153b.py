@@ -105,7 +105,7 @@ Podés usarlo para ingresar, en lugar de tu documento o tu correo.""",
 q("cuenta.cambiar_datos", "cuenta", "datos_personales", None, "¿Cómo cambio mi teléfono o mi domicilio?",
   """En Cuenta, en tus datos, tocá «Editar teléfono» o «Editar domicilio», corregilo y tocá «Guardar cambios».
 
-El teléfono va con código de área y sin el 0: 10 dígitos en total (por ejemplo, 1164295018).""",
+El teléfono va con código de área y sin el 0: diez dígitos en total.""",
   "modificar, actualizar, telefono, celular, direccion, domicilio, mudanza", "configuracion", "Ir a Cuenta")
 q("cuenta.corregir_identidad", "cuenta", "datos_personales", None, "Me equivoqué en el nombre, el DNI o el correo. ¿Cómo lo corrijo?",
   """Los datos de identidad y el correo electrónico solo se corrigen en el municipio, para proteger tu cuenta. Acercate a una oficina de atención con tu documento.
@@ -115,7 +115,7 @@ El teléfono y el domicilio sí los podés cambiar vos desde Cuenta.""",
 q("cuenta.foto", "cuenta", "configuracion", None, "¿Cómo cambio o quito mi foto de perfil?",
   """En Cuenta tocá «Cargar foto» o «Cambiar foto», elegí la imagen y tocá «Guardar foto». Para sacarla, tocá «Quitar».
 
-La foto tiene que medir al menos 100 × 100 píxeles. Se recorta en forma cuadrada automáticamente.""",
+La foto tiene que medir al menos cien píxeles de ancho y de alto. Se recorta en forma cuadrada automáticamente.""",
   "foto, imagen, avatar, perfil")
 
 # ── Reclamos ────────────────────────────────────────────────────────────────────────────────────

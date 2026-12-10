@@ -117,7 +117,7 @@ Podés usarlo para ingresar, en lugar de tu documento o tu correo.$t$,
      $t$¿Cómo cambio mi teléfono o mi domicilio?$t$,
      $t$En Cuenta, en tus datos, tocá «Editar teléfono» o «Editar domicilio», corregilo y tocá «Guardar cambios».
 
-El teléfono va con código de área y sin el 0: 10 dígitos en total (por ejemplo, 1164295018).$t$,
+El teléfono va con código de área y sin el 0: diez dígitos en total.$t$,
      $t$modificar, actualizar, telefono, celular, direccion, domicilio, mudanza$t$, $t$configuracion$t$, $t$Ir a Cuenta$t$, 11, TRUE),
     ($t$cuenta.corregir_identidad$t$, 'vecino', $t$cuenta$t$, $t$datos_personales$t$, NULL,
      $t$Me equivoqué en el nombre, el DNI o el correo. ¿Cómo lo corrijo?$t$,
@@ -129,7 +129,7 @@ El teléfono y el domicilio sí los podés cambiar vos desde Cuenta.$t$,
      $t$¿Cómo cambio o quito mi foto de perfil?$t$,
      $t$En Cuenta tocá «Cargar foto» o «Cambiar foto», elegí la imagen y tocá «Guardar foto». Para sacarla, tocá «Quitar».
 
-La foto tiene que medir al menos 100 × 100 píxeles. Se recorta en forma cuadrada automáticamente.$t$,
+La foto tiene que medir al menos cien píxeles de ancho y de alto. Se recorta en forma cuadrada automáticamente.$t$,
      $t$foto, imagen, avatar, perfil$t$, NULL, NULL, 13, TRUE),
     ($t$reclamos.que_es$t$, 'vecino', $t$reclamos$t$, $t$reclamos$t$, $t$reclamos$t$,
      $t$¿Qué es un reclamo y cuándo conviene hacerlo?$t$,
