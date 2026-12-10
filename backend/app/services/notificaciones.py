@@ -647,6 +647,14 @@ async def _vinculados_de(db: AsyncSession, id_empresa: Optional[int]) -> list[tu
         return []
 
 
+async def _acepta(db: AsyncSession, id_ciudadano) -> bool:
+    """¿Se le puede escribir al ciudadano iniciador? No, si dio de baja su cuenta del portal (mig 152)."""
+    if not id_ciudadano:
+        return True
+    from app.services.cuenta_vecino import acepta_correos
+    return await acepta_correos(db, int(id_ciudadano))
+
+
 async def notificar_inicio_a_iniciador(
     db: AsyncSession,
     id_tramite: int,
@@ -664,6 +672,8 @@ async def notificar_inicio_a_iniciador(
             return 0
         if tramite["iniciador_tipo"] == "ciudadano":
             destinos = [(tramite.get("email_ciudadano_ini"), (tramite.get("nombre_ciudadano_ini") or "").split(" ")[0])]
+            if not await _acepta(db, tramite.get("id_ciudadano_iniciador")):
+                destinos = []
         else:
             # Empresa: su casilla, como siempre, y cada vinculado con cuenta del portal (2026-12-09).
             destinos = [(tramite.get("email_empresa_ini"), tramite.get("nombre_empresa_ini") or "")]
@@ -765,6 +775,8 @@ async def notificar_estado_final_a_iniciador(
         if iniciador in ("ciudadano", "empresa"):
             if iniciador == "ciudadano":
                 destinos = [(tramite.get("email_ciudadano_ini"), tramite.get("nombre_ciudadano_ini"))]
+                if not await _acepta(db, tramite.get("id_ciudadano_iniciador")):
+                    destinos = []
             else:
                 # Empresa: su casilla, como siempre, y cada vinculado con cuenta del portal (2026-12-09).
                 destinos = [(tramite.get("email_empresa_ini"), tramite.get("nombre_empresa_ini"))]

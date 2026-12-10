@@ -212,14 +212,14 @@ async def notificar_alta_reclamo_agente(id_reclamo: int) -> None:
     email no recibe), ciudadano sin email, o municipio sin Portal del Ciudadano (fail-closed,
     core/urls). Best-effort, sesión propia: corre después de responder."""
     from app.core.urls import url_portal_vecino
-    from app.services.cuenta_vecino import _municipio_branding, es_ficha_demo
+    from app.services.cuenta_vecino import _municipio_branding, acepta_correos, es_ficha_demo
     from app.services.email import enviar_mail_confirmacion_reclamo_ciudadano
 
     try:
         async with AsyncSessionLocal() as db:
             r = (await db.execute(text("""
                 SELECT r.nro_reclamo, r.descripcion, r.direccion, r.canal_origen, r.id_municipio,
-                       r.es_relevamiento, c.nombre, c.apellido, c.email, c.doc_tipo, c.doc_nro
+                       r.es_relevamiento, r.id_ciudadano, c.nombre, c.apellido, c.email, c.doc_tipo, c.doc_nro
                 FROM reclamos r
                 JOIN ciudadanos c ON c.id_ciudadano = r.id_ciudadano
                 WHERE r.id_reclamo = :id
@@ -233,6 +233,9 @@ async def notificar_alta_reclamo_agente(id_reclamo: int) -> None:
                 return
             if es_ficha_demo(r["doc_tipo"], r["doc_nro"]):
                 logger.info("alta reclamo %s: ficha demo de funcionario, sin mail", nro)
+                return
+            if not await acepta_correos(db, int(r["id_ciudadano"])):
+                logger.info("alta reclamo %s: cuenta del portal dada de baja, sin mail", nro)
                 return
             if not email or "@" not in email:
                 logger.info("alta reclamo %s: el ciudadano no tiene email, sin mail", nro)
@@ -261,7 +264,7 @@ async def notificar_retrabajo_auditoria(id_retrabajo: int) -> None:
     sale solo si el vecino tiene email y el portal esta configurado (fail-closed,
     core/urls). Best-effort: cada canal falla por su cuenta sin cortar los demas."""
     from app.core.urls import url_portal_vecino
-    from app.services.cuenta_vecino import _municipio_branding
+    from app.services.cuenta_vecino import _municipio_branding, acepta_correos
     from app.services.email import enviar_mail_retrabajo_auditoria_ciudadano
 
     try:
@@ -279,6 +282,7 @@ async def notificar_retrabajo_auditoria(id_retrabajo: int) -> None:
                 return
             municipio_nombre, municipio_logo_url = await _municipio_branding(db, r["id_municipio"])
             portal = await url_portal_vecino(db, r["id_municipio"])
+            acepta = await acepta_correos(db, int(r["id_ciudadano"]))
     except Exception as e:  # noqa: BLE001
         logger.warning("notificar_retrabajo_auditoria(%s) fallo al leer: %s", id_retrabajo, e)
         return
@@ -288,7 +292,7 @@ async def notificar_retrabajo_auditoria(id_retrabajo: int) -> None:
     nro_or = r["nro_origen"] or "anterior"
 
     email = (r["email"] or "").strip()
-    if email and "@" in email and portal:
+    if email and "@" in email and portal and acepta:  # acepta: cuenta del portal no dada de baja (mig 152)
         try:
             await enviar_mail_retrabajo_auditoria_ciudadano(
                 to=email, nombre=r["nombre"] or "", apellido=r["apellido"] or "",

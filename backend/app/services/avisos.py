@@ -51,6 +51,9 @@ async def registrar_aviso_ciudadano(
                      recurso_tipo, recurso_id, activo, id_municipio)
                 SELECT :c, :t, :ti, :m, :u, :rt, :ri, TRUE, c.id_municipio
                   FROM ciudadanos c WHERE c.id_ciudadano = :c
+                   -- Cuenta del portal dada de baja (mig 152): nadie va a leer la bandeja.
+                   AND NOT EXISTS (SELECT 1 FROM ciudadano_credencial k
+                                    WHERE k.id_ciudadano = c.id_ciudadano AND NOT k.activo)
                 RETURNING id_ciudadano_aviso
             """), {
                 "c": id_ciudadano, "t": tipo, "ti": titulo[:200], "m": mensaje,

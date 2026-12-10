@@ -184,6 +184,11 @@ async def _avisar_vecino(d: dict, tipo_aviso: str, titulo: str, cuerpo: str,
     if con_email:
         if d.get("iniciador_tipo") == "ciudadano":
             dest, nombre = d.get("email_ciudadano"), d.get("nombre_ciudadano")
+            if id_c:
+                from app.services.cuenta_vecino import acepta_correos
+                async with AsyncSessionLocal() as db:
+                    if not await acepta_correos(db, int(id_c)):  # cuenta del portal dada de baja (mig 152)
+                        dest = None
         else:
             dest, nombre = d.get("email_empresa"), d.get("nombre_empresa")
         if dest and "@" in dest and dest.strip().lower() not in enviados:

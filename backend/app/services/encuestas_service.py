@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.config_municipio import leer_config, leer_configs
 from app.services.email import enviar_mail
+from app.services.cuenta_vecino import acepta_correos
 
 logger = logging.getLogger("zaris.encuestas")
 
@@ -58,6 +59,7 @@ MOTIVO_NO_ASISTIO = "Reserva no existe o no está acreditada (asistió)"
 MOTIVO_SIN_PLANTILLA_TRAMITE = "No hay plantilla de encuesta activa para trámites"
 MOTIVO_NO_TERMINADO = "Trámite no existe, no lo inició un ciudadano o no terminó con resultado aprobado/rechazado"
 MOTIVO_ERROR = "Error interno al crear el envío"
+MOTIVO_CUENTA_DE_BAJA = "Cuenta del portal dada de baja"
 
 ESTADO_CUMPLIDO_TURNO = "cumplido"
 ESTADO_ASISTIO_RESERVA = "asistio"
@@ -204,6 +206,8 @@ async def crear_envio_para_reclamo(db: AsyncSession, id_reclamo: int):
         if plantilla is None:
             logger.warning("crear_envio: no hay plantilla activa tipo='reclamos'")
             return None, MOTIVO_SIN_PLANTILLA
+        if not await acepta_correos(db, int(rec["id_ciudadano"])):
+            return None, MOTIVO_CUENTA_DE_BAJA
 
         token = uuid.uuid4()
         fecha_exp = _now() + timedelta(days=DIAS_EXPIRACION_ENVIO)
@@ -301,6 +305,8 @@ async def crear_envio_para_turno(db: AsyncSession, id_turno: int):
         if plantilla is None:
             logger.warning("crear_envio_turno: no hay plantilla activa tipo='turnos'")
             return None, MOTIVO_SIN_PLANTILLA_TURNO
+        if not await acepta_correos(db, int(t["id_ciudadano"])):
+            return None, MOTIVO_CUENTA_DE_BAJA
 
         token = uuid.uuid4()
         fecha_exp = _now() + timedelta(days=DIAS_EXPIRACION_ENVIO)
@@ -401,6 +407,8 @@ async def crear_envio_para_entrada(db: AsyncSession, id_evento_reserva: int):
         if plantilla is None:
             logger.warning("crear_envio_entrada: no hay plantilla activa tipo='entradas'")
             return None, MOTIVO_SIN_PLANTILLA_ENTRADA
+        if not await acepta_correos(db, int(r["id_ciudadano"])):
+            return None, MOTIVO_CUENTA_DE_BAJA
 
         token = uuid.uuid4()
         fecha_exp = _now() + timedelta(days=DIAS_EXPIRACION_ENVIO)
@@ -497,6 +505,8 @@ async def crear_envio_para_tramite(db: AsyncSession, id_tramite: int):
         if plantilla is None:
             logger.warning("crear_envio_tramite: no hay plantilla activa tipo='tramites'")
             return None, MOTIVO_SIN_PLANTILLA_TRAMITE
+        if not await acepta_correos(db, int(r["id_ciudadano"])):
+            return None, MOTIVO_CUENTA_DE_BAJA
 
         token = uuid.uuid4()
         fecha_exp = _now() + timedelta(days=DIAS_EXPIRACION_ENVIO)
@@ -831,7 +841,7 @@ async def enviar_email_encuesta(db: AsyncSession, id_encuesta_envio: int) -> boo
     LEFT y el render se ramifica segun el origen."""
     try:
         env = (await db.execute(text("""
-            SELECT ee.id_encuesta_envio, ee.token_unico, ee.estado, ee.id_municipio,
+            SELECT ee.id_encuesta_envio, ee.token_unico, ee.estado, ee.id_municipio, ee.id_ciudadano,
                    ee.email_destino_snapshot, ee.fecha_expiracion, ee.intentos_envio,
                    ee.id_reclamo, ee.id_turno, ee.id_evento_reserva, ee.id_tramite,
                    r.nro_reclamo, r.descripcion, r.fecha_cierre,
@@ -861,6 +871,14 @@ async def enviar_email_encuesta(db: AsyncSession, id_encuesta_envio: int) -> boo
         if env["estado"] != "pendiente":
             logger.info("enviar_email: envio=%s no esta pendiente (estado=%s), skip",
                         id_encuesta_envio, env["estado"])
+            return False
+        if not await acepta_correos(db, int(env["id_ciudadano"])):
+            # La persona dio de baja su cuenta del portal (mig 152): no se le escribe. No es un error.
+            await db.execute(text("""
+                UPDATE encuesta_envio SET estado = 'expirada', ultimo_error_envio = :m, fecha_modificacion = NOW()
+                 WHERE id_encuesta_envio = :id
+            """), {"id": id_encuesta_envio, "m": MOTIVO_CUENTA_DE_BAJA})
+            logger.info("enviar_email: envio=%s, cuenta del portal dada de baja: expirada", id_encuesta_envio)
             return False
 
         from app.core.urls import base_app

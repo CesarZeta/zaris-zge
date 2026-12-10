@@ -430,9 +430,110 @@ async def casos_backoffice(r: dict) -> None:
               (rt.status_code, rt.text[:150]))
 
 
+# ── Task 5: silencio después de la baja ───────────────────────────────────────
+
+MAILS: list[str] = []
+
+
+def contar_correos() -> None:
+    """Reemplaza enviar_mail en cada módulo que lo usa (los que lo importaron con from guardan su referencia)."""
+    from app.services import email, encuestas_service, notificaciones
+    from app.services.tramites import ciclo_vida
+
+    async def _mail(to, subject=None, body_html=None, body_text=None, from_override=None, **_k):
+        MAILS.append(to)
+        return True
+    for mod in (email, encuestas_service, notificaciones, ciclo_vida):
+        mod.enviar_mail = _mail
+
+
+async def casos_silencio(r: dict) -> None:
+    from app.services import avisos as svc_avisos_bandeja
+    from app.services import avisos_turnos, baja_cuenta as svc, encuestas_service as enc, notificaciones, push
+    from app.services.push import enviar_push_ciudadano
+
+    print("\n== Silencio después de la baja ==")
+    contar_correos()
+    activo = await nuevo_vecino("Control")
+    c = await nuevo_vecino("Silencio")
+    t_viejo = await nuevo_turno(r, c)  # su encuesta pendiente nace antes de la baja
+    plant = await q1("SELECT id_encuesta_plantilla FROM encuesta_plantilla WHERE tipo = 'turnos' AND activo "
+                     "AND id_municipio = :m ORDER BY 1 LIMIT 1", m=MUN)
+    env = (await q1("""INSERT INTO encuesta_envio (id_plantilla, id_ciudadano, id_turno, token_unico,
+                                                   email_destino_snapshot, fecha_expiracion, estado, id_municipio)
+                       SELECT :p, :c, :t, gen_random_uuid(), c.email, NOW() + INTERVAL '7 days', 'pendiente', :m
+                         FROM ciudadanos c WHERE c.id_ciudadano = :c
+                       RETURNING id_encuesta_envio""", p=plant["id_encuesta_plantilla"], c=c, t=t_viejo, m=MUN))["id_encuesta_envio"]
+    await llamar(svc.dar_baja_cuenta, id_ciudadano=c, id_municipio=MUN, origen="vecino", id_usuario=None,
+                 motivo=None, background_tasks=Tareas())
+
+    async def rec(cid: int, canal: str = "telefono", origen: int | None = None) -> int:
+        i = (await q1("""INSERT INTO reclamos (id_ciudadano, descripcion, estado, id_municipio, canal_origen,
+                                               id_reclamo_origen_auditoria)
+                         VALUES (:c, 'Smoke baja de cuenta', 'Sin asignar', :m, :k, :o) RETURNING id_reclamo""",
+                      c=cid, m=MUN, k=canal, o=origen))["id_reclamo"]
+        CREADOS["reclamos"].append(i)
+        return i
+
+    MAILS.clear()
+    await push.notificar_alta_reclamo_agente(await rec(activo))
+    check("vecino_activo_si_recibe (control)", len(MAILS) == 1, MAILS)
+
+    MAILS.clear()
+    await push.notificar_alta_reclamo_agente(await rec(c))
+    check("reclamo_alta_sin_correo", MAILS == [], MAILS)
+
+    MAILS.clear()
+    await push.notificar_retrabajo_auditoria(await rec(c, origen=await rec(c)))
+    check("retrabajo_sin_correo", MAILS == [], MAILS)
+
+    tram = await q1("SELECT id_tramite, id_ciudadano_iniciador FROM tramite WHERE id_municipio = :m "
+                    "AND id_ciudadano_iniciador IS NOT NULL AND activo ORDER BY id_tramite LIMIT 1", m=MUN)
+    if tram:
+        await sql("UPDATE tramite SET id_ciudadano_iniciador = :c WHERE id_tramite = :t", c=c, t=tram["id_tramite"])
+        try:
+            MAILS.clear()
+            async with sesion_municipio(MUN) as db:
+                await notificaciones.notificar_inicio_a_iniciador(db, tram["id_tramite"])
+            check("tramite_sin_correo", MAILS == [], MAILS)
+        finally:
+            await sql("UPDATE tramite SET id_ciudadano_iniciador = :o WHERE id_tramite = :t",
+                      o=tram["id_ciudadano_iniciador"], t=tram["id_tramite"])
+
+    t_nuevo = await nuevo_turno(r, c)
+    MAILS.clear()
+    await avisos_turnos.avisar_turno(t_nuevo, "confirmado")
+    check("aviso_turno_sin_correo", MAILS == [], MAILS)
+
+    MAILS.clear()
+    async with sesion_municipio(MUN) as db:
+        await enc.enviar_email_encuesta(db, env)
+        await db.commit()
+    e = await q1("SELECT estado, ultimo_error_envio, intentos_envio FROM encuesta_envio WHERE id_encuesta_envio = :e", e=env)
+    check("encuesta_pendiente_no_sale", MAILS == [] and e["estado"] == "expirada"
+          and e["ultimo_error_envio"] == "Cuenta del portal dada de baja" and not e["intentos_envio"], (MAILS, e))
+    await sql("DELETE FROM encuesta_envio WHERE id_encuesta_envio = :e", e=env)
+
+    t_cumplido = await nuevo_turno(r, c, estado="cumplido")
+    async with sesion_municipio(MUN) as db:
+        nuevo, motivo = await enc.crear_envio_para_turno(db, t_cumplido)
+        await db.commit()
+    filas = await sql("SELECT id_encuesta_envio FROM encuesta_envio WHERE id_turno = :t", t=t_cumplido)
+    check("encuesta_no_se_crea", nuevo is None and motivo == enc.MOTIVO_CUENTA_DE_BAJA and not filas, (nuevo, motivo, filas))
+
+    aviso = await svc_avisos_bandeja.registrar_aviso_ciudadano(c, "reclamo_estado", "Smoke baja de cuenta")
+    n = await q1("SELECT count(*) AS n FROM ciudadano_aviso WHERE id_ciudadano = :c", c=c)
+    check("sin_avisos_bandeja", aviso is None and n["n"] == 0, (aviso, n))
+
+    enviados = await enviar_push_ciudadano(c, titulo="Smoke", cuerpo="Smoke", url="/inicio")
+    check("push_no_sale", not enviados, enviados)
+
+
 async def limpiar() -> None:
     cs = CREADOS["ciudadanos"]
     if cs:
+        await sql("DELETE FROM encuesta_envio WHERE id_ciudadano = ANY(:c)", c=cs)
+        await sql("DELETE FROM ciudadano_aviso WHERE id_ciudadano = ANY(:c)", c=cs)
         await sql("DELETE FROM ciudadano_cuenta_movimiento WHERE id_ciudadano = ANY(:c)", c=cs)
         await sql("DELETE FROM ciudadano_push_subscription WHERE id_ciudadano = ANY(:c)", c=cs)
     if CREADOS["usuarios"]:
@@ -460,6 +561,7 @@ async def main() -> int:
         await casos_servicio(r)
         await casos_vecino(r)
         await casos_backoffice(r)
+        await casos_silencio(r)
     finally:
         await limpiar()
     ok = sum(RES)

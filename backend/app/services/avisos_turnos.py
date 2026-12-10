@@ -136,8 +136,10 @@ async def _enviar(*, clase: str, momento: str, fila: Any, que: str, que_reservad
     if not (activada and "@" in correo):
         return None
     from app.core.urls import url_portal_vecino
-    from app.services.cuenta_vecino import _municipio_branding
+    from app.services.cuenta_vecino import _municipio_branding, acepta_correos
     async with AsyncSessionLocal() as db:
+        if not await acepta_correos(db, int(fila["id_ciudadano"])):  # cuenta dada de baja (mig 152)
+            return None
         portal = await url_portal_vecino(db, fila["id_municipio"])
         if not portal:
             return None
