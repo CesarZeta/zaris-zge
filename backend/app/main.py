@@ -73,6 +73,7 @@ from app.api.routes.usuario_push import router as usuario_push_router
 from app.api.routes.publico_empresas import router as publico_empresas_router
 from app.api.routes.publico_interacciones import router as publico_interacciones_router
 from app.api.routes.publico_perfil import router as publico_perfil_router
+from app.api.routes.publico_cuenta import router as publico_cuenta_router
 from app.api.routes.publico_avisos import router as publico_avisos_router
 from app.init_db import create_tables
 
@@ -275,6 +276,7 @@ app.include_router(publico_empresas_router)
 # Vecino 360, fase 3: «Historial» del vecino (lo suyo y lo de las empresas que representa).
 app.include_router(publico_interacciones_router)
 app.include_router(publico_perfil_router)
+app.include_router(publico_cuenta_router)
 # Bandeja de avisos del vecino (mig 99, scope publico)
 app.include_router(publico_avisos_router)
 # Encuestas publicas (form del ciudadano, sin JWT, rate-limited por IP)

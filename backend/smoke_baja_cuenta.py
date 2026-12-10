@@ -305,6 +305,63 @@ async def casos_servicio(r: dict) -> None:
         check("acepta_correos: True sin credencial", await llamar(cv.acepta_correos, sin["id_ciudadano"]) is True)
 
 
+# ── Task 3: rutas del vecino ──────────────────────────────────────────────────
+
+def cliente():
+    import httpx
+    from app.main import app
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://smoke.local",
+                             headers={"Origin": "https://vecinos.zaris.com.ar"})
+
+
+async def casos_vecino(r: dict) -> None:
+    from app.core.auth import crear_token_ciudadano
+    from app.services import cuenta_vecino as cv
+
+    print("\n== Rutas del vecino ==")
+    c = await nuevo_vecino("Portal")
+    t = await nuevo_turno(r, c)
+    res = await nueva_reserva(r, c)
+    dni = (await q1("SELECT doc_nro FROM ciudadanos WHERE id_ciudadano = :c", c=c))["doc_nro"]
+    h = {"Authorization": f"Bearer {crear_token_ciudadano(c, MUN)}"}
+    async with cliente() as cl:
+        rp = await cl.get("/api/v1/publico/cuenta/baja/previa", headers=h)
+        body = rp.json() if rp.status_code == 200 else {}
+        check("previa_lista_abierto", rp.status_code == 200
+              and t in [x["id_turno"] for x in body.get("turnos", [])]
+              and res in [x["id_evento_reserva"] for x in body.get("entradas", [])], (rp.status_code, rp.text[:200]))
+
+        rm = await cl.post("/api/v1/publico/cuenta/baja", headers=h, json={"password": "otra-clave-1"})
+        check("baja_clave_mala_422", rm.status_code == 422 and rm.json().get("detail") == "La clave no coincide."
+              and (await cred(c))["activo"] is True, (rm.status_code, rm.text[:200]))
+
+        rb = await cl.post("/api/v1/publico/cuenta/baja", headers=h, json={"password": CLAVE})
+        check("baja_ok", rb.status_code == 200 and t in rb.json()["cancelados"]["turnos"], (rb.status_code, rb.text[:200]))
+        rme = await cl.get("/api/v1/publico/auth/me", headers=h)
+        check("baja_ok: el token deja de valer", rme.status_code == 401, rme.status_code)
+
+        rl = await cl.post("/api/v1/publico/auth/login", json={"identificador": dni, "password": CLAVE})
+        check("login_de_baja_403", rl.status_code == 403 and rl.json().get("detail") == cv.MSG_LOGIN_DE_BAJA,
+              (rl.status_code, rl.text[:200]))
+        rl2 = await cl.post("/api/v1/publico/auth/login", json={"identificador": dni, "password": "otra-clave-1"})
+        check("login_de_baja: clave mala da el 401 de siempre",
+              rl2.status_code == 401 and rl2.json().get("detail") == "Credenciales inválidas", (rl2.status_code, rl2.text[:200]))
+
+        slug = (await q1("SELECT codigo_corto FROM municipios WHERE id_municipio = :m", m=MUN))["codigo_corto"]
+        ra = await cl.post("/api/v1/publico/alta/activar-existente", json={"municipio_slug": slug, "doc_nro": dni})
+        k = await cred(c)
+        check("activar_existente_reabre", ra.status_code == 200 and k["activo"] is True and k["activado"] is False,
+              (ra.status_code, k["activo"], k["activado"]))
+        rac = await cl.post("/api/v1/publico/auth/activar", json={"token": str(k["token_activacion"]), "password": CLAVE})
+        canal = await q1("SELECT canal_email FROM ciudadano_canal_preferido WHERE id_ciudadano = :c", c=c)
+        check("activar: vuelve a aceptar correos", rac.status_code == 200 and canal["canal_email"] is True,
+              (rac.status_code, rac.text[:200], canal))
+
+        h2 = {"Authorization": f"Bearer {crear_token_ciudadano(c, MUN)}"}
+        rme2 = await cl.get("/api/v1/publico/auth/me", headers=h2)
+        check("ruta_greedy_intacta: /auth/me con la cuenta reabierta", rme2.status_code == 200, rme2.status_code)
+
+
 async def limpiar() -> None:
     cs = CREADOS["ciudadanos"]
     if cs:
@@ -333,6 +390,7 @@ async def main() -> int:
     r = await preparar_recursos()
     try:
         await casos_servicio(r)
+        await casos_vecino(r)
     finally:
         await limpiar()
     ok = sum(RES)

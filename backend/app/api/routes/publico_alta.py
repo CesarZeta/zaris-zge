@@ -467,6 +467,7 @@ async def activar_cuenta_existente(
         id_municipio=muni["id_municipio"],
         id_usuario_alta=None,
         background_tasks=background_tasks,
+        reabrir=True,  # la persona pide volver: reabre una cuenta dada de baja (mig 152)
     )
     await db.commit()
     return ActivarExistenteOut()

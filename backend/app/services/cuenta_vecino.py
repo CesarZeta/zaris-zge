@@ -62,6 +62,9 @@ MSG_CUENTA_DE_BAJA = (
     "correo de activación con su conformidad."
 )
 MSG_YA_DE_BAJA = "La cuenta ya está dada de baja."
+MSG_LOGIN_DE_BAJA = (
+    "Tu cuenta está dada de baja. Si querés volver, usá «Ya estoy registrado» en la pantalla de registro."
+)
 
 
 async def cuenta_de_baja(db: AsyncSession, id_ciudadano: int) -> bool:

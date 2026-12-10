@@ -33,7 +33,7 @@ from app.core.config_municipio import leer_configs
 from app.core.database import get_db
 from app.core.municipio import resolver_municipio_de_origen
 from app.core.urls import base_app
-from app.services.cuenta_vecino import asignar_numero_usuario
+from app.services.cuenta_vecino import MSG_LOGIN_DE_BAJA, asignar_numero_usuario
 from app.services.email import (
     enviar_mail_activacion_ciudadano,
     enviar_mail_recovery_ciudadano,
@@ -240,6 +240,12 @@ async def activar_cuenta(data: ActivarIn, background_tasks: BackgroundTasks, db:
         {"ph": hashed, "id": row.id_ciudadano_credencial},
     )
     numero = await asignar_numero_usuario(db, row.id_ciudadano_credencial, row.id_municipio)
+    # Una cuenta reabierta tras la baja (mig 152) vuelve a aceptar correos recién al elegir la clave.
+    await db.execute(
+        text("UPDATE ciudadano_canal_preferido SET canal_email = TRUE, fecha_modificacion = NOW() "
+             "WHERE id_ciudadano = :id AND canal_email IS NOT TRUE"),
+        {"id": row.id_ciudadano},
+    )
     await db.execute(
         text("""
             UPDATE ciudadanos
@@ -378,6 +384,11 @@ async def login_ciudadano(data: LoginCiudadanoIn, request: Request, db: AsyncSes
     )
     row = _una_sola(res)
 
+    # Cuenta dada de baja (mig 152): solo quien prueba ser el dueño (clave correcta) se entera; con otra
+    # clave, el 401 de siempre. No toca el lockout.
+    if (row and row.c_activo and not row.cc_activo and row.password_hash
+            and verify_password(data.password, row.password_hash)):
+        raise HTTPException(status_code=403, detail=MSG_LOGIN_DE_BAJA)
     if not row or not row.c_activo or not row.cc_activo or not row.activado or not row.password_hash:
         raise invalido
 
