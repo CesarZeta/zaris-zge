@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-10 noche (Cesar). Baja de la cuenta del vecino y aviso de privacidad (Ley 25.326): mig 152 en prod, backend, backoffice y portal publicados.
+**Última actualización:** 2026-12-10, cierre del día (Cesar). Base de conocimiento del vecino en producción: lupa de ayuda en todo el portal, 66 preguntas de ZARIS, preguntas propias de cada municipio en Maestros → Ayuda (migs 153/153b).
 
 ---
 
@@ -28,8 +28,9 @@
    - **Vecino 360** (2026-12-05): como administrador y supervisor, tilde «Jerárquico», pedidos de contacto; un aviso real de turno y un reporte real con el catálogo de emergencias.
    - **Lo del 2026-12-10 tarde:** Datos con la ventana angosta (fichas en lugar de ocultar columnas), mapa del inicio en modo oscuro, ingreso al portal con el correo (un correo en dos fichas no entra a ninguna).
    - **Modo escritorio del portal** (2026-12-06), en la PC y en el celular.
+   - **Ayuda del portal** (2026-12-10): con sesión, la lupa en Inicio, Nuevo reclamo y Mis turnos (en prod Claude solo la probó en el ingreso, sin sesión). Maestros → Ayuda como super («Preguntas de ZARIS») y como administrador («Preguntas del municipio»): cargar una pregunta propia y buscarla desde el portal (tarda hasta un minuto en aparecer).
 4. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · borrar la rama remota `tramites-vecino-fase1` · un alta real de municipio con el clonador nuevo (crea un municipio; pide su OK).
-5. **Próximo trabajo:** el bloque del vecino quedó completo salvo la base de conocimiento de ayudas, que César dejó para después (2026-12-07). Pendientes del lado del vecino sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Recomendación: que César elija.
+5. **Próximo trabajo:** la base de conocimiento del vecino está en producción (2026-12-10). Lo que sigue: la fase 2, ayuda del personal del municipio en el backoffice (ver «Pendientes»). Del lado del vecino, sin definir: noticias y redes del municipio en el portal (sin backend) y emergencias en «Mi resumen». Decisiones de Claude en la fase 1 para revisar: los dos manuales del vecino quedaron como un aviso que manda a la lupa (no se borraron por si están compartidos); el orden de la búsqueda usa `ts_rank_cd` (con `ts_rank` la pregunta exacta quedaba última); solo se vuelven tocables los números cortos de emergencia, los 0800 y los de 8 dígitos o más.
 
 ---
 
@@ -64,7 +65,7 @@
 
 **Decisiones cerradas — NO re-proponer**
 - **Marketing va en sus propias conversaciones** (César, 2026-11-24): en las de desarrollo no se plantea ni se mezcla.
-- **Ayudas: una sola página de base de conocimiento con preguntas, no manuales por módulo** (César, 2026-10-22). No se crean ni actualizan `docs/manual_*.html` mientras tanto (CLAUDE.md §36). Diseño pendiente, para después (pregunta 5).
+- **Base de conocimiento — fase 2, ayuda del personal del municipio** (lupa en el shell del backoffice, endpoint autenticado, preguntas con audiencia `interno`; después se retiran los manuales del backoffice y el módulo Guías). Diseño en `planes/superpowers/specs/2026-12-10-base-conocimiento-design.md`; su plan se escribe al arrancar. Menores de la fase 1 diferidos en `.superpowers/sdd/2026-12-10-base-conocimiento-vecino/progress.md` → «minor (deferred)» (trampa de foco, `codigo` editable en Maestros, tres respuestas que nombran módulos, etc.).
 - **Multi-municipio: UNA base para todos con `id_municipio`** (César, 2026-10-23; decisiones de cada fase en los `PLAN_MULTI_MUNICIPIO*.md`). **Documentos de identidad por país: tema reservado**, lo trae César.
 - **Orden por columnas: quedan afuera** las colas operativas, las tablas con orden propio y la configuración (César, 2026-10-22; lista en CLAUDE.md §23).
 - **Cron de confirmación = Worker de Cloudflare** `zaris-cron-recordatorios` (2026-12-09; GitHub lo corría una vez por día) · **KPI de un área = promedio de sus gestiones por volumen** (César) · **São Paulo DESCARTADO** (2026-09-26, CLAUDE.md §9) · «la ubicación» de Buscar actualizaciones (PWA) innecesaria · no se rotan `DISPATCHER_TOKEN` ni las claves push · el vecino no cambia su email desde la app · los reclamos **no se agendan**.
@@ -81,9 +82,9 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-10 (cierre):** base de conocimiento del vecino (migs 153/153b): `GET /api/v1/publico/ayuda` (búsqueda en español sin acentos, por prefijo, sin preguntas de otro municipio ni de módulos deshabilitados), Maestros → Ayuda, lupa y panel en todos los encabezados del portal (no en la emergencia rápida; «atrás» la cierra sin perder lo cargado), 66 preguntas de ZARIS. `smoke_ayuda.py` 30/30 con y sin barrera. La restauración de exportaciones ya no manda valores a columnas generadas. Los dos manuales del vecino quedaron como aviso que manda a la lupa.
 - **2026-12-10 (noche):** baja de la cuenta del vecino y aviso de privacidad por municipio con versiones (Ley 25.326, mig 152; `b7ba705` … ). Controles `smoke_baja_cuenta.py` (67) y `smoke_privacidad.py` (12) y barrido `tools/barrido_correos_vecino.py`.
 - **2026-12-10 (tarde):** Datos sin desborde a lo ancho (tablas → fichas, tarjetas de KPIs 3+3, grillas sin mínimo fijo) · prueba de cierre del multi-municipio TERMINADA (inactividad compartida entre pestañas, vaciado que protegía de más, vaciar Operativo reinicia la numeración) · mapa del inicio en modo oscuro y sin caerse con el mapa casi sin tamaño · el vecino entra y recupera la clave con su correo (`4c97274` … `fe3c8ae`, `zaris-vecinos` `149990d`).
-- **2026-12-09/10:** trámites de empresa desde el portal y sus menores (migs 150/151), KPI de gestión, confirmación de turnos y entradas (migs 149), cron en un Worker de Cloudflare.
 
 > Lo anterior: `HISTORIAL_MIGRACIONES.md` y las skills de cada módulo.
 
