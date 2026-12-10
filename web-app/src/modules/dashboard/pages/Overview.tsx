@@ -4,8 +4,9 @@ import {
   Building2, CalendarCheck, ChevronDown, ChevronUp, FileText, FolderOpen, Layers, Siren, Ticket,
 } from 'lucide-react'
 import { useDashboardResumen, useIdentidadMunicipio } from '../hooks/useDashboardData'
+import { useTemaOscuro } from '../../../lib/tema'
 import {
-  CAPA_COLOR, DashboardMap, ESTADO_COLOR, ESTADOS_LEYENDA, estadoMapaEmergencia,
+  coloresCapa, DashboardMap, ESTADO_COLOR, ESTADOS_LEYENDA, estadoMapaEmergencia,
   type CapasVisibles, type Encuadre,
 } from '../components/DashboardMap'
 
@@ -14,6 +15,8 @@ import {
 // actividad. Titulo con logo y nombre del municipio (Config -> Identidad).
 
 export function Overview() {
+  // Colores de contorno del tema activo: los mismos que pinta el mapa (DashboardMap).
+  const capa = coloresCapa(useTemaOscuro())
   const navigate = useNavigate()
   const resumenQ = useDashboardResumen()
   const identidadQ = useIdentidadMunicipio()
@@ -164,25 +167,25 @@ export function Overview() {
           activo={capas.emergencias}
           onClick={() => toggleCapa('emergencias')}
           label="Emergencias"
-          shape={<MarkerSwatch contorno={CAPA_COLOR.emergencia} centro="var(--surface-100)" />}
+          shape={<MarkerSwatch contorno={capa.emergencia} centro="var(--surface-100)" />}
         />
         <LayerToggle
           activo={capas.reclamos}
           onClick={() => toggleCapa('reclamos')}
           label="Reclamos"
-          shape={<MarkerSwatch contorno={CAPA_COLOR.reclamo} centro="var(--surface-100)" />}
+          shape={<MarkerSwatch contorno={capa.reclamo} centro="var(--surface-100)" />}
         />
         <LayerToggle
           activo={capas.espacios}
           onClick={() => toggleCapa('espacios')}
           label="Espacios"
-          shape={<MarkerSwatch contorno={CAPA_COLOR.espacio} centro={CAPA_COLOR.espacio} />}
+          shape={<MarkerSwatch contorno={capa.espacio} centro={capa.espacio} />}
         />
         <LayerToggle
           activo={capas.tramites}
           onClick={() => toggleCapa('tramites')}
           label="Trámites"
-          shape={<MarkerSwatch contorno={CAPA_COLOR.tramite} centro={CAPA_COLOR.tramite} />}
+          shape={<MarkerSwatch contorno={capa.tramite} centro={capa.tramite} />}
         />
         {geo?.limite ? (
           <LayerToggle

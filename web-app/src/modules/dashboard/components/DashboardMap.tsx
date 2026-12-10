@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import './DashboardMap.css'
 import { aBounds, ENCUADRE_ARGENTINA, useEncuadreMapa } from '../../../lib/encuadreMapa'
+import { useTemaOscuro } from '../../../lib/tema'
 
 import type {
   GeoEmergencia, GeoEspacio, GeoReclamo, GeoTramite, LimiteMunicipio,
@@ -53,6 +55,22 @@ export const CAPA_COLOR = {
   espacio:    '#1565c0', // azul: infraestructura municipal
   tramite:    '#8d6e63', // marron: expedientes
 } as const
+// Modo oscuro (2026-12-10): sobre el gris oscuro de Esri el pizarra, el azul y el marrón no se
+// distinguían (el reclamo se veía solo como el halo blanco). Mismos tonos, aclarados; la emergencia
+// conserva su rojo, que se lee igual.
+export const CAPA_COLOR_OSCURO: Record<keyof typeof CAPA_COLOR, string> = {
+  reclamo:    '#cfd8dc',
+  emergencia: '#cf2d56',
+  espacio:    '#64b5f6',
+  tramite:    '#bcaaa4',
+}
+/** Colores de contorno de las capas para el tema activo (mapa y leyenda los usan juntos). */
+export function coloresCapa(oscuro: boolean): Record<keyof typeof CAPA_COLOR, string> {
+  return oscuro ? CAPA_COLOR_OSCURO : CAPA_COLOR
+}
+
+const ESRI_GRIS = (oscuro: boolean) =>
+  `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${oscuro ? 'Dark_Gray' : 'Light_Gray'}_Base/MapServer/tile/{z}/{y}/{x}`
 
 // Las emergencias tienen su propio FSM (§44); para el mapa se agrupan en los
 // mismos estados que los reclamos, asi el centro del punto significa lo mismo.
@@ -73,17 +91,19 @@ function colorEstado(estado: string | null): string {
 
 const MARKER_PX = 13
 const MARKER_ANILLO_PX = 3
-function iconEstado(contorno: string, centro: string) {
+function iconEstado(contorno: string, centro: string, oscuro = false) {
+  // Halo fino (box-shadow) para que el contorno se lea sobre el tile y el sombreado naranja del
+  // municipio: blanco en el tema claro; en el oscuro, casi negro (con el contorno claro de los
+  // reclamos, el blanco se fundía en un solo aro blanco grueso).
+  const halo = oscuro ? 'rgba(20,20,22,0.9)' : 'rgba(255,255,255,0.95)'
   return L.divIcon({
     className: 'dashboard-marker',
-    // Halo blanco fino (box-shadow) para que el contorno se lea sobre el tile
-    // gris claro, el oscuro y el sombreado naranja del municipio.
     html: `<div style="
       width: ${MARKER_PX}px; height: ${MARKER_PX}px; box-sizing: border-box;
       background: ${centro};
       border: ${MARKER_ANILLO_PX}px solid ${contorno};
       border-radius: 50%;
-      box-shadow: 0 0 0 1.5px rgba(255,255,255,0.95), 0 1px 3px rgba(0,0,0,0.4);
+      box-shadow: 0 0 0 1.5px ${halo}, 0 1px 3px rgba(0,0,0,0.4);
     "></div>`,
     iconSize: [MARKER_PX, MARKER_PX],
     iconAnchor: [MARKER_PX / 2, MARKER_PX / 2],
@@ -103,6 +123,8 @@ const LIMITE_ESTILO: L.PathOptions = {
   fillOpacity: 0.18,
   interactive: false,
 }
+// En oscuro el 18 % de naranja sobre el gris volvía marrón todo el entorno: más suave.
+const LIMITE_RELLENO_OSCURO = 0.08
 const MUNDO: L.LatLngTuple[] = [[-89, -179.9], [-89, 179.9], [89, 179.9], [89, -179.9]]
 
 // Un hueco por cada anillo de cada parte: con la regla par-impar de Leaflet (fillRule
@@ -217,6 +239,8 @@ export function DashboardMap({
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
+  const tilesRef = useRef<L.TileLayer | null>(null)
+  const oscuro = useTemaOscuro()
   const encuadre = useEncuadreMapa()
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
   const limiteLayerRef = useRef<L.Polygon | null>(null)
@@ -319,8 +343,8 @@ export function DashboardMap({
     // (Positron/Dark Matter) empezo a servir tiles con marca "API KEY REQUIRED"
     // (cazado en prod 2026-08-30). Esri no tiene tiles nativos mas alla de
     // z16 en la zona -> maxNativeZoom escala en vez de dejar huecos.
-    const esDark = document.documentElement.dataset.theme === 'dark'
-    L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${esDark ? 'Dark_Gray' : 'Light_Gray'}_Base/MapServer/tile/{z}/{y}/{x}`, {
+    // El tema puede cambiar sin recargar (menú del shell): el efecto de `oscuro` cambia la URL.
+    tilesRef.current = L.tileLayer(ESRI_GRIS(document.documentElement.dataset.theme === 'dark'), {
       attribution: '© <a href="https://www.esri.com">Esri</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxNativeZoom: 16,
       maxZoom: 20,
@@ -370,6 +394,7 @@ export function DashboardMap({
       map.off()
       map.remove()
       mapRef.current = null
+      tilesRef.current = null
       markersLayerRef.current = null
       limiteLayerRef.current = null
       limiteBoundsRef.current = null
@@ -399,6 +424,12 @@ export function DashboardMap({
       : null
   }, [limite])
 
+  // Tema: fondo y sombreado del municipio (los markers se redibujan en su efecto).
+  useEffect(() => {
+    tilesRef.current?.setUrl(ESRI_GRIS(oscuro))
+    limiteLayerRef.current?.setStyle({ fillOpacity: oscuro ? LIMITE_RELLENO_OSCURO : LIMITE_ESTILO.fillOpacity })
+  }, [oscuro, limite])
+
   // Un panel flotante cambió de tamaño: re-encuadrar si el usuario no movió el mapa.
   useEffect(() => {
     if (reencuadre === undefined || !fittedRef.current || usuarioMovioRef.current) return
@@ -411,15 +442,16 @@ export function DashboardMap({
     const layer = markersLayerRef.current
     layer.clearLayers()
     const bounds: L.LatLngTuple[] = []
+    const capa = coloresCapa(oscuro)
 
     if (visibles.emergencias) {
       for (const e of emergencias) {
         if (e.latitud == null || e.longitud == null) continue
-        const m = L.marker([e.latitud, e.longitud], { icon: iconEstado(CAPA_COLOR.emergencia, colorEstado(estadoMapaEmergencia(e.estado_codigo))) })
+        const m = L.marker([e.latitud, e.longitud], { icon: iconEstado(capa.emergencia, colorEstado(estadoMapaEmergencia(e.estado_codigo)), oscuro) })
           .bindPopup(`
             <div style="font-family: var(--font-display, sans-serif); min-width: 200px;">
               <div style="font-weight: 600; margin-bottom: 4px;">Emergencia ${esc(e.numero_operativo ?? '—')}</div>
-              <div style="font-size: 0.78rem; color: #666; margin-bottom: 6px;">${esc(e.tipo_nombre ?? '')}</div>
+              <div style="font-size: 0.78rem; color: var(--fg-2); margin-bottom: 6px;">${esc(e.tipo_nombre ?? '')}</div>
               <div style="font-size: 0.78rem; margin-bottom: 4px;"><strong>Estado:</strong> ${esc(e.estado_nombre)}</div>
               <div style="font-size: 0.78rem;">${esc(e.direccion_evento ?? '')}</div>
             </div>
@@ -434,15 +466,15 @@ export function DashboardMap({
       for (const r of reclamos) {
         if (r.latitud == null || r.longitud == null) continue
         const color = colorReclamoRef.current ? colorReclamoRef.current(r) : colorEstado(r.estado)
-        const icon = marcadorPunto ? iconPunto(color) : iconEstado(CAPA_COLOR.reclamo, color)
+        const icon = marcadorPunto ? iconPunto(color) : iconEstado(capa.reclamo, color, oscuro)
         const m = L.marker([r.latitud, r.longitud], { icon })
           .bindPopup(`
             <div style="font-family: var(--font-display, sans-serif); min-width: 200px;">
               <div style="font-weight: 600; margin-bottom: 4px;">${esc(r.nro_reclamo ?? '—')}</div>
-              <div style="font-size: 0.78rem; color: #666; margin-bottom: 6px;">${esc(r.tipo_nombre ?? '')}</div>
+              <div style="font-size: 0.78rem; color: var(--fg-2); margin-bottom: 6px;">${esc(r.tipo_nombre ?? '')}</div>
               <div style="font-size: 0.78rem; margin-bottom: 4px;"><strong>Estado:</strong> ${esc(r.estado)}</div>
               <div style="font-size: 0.78rem; margin-bottom: 4px;"><strong>Prioridad:</strong> ${esc(r.prioridad ?? '—')}</div>
-              <div style="font-size: 0.75rem; color: #444; margin-top: 6px;">${esc(r.descripcion ?? '')}</div>
+              <div style="font-size: 0.75rem; color: var(--fg-2); margin-top: 6px;">${esc(r.descripcion ?? '')}</div>
             </div>
           `)
         m.on('click', () => clicksRef.current.onReclamoClick?.(r))
@@ -454,11 +486,11 @@ export function DashboardMap({
     if (visibles.espacios) {
       for (const s of espacios) {
         if (s.latitud == null || s.longitud == null) continue
-        const m = L.marker([s.latitud, s.longitud], { icon: iconEstado(CAPA_COLOR.espacio, CAPA_COLOR.espacio) })
+        const m = L.marker([s.latitud, s.longitud], { icon: iconEstado(capa.espacio, capa.espacio, oscuro) })
           .bindPopup(`
             <div style="font-family: var(--font-display, sans-serif); min-width: 200px;">
               <div style="font-weight: 600; margin-bottom: 4px;">${esc(s.nombre)}</div>
-              <div style="font-size: 0.78rem; color: #666; margin-bottom: 6px;">${esc(s.direccion ?? '')}</div>
+              <div style="font-size: 0.78rem; color: var(--fg-2); margin-bottom: 6px;">${esc(s.direccion ?? '')}</div>
               <div style="font-size: 0.78rem; margin-bottom: 4px;"><strong>Turnos vigentes:</strong> ${s.turnos_vigentes}</div>
               <div style="font-size: 0.78rem;"><strong>Entradas emitidas:</strong> ${s.entradas_vigentes}</div>
             </div>
@@ -471,11 +503,11 @@ export function DashboardMap({
     if (visibles.tramites) {
       for (const t of tramites) {
         if (t.latitud == null || t.longitud == null) continue
-        const m = L.marker([t.latitud, t.longitud], { icon: iconEstado(CAPA_COLOR.tramite, CAPA_COLOR.tramite) })
+        const m = L.marker([t.latitud, t.longitud], { icon: iconEstado(capa.tramite, capa.tramite, oscuro) })
           .bindPopup(`
             <div style="font-family: var(--font-display, sans-serif); min-width: 200px;">
               <div style="font-weight: 600; margin-bottom: 4px;">${esc(t.numero_expediente)}</div>
-              <div style="font-size: 0.78rem; color: #666; margin-bottom: 6px;">${esc(t.tipo_nombre ?? '')}</div>
+              <div style="font-size: 0.78rem; color: var(--fg-2); margin-bottom: 6px;">${esc(t.tipo_nombre ?? '')}</div>
               <div style="font-size: 0.78rem; margin-bottom: 4px;"><strong>Estado:</strong> ${esc(t.estado_etiqueta ?? '—')}</div>
               <div style="font-size: 0.78rem;">${esc(t.direccion ?? '')}</div>
             </div>
@@ -528,10 +560,10 @@ export function DashboardMap({
         fit()
       }, 300)
     }
-  }, [reclamos, emergencias, espacios, tramites, visibles, marcadorPunto, limite, encuadre.data, encuadre.isLoading])
+  }, [reclamos, emergencias, espacios, tramites, visibles, marcadorPunto, limite, encuadre.data, encuadre.isLoading, oscuro])
 
   return (
-    <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
+    <div ref={containerRef} className="zaris-mapa" style={{ position: 'absolute', inset: 0 }} />
   )
 }
 

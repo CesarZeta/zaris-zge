@@ -1,0 +1,40 @@
+/* Mapa del inicio y de Datos (DashboardMap) en modo oscuro (2026-12-10). Leaflet pinta sus controles,
+   popups y el fondo del contenedor con colores claros fijos; acá se pasan a los tokens del DS, que ya
+   cambian con el tema. Solo bajo `.zaris-mapa`: los demás mapas no cambian. */
+
+/* Con el zoom fraccionario del encuadre (0.1) queda una rendija de 1 px entre las imágenes del fondo:
+   se veía el #ddd del contenedor como líneas claras cruzando el mapa. Un gris como el de la tierra
+   del fondo oscuro de Esri las esconde. */
+:root[data-theme="dark"] .zaris-mapa.leaflet-container {
+  background: #3d3d40;
+}
+
+:root[data-theme="dark"] .zaris-mapa .leaflet-bar a,
+:root[data-theme="dark"] .zaris-mapa .leaflet-bar a:hover {
+  background: var(--surface-100);
+  color: var(--fg-1);
+  border-bottom-color: var(--border-primary);
+}
+:root[data-theme="dark"] .zaris-mapa .leaflet-bar a:hover {
+  background: var(--surface-400);
+}
+:root[data-theme="dark"] .zaris-mapa .leaflet-bar {
+  border-color: var(--border-medium);
+}
+
+:root[data-theme="dark"] .zaris-mapa .leaflet-popup-content-wrapper,
+:root[data-theme="dark"] .zaris-mapa .leaflet-popup-tip {
+  background: var(--surface-100);
+  color: var(--fg-1);
+}
+:root[data-theme="dark"] .zaris-mapa .leaflet-popup-close-button {
+  color: var(--fg-2);
+}
+
+:root[data-theme="dark"] .zaris-mapa .leaflet-control-attribution {
+  background: var(--surface-overlay);
+  color: var(--fg-3);
+}
+:root[data-theme="dark"] .zaris-mapa .leaflet-control-attribution a {
+  color: var(--fg-2);
+}
