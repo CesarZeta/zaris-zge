@@ -12,6 +12,7 @@ import type {
   EmpresaCreate,
   CiudadanoEmpresaCreate,
   CuentasCiudadano,
+  AbiertoVecino,
   IdentidadValidada,
   SubareaHit,
 } from '../types/ciudadano'
@@ -71,6 +72,16 @@ export const crearCuentaVecino = (id: number) =>
 /** Estado de las dos cuentas (App Vecinos / ZARIS) para los chips de la ficha. */
 export const estadoCuentasCiudadano = (id: number) =>
   api.get<CuentasCiudadano>(`${BASE}/ciudadanos/${id}/cuentas`)
+
+/** Lo que el vecino tiene en curso antes de dar de baja su cuenta del portal (solo administrador, mig 152). */
+export const previaBajaCuentaVecino = (id: number) =>
+  api.get<AbiertoVecino>(`${BASE}/ciudadanos/${id}/cuenta-vecino/baja/previa`)
+
+/** Da de baja la cuenta del portal a pedido del vecino, con motivo (solo administrador, mig 152). */
+export const bajaCuentaVecino = (id: number, motivo: string) =>
+  api.post<{ cancelados: { turnos: number[]; entradas: number[] } }>(
+    `${BASE}/ciudadanos/${id}/cuenta-vecino/baja`, { motivo },
+  )
 
 /** Deja constancia de que un agente vio el documento del vecino en persona (mig 139). */
 export const validarIdentidad = (id: number, body: { documento_presentado: string; observacion?: string }) =>

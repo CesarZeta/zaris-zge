@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Upload, X, Check, Copy, ExternalLink } from 'lucide-react'
 import { useIdentidad, useUpdateIdentidad } from '../hooks/useConfig'
 import { crearLogoUploadUrl, type IdentidadValues } from '../api/configApi'
+import { PrivacidadView } from './PrivacidadView'
 
 const MIME_OK = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
 const MAX_BYTES = 2 * 1024 * 1024
@@ -262,6 +263,9 @@ export function IdentidadView() {
           </button>
         )}
       </div>
+
+      {/* Aviso de privacidad (Ley 25.326, mig 152): se guarda aparte, como versión nueva */}
+      <PrivacidadView />
     </div>
   )
 }

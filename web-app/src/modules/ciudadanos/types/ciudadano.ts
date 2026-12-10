@@ -53,12 +53,20 @@ export interface Ciudadano {
 }
 
 // ── Cuentas del ciudadano (mig 110, planes/PLAN_CUENTAS_FUNCIONARIO.md) ──
-export type EstadoCuentaVecino = 'sin_cuenta' | 'pendiente' | 'activa'
+export type EstadoCuentaVecino = 'sin_cuenta' | 'pendiente' | 'activa' | 'baja'
 
 export interface CuentasCiudadano {
   /** `ficha_demo`: DNI de prueba (mig 118), nunca tiene cuenta de App Vecinos. Opcional
    *  porque un backend anterior al 2026-10-22 no lo manda. */
-  vecino: { estado: EstadoCuentaVecino; email: string | null; ficha_demo?: boolean }
+  vecino: {
+    estado: EstadoCuentaVecino
+    email: string | null
+    ficha_demo?: boolean
+    /** Baja de la cuenta del portal (mig 152): cuándo y quién la dio. */
+    baja_en?: string | null
+    baja_origen?: 'vecino' | 'municipio' | null
+    baja_por?: string | null
+  }
   zaris: {
     id_usuario: number
     username: string
@@ -169,4 +177,13 @@ export interface CiudadanoEmpresaCreate {
   id_ciudadano: number
   id_empresa: number
   id_tipo_representacion: number
+}
+
+/** Lo que el vecino tiene en curso y qué le pasa con la baja de su cuenta del portal (mig 152). */
+export interface AbiertoVecino {
+  turnos: { id_turno: number; fecha: string; hora_inicio: string; prestacion: string | null }[]
+  entradas: { id_evento_reserva: number; fecha: string; hora_inicio: string; evento: string }[]
+  reclamos: { id_reclamo: number; nro_reclamo: string | null; estado: string }[]
+  tramites: { id_tramite: number; numero_expediente: string; estado: string | null }[]
+  empresas: { id_empresa: number; nombre: string }[]
 }

@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useAuthStore } from '../../../stores/auth'
+import { esAdministrador, useAuthStore } from '../../../stores/auth'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { crearCuentaVecino } from '../api/ciudadanosApi'
 import { useCuentasCiudadano } from '../hooks/useCiudadanos'
+import { BajaCuentaVecinoModal } from './BajaCuentaVecinoModal'
+import { Modal } from '../../agenda/components/Modal'
+import { Button } from '../../../ui'
 
 /**
  * Chips de estado de las dos cuentas de una persona de la BUC (mig 110): App Vecinos
  * (sin cuenta / pendiente de activar / activa) y ZARIS (usuario · nivel, o sin cuenta).
  * Lee GET /buc/ciudadanos/{id}/cuentas; se muestra en consulta/edición, no en el alta.
  *
- * Las cuentas se crean solas al guardar la ficha (no hay botón). La única acción acá es
- * «Reenviar correo de activación» cuando la cuenta de App Vecinos quedó pendiente: reusa
- * POST /cuenta-vecino, que regenera el token y manda el mail al email de la ficha.
+ * Las cuentas se crean solas al guardar la ficha (no hay botón). Acciones:
+ * - «Reenviar correo de activación» con la cuenta pendiente o dada de baja (POST /cuenta-vecino: regenera el
+ *   token; con la cuenta de baja la reabre, solo con la conformidad del vecino — mig 152);
+ * - «Dar de baja la cuenta del portal», solo administradores, a pedido del vecino (Ley 25.326, mig 152).
  */
 const NIVEL_LABEL: Record<number, string> = {
   1: 'Administrador', 2: 'Supervisor', 3: 'Atención', 4: 'Gestión', 5: 'Consultor',
@@ -23,10 +27,14 @@ export function CuentasChips({ idCiudadano }: { idCiudadano: number }) {
   const qc = useQueryClient()
   const push = useNotificationsStore((s) => s.push)
   const puedeEditar = useAuthStore((s) => s.hasPermission)(4) // Consultor: solo lectura
+  const admin = esAdministrador(useAuthStore((s) => s.user?.nivel_acceso))
   const [reenviando, setReenviando] = useState(false)
+  const [bajaAbierta, setBajaAbierta] = useState(false)
+  const [confirmarReapertura, setConfirmarReapertura] = useState(false)
 
   async function reenviarActivacion() {
     if (reenviando) return
+    setConfirmarReapertura(false)
     setReenviando(true)
     try {
       const r = await crearCuentaVecino(idCiudadano)
@@ -49,7 +57,14 @@ export function CuentasChips({ idCiudadano }: { idCiudadano: number }) {
   if (!cuentas.data) return null
   const { vecino, zaris } = cuentas.data
 
-  const vecinoChip = vecino.estado === 'activa'
+  const fechaBaja = vecino.baja_en ? new Date(vecino.baja_en).toLocaleDateString('es-AR') : ''
+  const vecinoChip = vecino.estado === 'baja'
+    ? {
+        texto: `App Vecinos: dada de baja ${vecino.baja_origen === 'municipio' ? `por ${vecino.baja_por ?? 'el municipio'}` : 'por el vecino'}${fechaBaja ? ` (${fechaBaja})` : ''}`,
+        tono: tonoNeutro,
+        ayuda: 'El vecino puede volver cuando quiera: desde el portal con «Ya estoy registrado» o con el reenvío de la activación.',
+      }
+    : vecino.estado === 'activa'
     ? { texto: 'App Vecinos: activa', tono: tonoOk, ayuda: vecino.email }
     : vecino.estado === 'pendiente'
       ? { texto: 'App Vecinos: pendiente de activar', tono: tonoWarn, ayuda: vecino.email }
@@ -75,10 +90,10 @@ export function CuentasChips({ idCiudadano }: { idCiudadano: number }) {
         Cuentas
       </span>
       <span style={{ ...chip, ...vecinoChip.tono }} title={vecinoChip.ayuda ?? undefined}>{vecinoChip.texto}</span>
-      {puedeEditar && vecino.estado === 'pendiente' && (
+      {puedeEditar && (vecino.estado === 'pendiente' || vecino.estado === 'baja') && (
         <button
           type="button"
-          onClick={() => { void reenviarActivacion() }}
+          onClick={() => { if (vecino.estado === 'baja') setConfirmarReapertura(true); else void reenviarActivacion() }}
           disabled={reenviando}
           style={{ ...linkBtn, opacity: reenviando ? 0.6 : 1, cursor: reenviando ? 'wait' : 'pointer' }}
           title={`Vuelve a mandar el correo de activación a ${vecino.email ?? 'el email de la ficha'}`}
@@ -86,7 +101,31 @@ export function CuentasChips({ idCiudadano }: { idCiudadano: number }) {
           {reenviando ? 'Enviando…' : 'Reenviar correo de activación'}
         </button>
       )}
+      {admin && (vecino.estado === 'activa' || vecino.estado === 'pendiente') && (
+        <button type="button" onClick={() => setBajaAbierta(true)} style={{ ...linkBtn, color: 'var(--color-error)' }}
+                title="A pedido del vecino: cierra su cuenta del portal (Ley 25.326)">
+          Dar de baja la cuenta del portal
+        </button>
+      )}
       <span style={{ ...chip, ...zarisChip.tono }}>{zarisChip.texto}</span>
+      <BajaCuentaVecinoModal idCiudadano={idCiudadano} open={bajaAbierta} onClose={() => setBajaAbierta(false)} />
+      <Modal
+        open={confirmarReapertura}
+        onClose={() => setConfirmarReapertura(false)}
+        title="Reabrir la cuenta del portal"
+        width={480}
+        footer={
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <Button type="button" variant="ghost" onClick={() => setConfirmarReapertura(false)}>Cancelar</Button>
+            <Button type="button" variant="accent" onClick={() => { void reenviarActivacion() }}>Reenviar correo</Button>
+          </div>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 'var(--size-ui)', color: 'var(--fg-1)' }}>
+          El vecino dio de baja su cuenta del portal. Hacelo solo con su conformidad: se le reabre la cuenta y le
+          llega el correo a {vecino.email ?? 'el email de la ficha'} para elegir una clave nueva.
+        </p>
+      </Modal>
     </div>
   )
 }

@@ -112,3 +112,27 @@ export const listarConfigGlobal = () => api.get<ConfigGlobal[]>('/api/v1/super/c
 
 export const actualizarConfigGlobal = (id_config: number, valor: string) =>
   api.put<ConfigGlobal>(`/api/v1/super/config-global/${id_config}`, { valor })
+
+// Aviso de privacidad del municipio (Ley 25.326, mig 152). Solo administradores. Guardar crea una versión
+// nueva; la vigente es la última. El texto lleva el marcador {municipio}.
+const PRIVACIDAD = '/api/v1/config/privacidad'
+
+export interface PrivacidadVersion {
+  id_version: number | null
+  resumen: string
+  texto: string
+  vigente_desde: string | null
+}
+
+export interface PrivacidadEstado {
+  vigente: PrivacidadVersion
+  municipio_nombre: string
+  versiones: { id_version: number; fecha_alta: string; usuario: string | null }[]
+}
+
+export const leerPrivacidad = () => api.get<PrivacidadEstado>(PRIVACIDAD)
+
+export const verVersionPrivacidad = (id: number) => api.get<PrivacidadVersion>(`${PRIVACIDAD}/${id}`)
+
+export const guardarPrivacidad = (body: { resumen: string; texto: string }) =>
+  api.post<PrivacidadEstado>(PRIVACIDAD, body)
