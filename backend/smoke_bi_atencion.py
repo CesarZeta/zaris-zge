@@ -358,7 +358,7 @@ async def main() -> None:
         r = await c.get("/openapi.json")
         paths = r.json().get("paths", {})
         check("openapi: /bi/atencion/score con marker 422", "422" in paths.get(f"{BASE}/score", {}).get("get", {}).get("responses", {}))
-        check("openapi: 19 rutas /bi/atencion/*", sum(1 for p in paths if p.startswith(BASE)) == 19, str(sum(1 for p in paths if p.startswith(BASE))))
+        check("openapi: 20 rutas /bi/atencion/* (la 20 es /ocupacion, 2026-12-11)", sum(1 for p in paths if p.startswith(BASE)) == 20, str(sum(1 for p in paths if p.startswith(BASE))))
 
     print(f"\n== Resultado: {ok_count} OK - {fail_count} FAIL - {skip_count} SKIP ==")
     for f in fallidos:

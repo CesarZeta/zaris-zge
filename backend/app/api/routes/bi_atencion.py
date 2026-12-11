@@ -48,6 +48,7 @@ from app.core.database import get_db
 from app.core.municipio import municipio_actual
 from app.api.routes.bi import _parse_meses, alcance_bi, alcance_subarea, cond_alcance_subarea
 from app.api.routes.bi_ejecutivo import _pct, _rango_anterior, _var_pct
+from app.services.agenda import disponibilidad_efectiva_batch
 from app.utils.fechas import hoy_local
 
 router = APIRouter(
@@ -474,6 +475,161 @@ async def at_por_agente(
         extra_sql=", string_agg(DISTINCT ub.nombre, ', ') AS ubicaciones",
         order="ORDER BY total DESC, 2", limit=limit)
     return [{"id_agente": r["id_agente"], "agente": r["agente"], "ubicaciones": r["ubicaciones"], **_indicadores(r)} for r in rows]
+
+
+# ── 4b. Ocupación de la agenda (spec 2026-12-11-ocupacion-agenda-atencion-design.md) ──────────
+# Horas reservadas sobre horas disponibles por ubicación, separadas en «ya pasó» (días < hoy) y «desde hoy»
+# (decisión de César: un mes a la mitad no debe bajar la ocupación por las reservas que faltan). La
+# disponibilidad es la de la Mesa del día (disponibilidad_efectiva_batch): horario menos feriados y novedades.
+
+_JOIN_UBIC_TURNO = """
+    LEFT JOIN tipo_prestacion tp ON tp.id_tipo_prestacion = t.id_tipo_prestacion
+    LEFT JOIN espacios_agenda ub ON ub.id_espacio = COALESCE(t.id_espacio_ubicacion, tp.id_espacio_ubicacion, t.id_espacio)
+    LEFT JOIN subarea s ON s.id_subarea = COALESCE(ub.id_subarea, tp.id_subarea)
+    LEFT JOIN area a ON a.id_area = s.id_area
+"""
+_TOPE_DIAS_OCUPACION = 400
+_SIN_PERIODO_ATRAS, _SIN_PERIODO_ADELANTE = 365, 30
+
+
+def _dias_ocupacion(f: dict, hoy: date) -> tuple[list[date], list[date], bool]:
+    """Días del período partidos en (ya pasó, desde hoy) y si se usó el rango por defecto (sin período)."""
+    desde, hasta, anio, meses = f["desde"], f["hasta"], f["anio"], f["meses"]
+    sin_periodo = False
+    if desde or hasta:
+        ini = desde or (hasta - timedelta(days=_SIN_PERIODO_ATRAS - 1))
+        fin = hasta or (hoy + timedelta(days=_SIN_PERIODO_ADELANTE - 1))
+        dias = [ini + timedelta(days=i) for i in range((fin - ini).days + 1)] if ini <= fin else []
+    elif anio or meses:
+        a = int(anio or hoy.year)
+        dias = []
+        for m in sorted(meses or range(1, 13)):
+            d = date(a, m, 1)
+            while d.month == m:
+                dias.append(d)
+                d += timedelta(days=1)
+    else:
+        sin_periodo = True
+        ini = hoy - timedelta(days=_SIN_PERIODO_ATRAS)
+        dias = [ini + timedelta(days=i) for i in range(_SIN_PERIODO_ATRAS + _SIN_PERIODO_ADELANTE)]
+    pasado = [d for d in dias if d < hoy][-_TOPE_DIAS_OCUPACION:]
+    futuro = [d for d in dias if d >= hoy][:_TOPE_DIAS_OCUPACION]
+    return pasado, futuro, sin_periodo
+
+
+def _medida(disp_min: float, res_min: float) -> dict:
+    disp_h, res_h = round(disp_min / 60, 1), round(res_min / 60, 1)
+    return {"disponible_h": disp_h, "reservado_h": res_h,
+            "pct": round(100 * res_h / disp_h, 1) if disp_h else None,
+            "libres_h": round(max(0.0, disp_h - res_h), 1)}
+
+
+@router.get("/ocupacion")
+async def at_ocupacion(
+    f: dict = Depends(_params_comunes),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ocupación de la agenda por ubicación: horas reservadas (turnos no cancelados) sobre horas
+    disponibles de los agentes y espacios que dan turnos ahí, separadas en «ya pasó» y «desde hoy»."""
+    hoy = hoy_local()
+    pasado, futuro, sin_periodo = _dias_ocupacion(f, hoy)
+    todos = pasado + futuro
+    if not todos:
+        return {"hoy": hoy.isoformat(), "sin_periodo": sin_periodo, "pasado": None, "futuro": None, "por_ubicacion": []}
+
+    # Turnos del período por ubicación, recurso y día (mismas condiciones que el resto del tablero).
+    cond, params = _where_turnos(**{**f, "desde": None, "hasta": None, "anio": None, "meses": None})
+    cond += ["t.estado <> 'cancelado'", "ub.id_espacio IS NOT NULL", "t.fecha = ANY(:fechas)"]
+    params["fechas"] = todos
+    turnos = (await db.execute(text(f"""
+        SELECT ub.id_espacio AS ub,
+               CASE WHEN t.id_agente IS NOT NULL THEN 'agente' ELSE 'espacio' END AS tipo,
+               COALESCE(t.id_agente, t.id_espacio) AS rec, t.fecha,
+               COUNT(*) AS n, SUM(EXTRACT(EPOCH FROM (t.hora_fin - t.hora_inicio)) / 60) AS minutos
+          FROM turnos t {_JOIN_UBIC_TURNO}
+         WHERE {' AND '.join(cond)}
+         GROUP BY 1, 2, 3, 4"""), params)).fetchall()
+
+    # Recursos de las prestaciones de atención activas con ubicación, con los mismos filtros de gestión.
+    cp = ["tp.activo = TRUE", "tp.clase = 'atencion'", "tp.id_municipio = :id_municipio",
+          "tp.id_espacio_ubicacion IS NOT NULL"]
+    pp: dict = {"id_municipio": f["id_municipio"]}
+    if (c := cond_alcance_subarea("s.id_subarea")):
+        cp.append(c)
+    if f["id_area"]:
+        cp.append("a.id_area = :id_area")
+        pp["id_area"] = f["id_area"]
+    if f["id_espacio_ubicacion"]:
+        cp.append("ub.id_espacio = :id_espacio_ubicacion")
+        pp["id_espacio_ubicacion"] = f["id_espacio_ubicacion"]
+    if f["id_tipo_prestacion"]:
+        cp.append("tp.id_tipo_prestacion = :id_tipo_prestacion")
+        pp["id_tipo_prestacion"] = f["id_tipo_prestacion"]
+    prest = (await db.execute(text(f"""
+        SELECT ub.id_espacio AS ub, tp.tipo_recurso AS tipo, COALESCE(tp.id_agente, tp.id_espacio) AS rec
+          FROM tipo_prestacion tp
+          JOIN espacios_agenda ub ON ub.id_espacio = tp.id_espacio_ubicacion
+          LEFT JOIN subarea s ON s.id_subarea = COALESCE(ub.id_subarea, tp.id_subarea)
+          LEFT JOIN area a ON a.id_area = s.id_area
+         WHERE {' AND '.join(cp)}"""), pp)).fetchall()
+
+    # Cada recurso cuenta una sola vez: en la ubicación con más turnos (empate: menor id); sin turnos, en la
+    # de su prestación (menor id).
+    conteo: dict = {}
+    for r in turnos:
+        por_ub = conteo.setdefault((r.tipo, int(r.rec)), {})
+        por_ub[r.ub] = por_ub.get(r.ub, 0) + int(r.n)
+    destino = {k: min(v.items(), key=lambda kv: (-kv[1], kv[0]))[0] for k, v in conteo.items()}
+    for r in sorted(prest, key=lambda r: r.ub):
+        destino.setdefault((r.tipo, int(r.rec)), r.ub)
+
+    atendidos: dict[int, bool] = {}
+    espacios = [rec for (tipo, rec) in destino if tipo == "espacio"]
+    if espacios:
+        atendidos = {r.id_espacio: bool(r.atendido) for r in (await db.execute(text(
+            "SELECT id_espacio, atendido FROM espacios_agenda WHERE id_espacio = ANY(:ids)"),
+            {"ids": espacios})).fetchall()}
+    recursos = [(tipo, rec, atendidos.get(rec, False) if tipo == "espacio" else None) for (tipo, rec) in destino]
+    disp = await disponibilidad_efectiva_batch(db, recursos, todos, id_municipio=f["id_municipio"]) if recursos else {}
+
+    # Minutos por ubicación y lado: [disp_pasado, res_pasado, disp_futuro, res_futuro].
+    acum: dict = {}
+    for (tipo, rec), ub in destino.items():
+        fila = acum.setdefault(ub, [0.0, 0.0, 0.0, 0.0])
+        for d in todos:
+            minutos = sum((fr["hora_fin"].hour * 60 + fr["hora_fin"].minute)
+                          - (fr["hora_inicio"].hour * 60 + fr["hora_inicio"].minute)
+                          for fr in disp.get((tipo, rec, d), []))
+            fila[0 if d < hoy else 2] += minutos
+    for r in turnos:
+        fila = acum.setdefault(r.ub, [0.0, 0.0, 0.0, 0.0])
+        fila[1 if r.fecha < hoy else 3] += float(r.minutos or 0)
+    acum = {ub: v for ub, v in acum.items() if any(v)}
+
+    nombres = {}
+    if acum:
+        nombres = {r.id_espacio: r for r in (await db.execute(text("""
+            SELECT ub.id_espacio, ub.nombre AS ubicacion, COALESCE(a.nombre, 'Sin gestión') AS gestion
+              FROM espacios_agenda ub LEFT JOIN subarea s ON s.id_subarea = ub.id_subarea
+              LEFT JOIN area a ON a.id_area = s.id_area
+             WHERE ub.id_espacio = ANY(:ids)"""), {"ids": list(acum)})).fetchall()}
+
+    def total(i_disp: int, dias: list[date]) -> Optional[dict]:
+        if not dias:
+            return None
+        return {"desde": dias[0].isoformat(), "hasta": dias[-1].isoformat(),
+                **_medida(sum(v[i_disp] for v in acum.values()), sum(v[i_disp + 1] for v in acum.values()))}
+
+    filas = []
+    for ub, v in acum.items():
+        n = nombres.get(ub)
+        filas.append({"id_espacio": ub, "ubicacion": n.ubicacion if n else "Sin ubicación",
+                      "gestion": n.gestion if n else "Sin gestión",
+                      "pasado": _medida(v[0], v[1]) if pasado else None,
+                      "futuro": _medida(v[2], v[3]) if futuro else None})
+    filas.sort(key=lambda x: (-((x["pasado"] or x["futuro"] or {}).get("pct") or 0), x["ubicacion"]))
+    return {"hoy": hoy.isoformat(), "sin_periodo": sin_periodo, "pasado": total(0, pasado),
+            "futuro": total(2, futuro), "por_ubicacion": filas}
 
 
 # ── 5. Espera y llamados ─────────────────────────────────────────────────────
