@@ -558,7 +558,7 @@ Los demás valores usan el texto de reclamos: negativas `mala_comunicacion`, `ma
 - Encuestas → Resumen integra los cuatro circuitos: por área ya no cuenta solo reclamos, hay un selector de circuito que alcanza a todos los bloques y una tabla por circuito.
 - Formulario público verificado en el navegador con turnos, trámites y entradas, en local, con las mismas plantillas que prod (hash igual) y el modelo igual a San Andrés. No se abrió un token real de prod, para no marcar ese envío como abierto.
 
-**Sin hacer, a decidir:** el Resumen compara el puntaje entre circuitos, pero todavía no muestra los motivos (por ejemplo, «Demora» en los cuatro), que es lo que los mismos valores permiten sumar. En prod hay 16 detalles para 2210 respuestas, porque las respuestas demo se generan sin detalle. Entradas no tiene ningún envío en prod: el generador demo no la encuesta y nadie acreditó una reserva con vecino con email.
+**Hecho el 2026-11-19 (`c64ac48`):** motivos en el Resumen sumados entre circuitos (`/dashboard/motivos`) y encuestas demo de Entradas con motivo. Lo que decía este punto antes: el Resumen comparaba el puntaje entre circuitos, pero todavía no mostraba los motivos (por ejemplo, «Demora» en los cuatro), que es lo que los mismos valores permiten sumar. En prod hay 16 detalles para 2210 respuestas, porque las respuestas demo se generan sin detalle. Entradas no tiene ningún envío en prod: el generador demo no la encuesta y nadie acreditó una reserva con vecino con email.
 
 ## Lo que queda para fases posteriores
 
