@@ -37,6 +37,7 @@ MODULOS_POR_ROUTER: dict[str, tuple[str, ...]] = {
     "publico_reclamos_adjuntos_router": ("reclamos",),
     "agentes_relevamientos_router": ("reclamos",),
     "agentes_entradas_router": ("entradas",),
+    "noticias_router": ("noticias",),
     "ot_router": ("ot_supervisor", "ot_agente", "ot_auditoria"),
     "ot_adjuntos_router": ("ot_supervisor", "ot_agente", "ot_auditoria"),
     "agenda_v2_router": ("agenda",),

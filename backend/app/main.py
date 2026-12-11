@@ -63,6 +63,7 @@ from app.api.routes.publico_auth import router as publico_auth_router
 from app.api.routes.publico_alta import router as publico_alta_router
 from app.api.routes.publico_identidad import router as publico_identidad_router
 from app.api.routes.publico_ayuda import router as publico_ayuda_router
+from app.api.routes.noticias import router as noticias_router
 from app.api.routes.ayuda import router as ayuda_router
 from app.api.routes.publico_reclamos import router as publico_reclamos_router
 from app.api.routes.publico_tramites import router as publico_tramites_router
@@ -212,6 +213,7 @@ app.include_router(tramites_admin_router, dependencies=_modulo("tramites_admin_r
 # encuestas_admin: prefix /api/v1/admin/encuestas. ANTES de admin_tablas_router
 # (/api/v1/admin/{tabla} greedy atraparia /admin/encuestas como {tabla}='encuestas').
 app.include_router(encuestas_admin_router, dependencies=_modulo("encuestas_admin_router"))
+app.include_router(noticias_router, dependencies=_modulo("noticias_router"))
 # dispatcher: mismo prefix pero router sin guard JWT (auth por X-Dispatcher-Token).
 # Tambien ANTES de admin_tablas_router por el /{tabla} greedy.
 app.include_router(encuestas_dispatcher_router)
