@@ -238,6 +238,20 @@ Una sola consulta para la pantalla «Historial»: reclamos, turnos, entradas, tr
 - **Errores:** 422 si `pantalla` no es de la lista o `q` pasa de 100 caracteres; 429 a las 60 consultas por minuto de una misma IP.
 - **Cache:** `Cache-Control: public, max-age=60`: un cambio en Maestros tarda hasta un minuto en verse.
 
+## 16. Noticias del municipio — `/api/v1/publico/noticias` (nuevo 2026-12-11, mig 156)
+
+Sin sesión: son información pública del municipio de la dirección (`Origin`). Las carga el municipio desde el módulo «Noticias» del backoffice; publicar no manda ningún aviso.
+
+| Método | Ruta | Auth | Devuelve |
+|---|---|---|---|
+| GET | `/api/v1/publico/noticias?limit=&offset=` | — | `[{id_noticia, titulo, resumen, fecha_publicacion, imagen_url, imagen_alt}]`, la más reciente primero. `limit` 1–50 (20), `offset` 0–10.000. Header `X-Total-Count`. |
+| GET | `/api/v1/publico/noticias/{id_noticia}` | — | `{id_noticia, titulo, resumen, cuerpo, fecha_publicacion, imagen_url, imagen_alt, enlace, enlace_texto}`. |
+
+- **Qué se ve:** solo las publicadas cuya fecha de publicación ya llegó y que no vencieron (`visible_hasta`). Un borrador, una nota programada, vencida, dada de baja, de otro municipio o un id que no es un número dan el mismo **404**. Si el municipio no tiene el módulo `noticias`, las dos rutas dan 404.
+- **`cuerpo`** es texto plano con una marca mínima: párrafos separados por una línea en blanco, salto simple = otra línea, `**negrita**` y `[texto](https://…)`. Se dibuja como texto, nunca como HTML (parser `src/lib/marcaNoticia.ts`, idéntico al del backoffice).
+- **`imagen_url`** es la URL pública de la foto o `null`; `enlace` siempre empieza con `https://` y, si `enlace_texto` es `null`, el portal muestra «Más información».
+- **Cache:** `Cache-Control: public, max-age=60` y `Vary: Origin`. Rate limit: 120 consultas por minuto por IP.
+
 ---
 
 ## Autoservicios ANÓNIMOS por token UUID (no requieren login)

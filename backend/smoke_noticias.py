@@ -236,6 +236,80 @@ async def parte_backoffice(cl: httpx.AsyncClient, otro: int) -> None:
           path.startswith(f"m{MUN}/noticias/") and path.endswith(".jpg") and SUBIDAS[-1:] == [path], r.text[:200])
 
 
+async def parte_publica(cl: httpx.AsyncClient, otro: dict) -> None:
+    print("\n-- Público --")
+    admin = token(await usuario_nivel(1))
+    origen_otro = {"Origin": f"https://{otro['subdominio']}.vecinos.zaris.com.ar"}
+
+    async def alta(titulo: str, **extra) -> int:
+        r = await cl.post(URL, json=nota(titulo, **extra), headers=admin)
+        return r.json().get("id_noticia", 0) if r.status_code == 201 else 0
+
+    publicada = await alta("pub publicada", publicacion="ahora", cuerpo="Texto **completo**.",
+                           enlace="https://x.gob.ar", enlace_texto="Ver más")
+    borrador = await alta("pub borrador")
+    programada = await alta("pub programada", publicacion="programada",
+                            fecha_publicacion=iso(datetime.now(timezone.utc) + timedelta(days=1)))
+    vencida = await alta("pub vencida", publicacion="ahora")
+    await sql("UPDATE noticia SET fecha_publicacion = now() - interval '2 days', "
+              "visible_hasta = now() - interval '1 day' WHERE id_noticia = :i", i=vencida)
+    baja = await alta("pub baja", publicacion="ahora")
+    await cl.put(f"{URL}/{baja}/estado", params={"activo": "false"}, headers=admin)
+
+    r = await cl.get(PUB, params={"limit": 50}, headers=ORIGEN_VEC)
+    ids = [n["id_noticia"] for n in r.json()] if r.status_code == 200 else []
+    check("listado público trae la publicada", publicada in ids, r.text[:200])
+    check("listado público no trae borrador, programada, vencida ni baja",
+          not {borrador, programada, vencida, baja} & set(ids), ids)
+    check("listado público sin cuerpo y con X-Total-Count",
+          r.status_code == 200 and "cuerpo" not in r.json()[0] and r.headers.get("x-total-count") is not None
+          and "X-Total-Count" in r.headers.get("access-control-expose-headers", ""), dict(r.headers))
+    check("listado público con Vary: Origin", "origin" in r.headers.get("vary", "").lower(), r.headers.get("vary"))
+    for nombre, i in (("borrador", borrador), ("programada", programada), ("vencida", vencida), ("baja", baja)):
+        r = await cl.get(f"{PUB}/{i}", headers=ORIGEN_VEC)
+        check(f"{nombre} por id: 404", r.status_code == 404, r.status_code)
+    r = await cl.get(f"{PUB}/{publicada}", headers=ORIGEN_VEC)
+    d = r.json() if r.status_code == 200 else {}
+    check("detalle público con cuerpo y enlace",
+          d.get("cuerpo") == "Texto **completo**." and d.get("enlace") == "https://x.gob.ar"
+          and d.get("enlace_texto") == "Ver más", r.text[:300])
+
+    cercana = await alta("pub cercana", publicacion="ahora")
+    await sql("UPDATE noticia SET fecha_publicacion = now() + interval '2 seconds' WHERE id_noticia = :i", i=cercana)
+    r = await cl.get(f"{PUB}/{cercana}", headers=ORIGEN_VEC)
+    check("programada en el pasado cercano: antes de su hora, 404", r.status_code == 404, r.status_code)
+    await asyncio.sleep(3)
+    r = await cl.get(f"{PUB}/{cercana}", headers=ORIGEN_VEC)
+    r2 = await cl.get(PUB, params={"limit": 50}, headers=ORIGEN_VEC)
+    check("programada en el pasado cercano se ve",
+          r.status_code == 200 and cercana in [n["id_noticia"] for n in r2.json()], r.status_code)
+
+    r = await cl.get(f"{PUB}/{publicada}", headers=origen_otro)
+    check("nota de otro municipio por id: 404", r.status_code == 404, r.status_code)
+    r = await cl.get(PUB, params={"limit": 50}, headers=origen_otro)
+    check("nota de otro municipio: fuera del listado",
+          r.status_code == 200 and publicada not in [n["id_noticia"] for n in r.json()], r.status_code)
+
+    for basura in ("abc", "1e3", "99999999999", "-1", "0"):
+        r = await cl.get(f"{PUB}/{basura}", headers=ORIGEN_VEC)
+        check(f"id basura «{basura}»: 404", r.status_code == 404, r.status_code)
+
+    habilitado = (await sql("SELECT habilitado FROM municipio_modulo WHERE id_municipio = :m "
+                            "AND modulo_codigo = 'noticias'", m=MUN))[0]["habilitado"]
+    try:
+        await sql("UPDATE municipio_modulo SET habilitado = FALSE WHERE id_municipio = :m "
+                  "AND modulo_codigo = 'noticias'", m=MUN)
+        invalidar_modulos(MUN)
+        r = await cl.get(PUB, headers=ORIGEN_VEC)
+        r2 = await cl.get(f"{PUB}/{publicada}", headers=ORIGEN_VEC)
+        check("módulo apagado: 404 en las dos rutas públicas", r.status_code == 404 and r2.status_code == 404,
+              f"{r.status_code} {r2.status_code}")
+    finally:
+        await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m "
+                  "AND modulo_codigo = 'noticias'", m=MUN, h=habilitado)
+        invalidar_modulos(MUN)
+
+
 async def main() -> int:
     print(f"DB_BARRERA={settings.DB_BARRERA}")
     storage.crear_signed_upload_url = _subida_falsa
@@ -247,6 +321,7 @@ async def main() -> int:
     cl = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://smoke.local", headers=ORIGEN_BO)
     try:
         await parte_backoffice(cl, otro["id_municipio"])
+        await parte_publica(cl, otro)
     finally:
         await cl.aclose()
         await limpiar()
