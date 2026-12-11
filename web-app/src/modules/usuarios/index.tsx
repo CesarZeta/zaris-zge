@@ -5,6 +5,7 @@ import { UsuariosLayout } from './UsuariosLayout'
 import { MaestroView } from './views/MaestroView'
 import { CatalogoModulosView } from './views/CatalogoModulosView'
 import { AccesosSuperView } from './views/AccesosSuperView'
+import { AccesosHistoriaClinicaView } from './views/AccesosHistoriaClinicaView'
 
 const Wrap = (Component: React.FC) => () => (
   <UsuariosLayout>
@@ -31,5 +32,6 @@ export const usuariosModule: ModuleManifest = {
     { path: 'permisos', element: RedirectMaestro, handle: { breadcrumb: 'usuarios' } },
     { path: 'modulos', element: Wrap(CatalogoModulosView), handle: { breadcrumb: 'usuarios · módulos' } },
     { path: 'accesos-super', element: Wrap(AccesosSuperView), handle: { breadcrumb: 'usuarios · registro del super administrador' } },
+    { path: 'accesos-historia-clinica', element: Wrap(AccesosHistoriaClinicaView), handle: { breadcrumb: 'usuarios · accesos a historias clínicas' } },
   ],
 }

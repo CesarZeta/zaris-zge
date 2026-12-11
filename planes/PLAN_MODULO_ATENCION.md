@@ -456,7 +456,7 @@ ubicacion Guardia). F5 depende de F4. F6 depende de F3 (llamados) y F4
 - Reactivacion del area Cultura + subareas + ubicaciones reales: dato de
   negocio que carga Cesar cuando arranque F2/F6.
 - Ficha clinica ampliada (motivo, diagnostico, antecedentes): etapa 2 de F5.
-- Etapa 2 HC: vista admin de `historia_clinica_acceso` (hoy por SQL); export PDF
+- Etapa 2 HC: ~~vista admin de `historia_clinica_acceso`~~ **HECHA 2026-12-11** (Usuarios → «Accesos a historias clínicas», solo el administrador); export PDF
   con log `origen='export'`; motivo obligatorio break-the-glass cuando quien
   consulta no atendio nunca al paciente; aviso al vecino en la PWA; panel HC
   dentro de `CumplirTurnoModal` si Salud lo pide.

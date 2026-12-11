@@ -230,6 +230,12 @@ Spec en [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](planes
 - **139b (datos):** marca `ofrecer_al_vecino` en los seis tipos por código (`aviso-obra`, `poda-arbol`, `inscripcion-profesional`, `exencion-tasas`, `permiso-espacio-publico`, `recurso-administrativo`), en todos los municipios que los tengan; no prende `exige_identidad_validada` en ninguno.
 - Reglas vivas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12.
 
+### Migraciones 160 + 160b — ayuda de «Accesos a historias clínicas» (`backend/migrations/160_ayuda_accesos_hc_pantalla.sql`, `160b_ayuda_accesos_hc_contenido.sql`)
+
+**Aplicadas en local y en prod el 2026-12-11, por MCP, antes del código.** Spec `planes/superpowers/specs/2026-12-11-accesos-historia-clinica-design.md`.
+- **160:** rehace los CHECK de la ayuda (los de la 156b) con la pantalla del personal `bo_accesos_hc` al final. Antes de aplicarla se comparó la restricción de prod con la local: solo difería en esa pantalla.
+- **160b:** dos preguntas de ZARIS para el administrador (`interno.usuarios.accesos_hc` y `…_resultado`) y la respuesta de `interno.turnos.historia_clinica` con dónde se ve el registro, solo si el texto era el original (md5 de prod con CRLF y de local con LF).
+
 ### Migración 159 — datos para la demostración: privacidad y violencia (`backend/migrations/159_demo_privacidad_violencia.sql`)
 
 **Aplicada en local y en prod el 2026-12-11, por MCP.** Pedido de César: completar lo que faltaba con datos de demostración.

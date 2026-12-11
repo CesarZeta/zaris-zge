@@ -18,6 +18,8 @@ const TABS = [
   { to: '/usuarios/modulos', slug: 'modulos', label: 'Catálogo de módulos' },
   // IT-01 F3: lo que hizo el super administrador en este municipio (solo lectura).
   { to: '/usuarios/accesos-super', slug: 'accesos-super', label: 'Registro del super administrador' },
+  // Quién consultó cada historia clínica (solo el administrador; spec 2026-12-11).
+  { to: '/usuarios/accesos-historia-clinica', slug: 'accesos-historia-clinica', label: 'Accesos a historias clínicas' },
 ]
 
 export function UsuariosLayout({ children }: { children: ReactNode }) {
