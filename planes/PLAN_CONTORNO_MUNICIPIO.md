@@ -433,16 +433,22 @@ El componente vive en el módulo Municipios y Config lo importa cross-module (me
   - Memoria `project_preguntas_arranque`: sacar el ítem del catálogo.
 - [ ] **Paso 4: commit y push.** `docs(it-01): contorno del municipio y catalogo de gobiernos locales en prod`.
 
-## Menores diferidos de la revisión final (2026-10-28)
+## Menores diferidos de la revisión final (2026-10-28) — resueltos el 2026-12-11
 
-Ninguno rompe. Movidos desde `ESTADO.md` el 2026-10-30.
+Ninguno rompía. Movidos desde `ESTADO.md` el 2026-10-30; resueltos el 2026-12-11, cada uno con su prueba
+en `backend/smoke_contorno.py` (`test_menor_*`, que fallaron antes del arreglo salvo donde se indica).
 
-- La fecha del origen se guarda en UTC (visto en prod: «cargado el 29/10» el 28 a la noche); usar la zona horaria del municipio.
-- Partes superpuestas no se unen (`unary_union`).
-- Huecos o partes que colapsan al redondear se descartan sin aviso.
-- El timeout del IGN (20 s) es por fase, no total.
-- `fna`/`fdc` del IGN de más de 200 caracteres darían un 422 de Pydantic.
-- `/geo/partidos` sin tildes no cubre mayúsculas acentuadas (Ñ, Á).
-- `ContornoMunicipio` dice «Todavía no tiene contorno» si el GET falla.
-- `guardar_config` no reactiva una fila de baja, y Maestros no bloquea dar de baja o renombrar la fila del contorno.
-- Faltan pruebas de `X-Municipio` falsificado y de `/super/municipios/{id}/contorno/previsualizar`.
+- **Fecha del origen en UTC:** ahora es la del día en la zona horaria del municipio (`municipios.zona_horaria`),
+  la pone solo `guardar_contorno`; la vista previa del IGN ya no trae fecha.
+- **Partes superpuestas:** las que se superponen o comparten un lado se unen (`unary_union`), con aviso.
+- **Huecos o partes que colapsan al redondear:** se siguen quitando, ahora con aviso (`_coordenadas`).
+- **Timeout del IGN:** 20 s para el pedido entero (`anyio.fail_after`), no por fase.
+- **`fna`/`fdc` de más de 200 caracteres:** se acotan a 200 al leerlos, así guardar el oficial no da 422.
+- **`/geo/partidos` con mayúsculas acentuadas:** no se reproducía (local y Supabase pasan «Á» a minúscula);
+  igual se sumaron a la lista que se pliega, para no depender de la configuración regional de la base.
+- **«Todavía no tiene contorno» si el GET falla:** ahora dice que no se pudo leer, con «Reintentar», y no
+  ofrece cargar uno encima (verificado en el navegador simulando la falla).
+- **`guardar_config` no reactivaba una fila de baja:** ahora la reactiva (también arregla el mismo caso en
+  Configuración → Identidad). Maestros no deja dar de baja ni renombrar las filas del contorno (422).
+- **Pruebas de `X-Municipio` falsificado y de `/super/municipios/{id}/contorno/previsualizar`:** sumadas
+  (la previsualización de la ficha ya andaba; el header ajeno se ignora).

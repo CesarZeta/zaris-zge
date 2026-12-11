@@ -5,7 +5,7 @@ Todo contorno que se guarde pasa por `normalizar_contorno`: el del IGN, el archi
 usuario y el del alta. El cliente nunca manda un contorno «ya depurado» que se guarde sin repasar.
 
 - Acepta Polygon, MultiPolygon, Feature, FeatureCollection y GeometryCollection de polígonos; varias
-  figuras se juntan en un MultiPolygon (sin unión geométrica).
+  figuras se juntan en un MultiPolygon, y las que se superponen o comparten un lado se unen (con aviso).
 - Rechaza con un mensaje para el usuario y un `paso` que coincide con la sección del instructivo:
   formato | metros | invertido | tipo | pais | tamano.
 - Simplifica (≈ 5 m), redondea a 5 decimales (≈ 1 m) y descarta, con aviso, las partes que la
@@ -165,6 +165,23 @@ def _redondear(anillo) -> list[list[float]]:
     return puntos
 
 
+def _coordenadas(partes: list[Polygon]) -> tuple[list, list[str]]:
+    """Las coordenadas redondeadas de cada parte. Una parte o un hueco que el redondeo deja con menos
+    de 3 puntos distintos se quita, y se avisa."""
+    coords: list = []
+    avisos: list[str] = []
+    for p in partes:
+        exterior = _redondear(p.exterior)
+        if len(exterior) < 4:
+            avisos.append("Se descartó una parte que al redondear quedó sin superficie.")
+            continue
+        huecos = [_redondear(i) for i in p.interiors]
+        if any(len(h) < 4 for h in huecos):
+            avisos.append("Se descartó un hueco que al redondear quedó sin superficie.")
+        coords.append([exterior] + [h for h in huecos if len(h) >= 4])
+    return coords, avisos
+
+
 def normalizar_contorno(entrada: str | bytes | dict, *, codigo_pais: str = "AR") -> ContornoNormalizado:
     """Depura un contorno. Cualquier cosa que no sirva sale como ContornoInvalido (422 con su paso),
     nunca como otra excepción (500)."""
@@ -222,13 +239,14 @@ def _normalizar(entrada: str | bytes | dict, codigo_pais: str) -> ContornoNormal
             partes.append(orient(simple, 1.0))
     if not partes:
         raise ContornoInvalido(f"El contorno es demasiado chico: no queda ninguna superficie. {COMO_ARMAR}", "tipo")
+    if len(partes) > 1 and not MultiPolygon(partes).is_valid:
+        unidas = shapely.unary_union(partes)
+        partes = [orient(g, 1.0) for g in getattr(unidas, "geoms", [unidas])
+                  if isinstance(g, Polygon) and not g.is_empty]
+        avisos.append("Había partes que se superponían o compartían un lado: se unieron.")
 
-    coords = []
-    for p in partes:
-        exterior = _redondear(p.exterior)
-        if len(exterior) < 4:
-            continue
-        coords.append([exterior] + [h for h in (_redondear(i) for i in p.interiors) if len(h) >= 4])
+    coords, avisos_redondeo = _coordenadas(partes)
+    avisos.extend(avisos_redondeo)
     if not coords:
         raise ContornoInvalido(f"El contorno es demasiado chico: no queda ninguna superficie. {COMO_ARMAR}", "tipo")
     geometria = ({"type": "Polygon", "coordinates": coords[0]} if len(coords) == 1
@@ -301,6 +319,13 @@ async def validar_origen(db: AsyncSession, o: OrigenIn, codigo_partido: Optional
         raise HTTPException(422, ORIGEN_AJENO)
 
 
+def _texto_ign(valor: Any) -> Optional[str]:
+    """Un dato de texto del IGN, acotado a 200 caracteres (el largo de OrigenIn)."""
+    if valor is None:
+        return None
+    return str(valor).strip()[:200] or None
+
+
 class IgnSinContorno(Exception):
     """El IGN respondió, pero no tiene un contorno para ese código (404 para el usuario)."""
 
@@ -316,8 +341,13 @@ def vista(c: ContornoNormalizado, origen: Optional[dict]) -> dict:
             "recuadro": c.recuadro, "avisos": c.avisos, "origen": origen, "zona": zona_desde_contorno(c)}
 
 
-def hoy() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
+async def hoy(db: AsyncSession, id_municipio: int) -> str:
+    """La fecha de hoy en la zona horaria del municipio (en UTC, un contorno cargado a la noche en
+    Argentina quedaba con la fecha del día siguiente)."""
+    fecha = await db.scalar(text(
+        "SELECT (NOW() AT TIME ZONE zona_horaria)::date FROM municipios WHERE id_municipio = :m"),
+        {"m": id_municipio})
+    return (fecha or datetime.now(timezone.utc).date()).isoformat()
 
 
 async def contorno_oficial_ign(codigo_georef: str, *, codigo_pais: str = "AR",
@@ -332,10 +362,15 @@ async def contorno_oficial_ign(codigo_georef: str, *, codigo_pais: str = "AR",
     propio = cliente is None
     cliente = cliente or httpx.AsyncClient(timeout=IGN_TIMEOUT_SEG, transport=TRANSPORTE_IGN)
     try:
-        r = await cliente.get(IGN_WFS, params=params)
+        # El timeout de httpx es por fase (conexión, cada lectura): un servidor que contesta de a poco lo
+        # estiraba sin tope. Este corta el pedido entero.
+        with anyio.fail_after(IGN_TIMEOUT_SEG):
+            r = await cliente.get(IGN_WFS, params=params)
         if r.status_code != 200:
             raise IgnNoResponde(f"El IGN respondió {r.status_code}")
         datos = r.json()
+    except TimeoutError:
+        raise IgnNoResponde(f"El IGN no respondió en {IGN_TIMEOUT_SEG:g} s") from None
     except (httpx.HTTPError, ValueError) as e:
         raise IgnNoResponde(str(e)[:200]) from None
     finally:
@@ -352,8 +387,10 @@ async def contorno_oficial_ign(codigo_georef: str, *, codigo_pais: str = "AR",
     except ContornoInvalido as e:
         raise IgnNoResponde(f"El IGN devolvió un contorno que no se pudo usar: {e.mensaje}") from None
     props = features[0].get("properties") or {}
-    origen = {"via": "ign", "codigo": codigo_georef, "nombre": props.get("fna"), "fuente": props.get("fdc"),
-              "fecha": hoy()}
+    # La fecha la pone guardar_contorno, con la zona horaria del municipio. Nombre y fuente se acotan al
+    # largo que acepta OrigenIn: si no, guardar lo que el IGN devolvió daba 422.
+    origen = {"via": "ign", "codigo": codigo_georef, "nombre": _texto_ign(props.get("fna")),
+              "fuente": _texto_ign(props.get("fdc"))}
     return c, origen
 
 
@@ -418,7 +455,7 @@ async def aviso_zona(db: AsyncSession, id_municipio: Optional[int], c: ContornoN
 async def guardar_contorno(db: AsyncSession, id_municipio: int, c: ContornoNormalizado, origen: dict) -> dict:
     """Guarda el contorno, su origen y la zona de búsqueda derivada. No commitea: lo hace el llamador
     junto con el registro de acceso, si corresponde."""
-    origen = {**origen, "fecha": hoy()}
+    origen = {**origen, "fecha": await hoy(db, id_municipio)}
     await guardar_config(db, CLAVE_LIMITE, json.dumps(c.geometria, separators=(",", ":")), id_municipio)
     await guardar_config(db, CLAVE_ORIGEN, json.dumps(origen, ensure_ascii=False), id_municipio)
     zona = zona_desde_contorno(c)

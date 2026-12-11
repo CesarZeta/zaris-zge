@@ -129,8 +129,11 @@ async def main() -> int:
         await cl.aclose()
         await sql("DELETE FROM configuracion_general WHERE clave = ANY(:c)", c=list(CLAVES_REDES))
         for f in antes:
+            # Un parámetro por columna: :c en clave y descripcion (tipos distintos) daba AmbiguousParameterError,
+            # y como el DELETE ya había corrido, la prueba borraba las redes que había (2026-12-11).
             await sql("INSERT INTO configuracion_general (clave, valor, tipo, descripcion, activo, id_municipio) "
-                      "VALUES (:c, :v, 'string', :c, TRUE, :m)", c=f["clave"], v=f["valor"], m=f["id_municipio"])
+                      "VALUES (:c, :v, 'string', :d, TRUE, :m)", c=f["clave"], v=f["valor"], d=f["clave"],
+                      m=f["id_municipio"])
 
     print(f"\n== {sum(RES)}/{len(RES)} OK ==")
     return 0 if all(RES) else 1

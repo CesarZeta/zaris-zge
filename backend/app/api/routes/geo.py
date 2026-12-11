@@ -165,7 +165,10 @@ async def listar_partidos(
         where.append("id_provincia = :ip")
         params["ip"] = id_provincia
     # Sin distinguir tildes: «rio cuarto» encuentra «Río Cuarto» (sin depender de la extensión unaccent).
-    sin_tildes = "translate(lower({}), 'áéíóúüñàèìòù', 'aeiouunaeiou')"
+    # Las mayúsculas acentuadas van en la lista: lower() las pasa a minúscula solo si la base tiene una
+    # configuración regional que lo haga (la de Supabase y la local sí; una base en «C», no).
+    sin_tildes = ("translate(lower({}), 'áéíóúüñàèìòùÁÉÍÓÚÜÑÀÈÌÒÙ', "
+                  "'aeiouunaeiouaeiouunaeiou')")
     for i, palabra in enumerate((q or "").split()):
         where.append(f"({sin_tildes.format('nombre')} LIKE {sin_tildes.format(f':p{i}')} "
                      f"OR {sin_tildes.format('nombre_completo')} LIKE {sin_tildes.format(f':p{i}')})")

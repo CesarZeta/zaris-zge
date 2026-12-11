@@ -50,7 +50,6 @@
 
 **Decisiones de negocio pendientes (César)**
 - 🟢 **Prueba de cierre — hallazgos resueltos** (detalle en [`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md`](planes/PLAN_MULTI_MUNICIPIO_F4_F5.md) → «Prueba de cierre — hallazgos»): el 6 sin pantalla previa por decisión de César (el super arranca en el municipio de la dirección, `4f9393c`, 2026-11-19); el 7 cerrado el 2026-11-19; el 10 y el 11, el 2026-12-10. Solo falta verificar con una sesión de super el mensaje de trámites (punto 3) y el alta real con el clonador nuevo (pregunta 4).
-- 🟢 **Contorno — 9 menores de la revisión final (2026-10-28), ninguno rompe:** lista en [`planes/PLAN_CONTORNO_MUNICIPIO.md`](planes/PLAN_CONTORNO_MUNICIPIO.md) → «Menores diferidos» (el más visible: la fecha del origen en UTC).
 - 🟡 **Botón de pánico de la PWA:** sin probar con el vecino de prueba (dispara una alerta REAL al COM). Las pruebas de vecino y funcionario están hechas (2026-10-12 y 2026-10-23).
 - 🟢 **Alta (2026-10-10):** la clave temporal del funcionario no vence si no la usa; la app de agentes no tiene «olvidé mi contraseña».
 - 🟠 **Atención — residuos del plan (§4):** "ocupación vs disponibilidad efectiva" en el BI de atención · etapa 2 de HC (vista admin de `historia_clinica_acceso`, break-the-glass, ficha ampliada) · walk-in de Guardia sin evento de Emergencias.
@@ -78,6 +77,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-11 (cierre del día):** los 9 menores del contorno resueltos (detalle en `planes/PLAN_CONTORNO_MUNICIPIO.md`); `guardar_config` reactiva una fila de baja; arreglada la prueba de redes, que al terminar borraba las redes que había.
 - **2026-12-11 (noche):** emergencias en «Mi resumen» del portal; redes sociales del municipio (Configuración → Identidad → portal, migs 158/158b); CUIL/CUIT solo con dígitos con CHECK (mig 157: 600 ciudadanos y 1 empresa); datos de demostración de privacidad y violencia (mig 159); los 10 menores de Noticias. Detalle en `HISTORIAL_MIGRACIONES.md` y en el spec de noticias.
 - **2026-12-11:** noticias del municipio en el portal (migs 156/156b/156c; spec `planes/superpowers/specs/2026-12-11-noticias-portal-design.md`) y ayuda de la app de agentes (migs 155/155b/155c).
 

@@ -401,15 +401,16 @@ _CLAVES_CONTORNO = {"geo_limite_geojson", "geo_limite_origen"}
 async def _rechazar_contorno(db: AsyncSession, tabla: str, data: dict, id_municipio: int,
                              id: Optional[int] = None) -> None:
     """El contorno se guarda solo con services/contorno.py, que lo depura y deriva la zona: escrito a
-    mano por acá quedaba sin validar (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.3)."""
+    mano por acá quedaba sin validar (planes/PLAN_CONTORNO_MUNICIPIO_DISENO.md §4.3). Vale para crear,
+    editar, renombrar (se mira la clave nueva y la que tenía la fila) y dar de baja."""
     if tabla != "configuracion_general":
         return
-    clave = data.get("clave")
-    if not clave and id is not None:
-        clave = await db.scalar(text(
+    claves = {data.get("clave")}
+    if id is not None:
+        claves.add(await db.scalar(text(
             "SELECT clave FROM configuracion_general WHERE id_config = :id AND id_municipio = :mun"),
-            {"id": id, "mun": id_municipio})
-    if clave in _CLAVES_CONTORNO:
+            {"id": id, "mun": id_municipio}))
+    if claves & _CLAVES_CONTORNO:
         raise HTTPException(status_code=422, detail=(
             "El contorno del municipio se carga desde Configuración → Sistema → Contorno del municipio, "
             "no a mano"))
@@ -849,6 +850,7 @@ async def baja_logica(
     _bloquear_si_read_only(tabla)
     await _autorizar_escritura(db, tabla, "baja", current_user, id_municipio=id_municipio, id=id)
     await _rechazar_baja_area_fija(db, tabla, id, id_municipio)
+    await _rechazar_contorno(db, tabla, {}, id_municipio, id)
     pk = cfg["pk"]
     fecha_mod = cfg["fecha_mod"]
     if not cfg.get("has_activo", True):

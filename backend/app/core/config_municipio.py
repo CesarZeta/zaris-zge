@@ -37,10 +37,13 @@ async def leer_configs(db: AsyncSession, claves: list[str], id_municipio: Option
 
 async def guardar_config(db: AsyncSession, clave: str, valor: str, id_municipio: int, tipo: str = "string") -> bool:
     """Guarda la clave del municipio: la actualiza o, si el municipio no la tiene (municipio nuevo o
-    vaciado), la crea con `tipo` y activa (guía de arranque, R3). Devuelve True."""
+    vaciado), la crea con `tipo` y activa (guía de arranque, R3). Una fila de baja se reactiva: guardar
+    un valor es ponerlo en uso, y leer_config ignora las de baja (el valor quedaba guardado sin efecto).
+    Devuelve True."""
     await db.execute(text("""
         INSERT INTO configuracion_general (clave, valor, tipo, descripcion, activo, id_municipio)
         VALUES (:clave, :valor, :tipo, :descripcion, TRUE, :mun)
-        ON CONFLICT (id_municipio, clave) DO UPDATE SET valor = EXCLUDED.valor, fecha_modificacion = NOW()"""),
+        ON CONFLICT (id_municipio, clave) DO UPDATE SET valor = EXCLUDED.valor, activo = TRUE,
+                                                        fecha_modificacion = NOW()"""),
         {"clave": clave, "valor": valor, "tipo": tipo, "descripcion": clave, "mun": id_municipio})
     return True

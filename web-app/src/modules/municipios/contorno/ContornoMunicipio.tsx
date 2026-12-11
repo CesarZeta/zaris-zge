@@ -121,7 +121,10 @@ export function ContornoMunicipio(props: Props) {
   const sinOficial = destino.modo === 'alta' && destino.idPartido == null
     ? 'Elegí el partido para traer su contorno oficial.'
     : 'Este municipio no tiene partido con código oficial: subí un archivo.'
-  const opciones = (!actual || reemplazando) && !previa
+  // Si no se pudo leer el guardado, no se sabe si hay contorno: ni «Todavía no tiene» ni las opciones de
+  // carga, que lo pisarían sin verlo.
+  const sinLeer = !esAlta && guardado.isError && guardado.data === undefined
+  const opciones = (!actual || reemplazando) && !previa && !sinLeer
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-contorno>
@@ -135,8 +138,19 @@ export function ContornoMunicipio(props: Props) {
           </div>
         </>
       )}
-      {!actual && !previa && !cargando && !guardado.isLoading && (
+      {!actual && !previa && !cargando && !guardado.isLoading && !sinLeer && (
         <p style={{ margin: 0, fontSize: 13, color: 'var(--fg-2)' }}>Todavía no tiene contorno.</p>
+      )}
+      {sinLeer && (
+        <div role="alert" data-contorno-sin-leer
+             style={{ padding: '10px 12px', borderRadius: 'var(--radius-md)', fontSize: 13, display: 'flex',
+                      gap: 10, alignItems: 'center', flexWrap: 'wrap',
+                      background: 'var(--surface-300)', borderLeft: '3px solid var(--color-error)', color: 'var(--fg-1)' }}>
+          <span>No se pudo leer el contorno guardado{guardado.error instanceof Error ? `: ${guardado.error.message}` : ''}.</span>
+          <Button type="button" disabled={guardado.isFetching} onClick={() => void guardado.refetch()}>
+            {guardado.isFetching ? 'Reintentando…' : 'Reintentar'}
+          </Button>
+        </div>
       )}
       {opciones && (
         <>

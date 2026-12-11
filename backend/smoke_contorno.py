@@ -799,6 +799,242 @@ async def test_api_cambio_partido_archivo() -> None:
         await _volver(C["id"], foto)
 
 
+# ── Menores diferidos de la revisión final (planes/PLAN_CONTORNO_MUNICIPIO.md) ───────────────
+
+def _cuadrado(x0: float, y0: float, lado: float) -> list:
+    return [[x0, y0], [x0 + lado, y0], [x0 + lado, y0 + lado], [x0, y0 + lado], [x0, y0]]
+
+
+async def test_menor_fecha_zona_municipio() -> None:
+    """La fecha del origen es la del municipio, no la de UTC. Con UTC+14 y UTC-12, a cualquier hora al
+    menos uno de los dos cae en otro día que UTC."""
+    C, _ = await _c_con_partido(None)
+    foto = await _foto(C["id"])
+    async with AsyncSessionLocal() as db:
+        zona_antes = await _escalar(db, "SELECT zona_horaria FROM municipios WHERE id_municipio = :m", {"m": C["id"]})
+    cuerpo = {"geojson": _fix("pergamino_ign.geojson"), "origen": {"via": "archivo", "archivo": "p.geojson"}}
+    try:
+        for zona in ("Etc/GMT-14", "Etc/GMT+12"):
+            async with AsyncSessionLocal() as db:
+                await db.execute(text("UPDATE municipios SET zona_horaria = :z WHERE id_municipio = :m"),
+                                 {"z": zona, "m": C["id"]})
+                await db.commit()
+                esperada = str(await _escalar(db, "SELECT (NOW() AT TIME ZONE :z)::date", {"z": zona}))
+            async with _cliente() as c:
+                r = await c.put("/api/v1/contorno", headers=_token(C["n1"], C["id"]), json=cuerpo)
+            fecha = json.loads((await _foto(C["id"])).get("geo_limite_origen") or "{}").get("fecha")
+            check(f"fecha del origen en la zona del municipio ({zona})", r.status_code == 200 and fecha == esperada,
+                  f"{r.status_code} {fecha} ≠ {esperada}")
+    finally:
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("UPDATE municipios SET zona_horaria = :z WHERE id_municipio = :m"),
+                             {"z": zona_antes, "m": C["id"]})
+            await db.commit()
+        await _volver(C["id"], foto)
+
+
+async def test_menor_partes_superpuestas() -> None:
+    from shapely.geometry import shape
+    from app.services.contorno import normalizar_contorno
+    fc = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [_cuadrado(-60.6, -33.9, 0.1)]}},
+        {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [_cuadrado(-60.55, -33.85, 0.1)]}},
+    ]}
+    c = normalizar_contorno(fc)
+    check("dos partes superpuestas se unen en una", c.partes == 1 and c.geometria["type"] == "Polygon",
+          (c.geometria["type"], c.partes))
+    check("el resultado es un contorno válido", shape(c.geometria).is_valid)
+    check("la unión se avisa", any("superpon" in a for a in c.avisos), c.avisos)
+    lado = {"type": "MultiPolygon", "coordinates": [[_cuadrado(-60.6, -33.9, 0.1)], [_cuadrado(-60.5, -33.9, 0.1)]]}
+    c = normalizar_contorno(lado)
+    check("dos partes que comparten un lado también se unen", c.partes == 1 and shape(c.geometria).is_valid,
+          (c.partes, shape(c.geometria).is_valid))
+    separadas = normalizar_contorno(_fix("dos_partes.geojson"))
+    check("dos partes separadas siguen siendo dos, sin aviso", separadas.partes == 2
+          and not any("superpon" in a for a in separadas.avisos), (separadas.partes, separadas.avisos))
+
+
+async def test_menor_redondeo_avisa() -> None:
+    from shapely.geometry import Polygon
+    from app.services.contorno import _coordenadas
+    hueco_minimo = [(-60.55, -33.85), (-60.549996, -33.85), (-60.549996, -33.849996), (-60.55, -33.85)]
+    con_hueco = Polygon(_cuadrado(-60.6, -33.9, 0.1), [hueco_minimo])
+    parte_minima = Polygon([(-60.0, -33.0), (-59.999996, -33.0), (-59.999996, -32.999996)])
+    coords, avisos = _coordenadas([con_hueco, parte_minima])
+    check("el hueco y la parte que el redondeo deja sin superficie se quitan",
+          len(coords) == 1 and len(coords[0]) == 1, coords and [len(p) for p in coords])
+    check("y se avisa cada uno", len(avisos) == 2, avisos)
+
+
+async def test_menor_ign_timeout_total() -> None:
+    """El tope del IGN es para todo el pedido, no por fase: un servidor que contesta despacio, sin cortar
+    nunca una fase, igual se corta."""
+    import asyncio as aio
+    import time
+    import httpx
+    import app.services.contorno as ct
+
+    async def lento(_r):
+        await aio.sleep(1.5)
+        return httpx.Response(200, text=_fix("pergamino_ign.geojson"), headers={"content-type": "application/json"})
+    C, _ = await _c_con_partido(PERGAMINO)
+    _ign(lento)
+    tope = ct.IGN_TIMEOUT_SEG
+    ct.IGN_TIMEOUT_SEG = 0.5
+    try:
+        t0 = time.monotonic()
+        async with _cliente() as c:
+            r = await c.get("/api/v1/contorno/oficial", headers=_token(C["n1"], C["id"]))
+        dt = time.monotonic() - t0
+        check("pasado el tope total → 502, sin esperar al IGN", r.status_code == 502 and dt < 1.4,
+              f"{r.status_code} {dt:.2f} s")
+    finally:
+        ct.IGN_TIMEOUT_SEG = tope
+        _ign_off()
+        await _volver(C["id"], await _foto(C["id"]))
+
+
+async def test_menor_ign_nombre_largo() -> None:
+    import httpx
+    datos = json.loads(_fix("pergamino_ign.geojson"))
+    for f in datos["features"]:
+        f.setdefault("properties", {}).update({"fna": "Municipio " + "x" * 300, "fdc": "Fuente " + "y" * 300})
+    C, _ = await _c_con_partido(PERGAMINO)
+    foto = await _foto(C["id"])
+    _ign(lambda _r: httpx.Response(200, json=datos))
+    try:
+        h1 = _token(C["n1"], C["id"])
+        async with _cliente() as c:
+            r = await c.get("/api/v1/contorno/oficial", headers=h1)
+            o = r.json().get("origen") or {} if r.status_code == 200 else {}
+            check("nombre y fuente del IGN acotados a 200", r.status_code == 200
+                  and len(o.get("nombre") or "") <= 200 and len(o.get("fuente") or "") <= 200,
+                  f"{r.status_code} {len(o.get('nombre') or '')}")
+            r = await c.put("/api/v1/contorno", headers=h1,
+                            json={"geojson": json.dumps(r.json()["geometria"]) if r.status_code == 200 else "{}",
+                                  "origen": o})
+            check("y se guardan con ese origen (no 422)", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+    finally:
+        _ign_off()
+        await _volver(C["id"], foto)
+
+
+async def test_menor_partidos_mayusculas() -> None:
+    C = await _municipio_c()
+    h = _token(C["n2"], C["id"])
+    async with AsyncSessionLocal() as db:
+        fila = (await db.execute(text(
+            "SELECT id_provincia, nombre FROM partidos WHERE activo AND nombre ~ '^[ÁÉÍÓÚÑ]' "
+            "ORDER BY nombre LIMIT 1"))).first()
+        cba = await _escalar(db, "SELECT id_provincia FROM provincias WHERE codigo_georef = '14'")
+    check("hay un partido que empieza con mayúscula acentuada", fila is not None)
+    if not fila:
+        return
+    import unicodedata
+    sin_tildes = "".join(ch for ch in unicodedata.normalize("NFD", fila.nombre.lower())
+                         if unicodedata.category(ch) != "Mn")
+    async with _cliente() as c:
+        for q in (sin_tildes, fila.nombre.upper()):
+            r = await c.get("/api/v1/geo/partidos", params={"id_provincia": fila.id_provincia, "q": q}, headers=h)
+            check(f"q={q!r} encuentra {fila.nombre!r}",
+                  r.status_code == 200 and fila.nombre in [f["nombre"] for f in r.json()], r.text[:200])
+        r = await c.get("/api/v1/geo/partidos", params={"id_provincia": cba, "q": "RÍO CUARTO"}, headers=h)
+        check("q en mayúsculas con tilde (RÍO CUARTO) encuentra Río Cuarto",
+              r.status_code == 200 and "Río Cuarto" in [f["nombre"] for f in r.json()], r.text[:200])
+
+
+async def test_menor_maestros_baja_y_renombre() -> None:
+    C, _ = await _c_con_partido(None)
+    foto = await _foto(C["id"])
+    h1 = _token(C["n1"], C["id"])
+    cuerpo = {"geojson": _fix("pergamino_ign.geojson"), "origen": {"via": "archivo", "archivo": "p.geojson"}}
+    try:
+        async with _cliente() as c:
+            await c.put("/api/v1/contorno", headers=h1, json=cuerpo)
+            async with AsyncSessionLocal() as db:
+                ids = {r.clave: r.id_config for r in (await db.execute(text(
+                    "SELECT clave, id_config FROM configuracion_general WHERE id_municipio = :m "
+                    "AND clave IN ('geo_limite_geojson', 'geo_limite_origen')"), {"m": C["id"]})).fetchall()}
+            r = await c.delete(f"/api/v1/admin/configuracion_general/{ids['geo_limite_geojson']}", headers=h1)
+            check("Maestros: dar de baja el contorno → 422", r.status_code == 422 and "Contorno" in r.text,
+                  f"{r.status_code} {r.text[:200]}")
+            r = await c.put(f"/api/v1/admin/configuracion_general/{ids['geo_limite_origen']}", headers=h1,
+                            json={"clave": "otra_clave_cualquiera"})
+            check("Maestros: renombrar el origen → 422", r.status_code == 422 and "Contorno" in r.text,
+                  f"{r.status_code} {r.text[:200]}")
+            r = await c.put(f"/api/v1/admin/configuracion_general/{ids['geo_limite_geojson']}", headers=h1,
+                            json={"activo": False})
+            check("Maestros: baja por edición → 422", r.status_code == 422, f"{r.status_code} {r.text[:200]}")
+            async with AsyncSessionLocal() as db:
+                await db.execute(text("UPDATE configuracion_general SET activo = FALSE WHERE id_config = ANY(:i)"),
+                                 {"i": list(ids.values())})
+                await db.commit()
+            r = await c.put("/api/v1/contorno", headers=h1, json=cuerpo)
+            vals = await _foto(C["id"])
+            check("guardar reactiva una fila que estaba de baja", r.status_code == 200
+                  and bool(vals.get("geo_limite_geojson")) and bool(vals.get("geo_limite_origen")),
+                  f"{r.status_code} {list(vals)}")
+    finally:
+        async with AsyncSessionLocal() as db:   # si el renombre pasó (el error), no ensucia las siguientes
+            await db.execute(text("DELETE FROM configuracion_general WHERE id_municipio = :m "
+                                  "AND clave = 'otra_clave_cualquiera'"), {"m": C["id"]})
+            await db.commit()
+        await _volver(C["id"], foto)
+
+
+async def test_menor_x_municipio_falsificado() -> None:
+    """Un administrador que manda X-Municipio de otro municipio sigue operando sobre el suyo."""
+    C, _ = await _c_con_partido(None)
+    foto = await _foto(C["id"])
+    try:
+        async with AsyncSessionLocal() as db:
+            sa_antes = await _escalar(db, "SELECT md5(coalesce(valor, '')) FROM configuracion_general "
+                                          "WHERE id_municipio = 1 AND clave = 'geo_limite_geojson'")
+        h1 = {**_token(C["n1"], C["id"]), "X-Municipio": "1"}
+        async with _cliente() as c:
+            r = await c.put("/api/v1/contorno", headers=h1,
+                            json={"geojson": _fix("pergamino_ign.geojson"), "origen": {"via": "archivo", "archivo": "p"}})
+            r2 = await c.get("/api/v1/contorno", headers=h1)
+        async with AsyncSessionLocal() as db:
+            sa_despues = await _escalar(db, "SELECT md5(coalesce(valor, '')) FROM configuracion_general "
+                                            "WHERE id_municipio = 1 AND clave = 'geo_limite_geojson'")
+        check("con X-Municipio ajeno el guardado va a su municipio", r.status_code == 200
+              and bool((await _foto(C["id"])).get("geo_limite_geojson")), f"{r.status_code} {r.text[:200]}")
+        check("y el del otro municipio no cambia", sa_antes == sa_despues)
+        cv = (r2.json() or {}).get("contorno") if r2.status_code == 200 else None
+        check("la lectura también es la de su municipio",
+              bool(cv) and abs(cv["recuadro"]["oeste"] - SAN_ANDRES_ENCUADRE["oeste"]) > 0.5, cv and cv["recuadro"])
+    finally:
+        await _volver(C["id"], foto)
+
+
+async def test_menor_previsualizar_ficha() -> None:
+    C, _ = await _c_con_partido(None)
+    foto = await _foto(C["id"])
+    fix = _fix("pergamino_ign.geojson")
+    try:
+        async with AsyncSessionLocal() as db:
+            hs = await _super_headers(db)
+        async with _cliente() as c:
+            url = f"/api/v1/super/municipios/{C['id']}/contorno/previsualizar"
+            r = await c.post(url, headers=hs, json={"geojson": fix, "archivo": "p.geojson"})
+            v = r.json() if r.status_code == 200 else {}
+            check("super: previsualizar desde la ficha → 200 con el resumen", r.status_code == 200
+                  and v.get("partes") == 1 and (v.get("origen") or {}).get("archivo") == "p.geojson"
+                  and "aviso_zona" in v, f"{r.status_code} {r.text[:200]}")
+            check("previsualizar desde la ficha no guarda", not (await _foto(C["id"])).get("geo_limite_geojson"))
+            r = await c.post(url, headers=_token(C["n1"], C["id"]), json={"geojson": fix})
+            check("un administrador del municipio → 403", r.status_code == 403, f"{r.status_code}")
+            r = await c.post(url, headers=hs, json={"geojson": _fix("linea.geojson")})
+            check("un archivo que no sirve → 422 con su paso", r.status_code == 422 and r.json().get("paso") == "tipo",
+                  f"{r.status_code} {r.text[:200]}")
+            r = await c.post("/api/v1/super/municipios/999999999/contorno/previsualizar", headers=hs,
+                             json={"geojson": fix})
+            check("un municipio que no existe → 404", r.status_code == 404, f"{r.status_code}")
+    finally:
+        await _volver(C["id"], foto)
+
+
 PRUEBAS = {f.__name__.removeprefix("test_"): f for f in (
     test_catalogo_completo, test_catalogo_codigos, test_catalogo_sin_huerfanos_de_reclamos,
     test_catalogo_bajas_sin_municipio, test_geo_partidos_q,
@@ -810,6 +1046,9 @@ PRUEBAS = {f.__name__.removeprefix("test_"): f for f in (
     test_ign_ok, test_ign_respuesta_no_json, test_ign_vacio, test_ign_timeout, test_ign_sin_partido, test_ign_geometria_vacia,
     test_api_guardar_y_zona, test_api_aviso_zona, test_api_guards, test_api_admin_tablas_bloquea,
     test_api_alta_contorno, test_api_alta_no_copia_contorno_modelo, test_api_quitar, test_api_cambio_partido_ign, test_api_cambio_partido_archivo,
+    test_menor_fecha_zona_municipio, test_menor_partes_superpuestas, test_menor_redondeo_avisa,
+    test_menor_ign_timeout_total, test_menor_ign_nombre_largo, test_menor_partidos_mayusculas,
+    test_menor_maestros_baja_y_renombre, test_menor_x_municipio_falsificado, test_menor_previsualizar_ficha,
 )}
 
 
