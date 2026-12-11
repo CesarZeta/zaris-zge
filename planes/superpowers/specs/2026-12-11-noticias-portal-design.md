@@ -199,3 +199,29 @@ Orden de las tareas y fases; nombres de componentes; detalle del algoritmo de la
 definido; cómo se ve exactamente la vista previa; textos de las preguntas de ayuda; política de caché
 del endpoint público (si se cachea, con `Vary: Origin`; nunca una respuesta de un municipio servida a
 otro).
+
+## Ejecución (2026-12-11)
+
+Hecho en una sesión, en prod el mismo día. Decisiones de Claude durante la construcción (para revisar):
+
+- El formulario largo **no se cierra antes de la respuesta** al guardar: espera con «Guardando…» y vuelve al listado al confirmar; cerrarlo antes perdería lo escrito ante un 422.
+- **Cambios sin guardar:** además de `useBlocker` (salidas internas), una convención nueva del shell, `window.zarisConfirmarSalida`, porque el menú lateral cambia el `#` del iframe desde afuera y el router no lo puede frenar (CLAUDE.md §14).
+- El formulario se llena con **la lectura hecha al abrir la nota**, no con la copia de la caché (si otra persona la editó, se guardaría encima lo viejo).
+- La **foto de la nota completa se ve entera** (sin recortar, alto máximo 80 % de la pantalla); solo las tarjetas del listado tienen proporción fija.
+- Un enlace del texto **sin dirección completa** (lo que deja el botón «Enlace» si no se completa) da 422.
+- **8 preguntas** de ayuda en vez de 7 (se sumó «¿Cómo pongo negritas o enlaces?»); dos dicen que un cambio puede tardar hasta un minuto en verse (la API pública cachea 60 s).
+- Botón «Listado» en el panel de búsqueda (estándar §15).
+- La **subida real de la foto** no se probó en local (el Storage local es el de prod): queda para el primer uso en prod.
+
+Pendientes menores (de la revisión final, sin corregir):
+
+- Fotos subidas y no guardadas (cancelar, «Quitar foto», cambiarla antes de guardar) quedan huérfanas en `config-assets`.
+- El backoffice muestra y carga fechas en la hora del navegador, no fija en la de Argentina.
+- Editar una nota programada abierta antes de su hora y guardada después da «La fecha programada ya pasó» sin haber tocado la fecha.
+- Después de guardar, el listado vuelve sin la búsqueda aplicada.
+- «Ver más noticias» del portal saltea una página si se reintenta tras un error; un alta entre páginas duplica una fila.
+- `#/noticias/abc` abre «Nueva noticia» en vez de «No se encontró la noticia».
+- La tarjeta de la vista previa (16:9) no es igual a la del portal (alto fijo).
+- La columna Estado del listado no se ordena.
+- La lista de faltantes del formulario no se anuncia a lectores de pantalla.
+- Una dirección con «)» (Wikipedia) en un enlace del texto se corta en el primer «)».
