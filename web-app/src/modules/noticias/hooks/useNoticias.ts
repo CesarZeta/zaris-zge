@@ -17,6 +17,9 @@ export function useNoticia(id: number | null) {
     queryKey: ['noticias', 'una', id],
     queryFn: () => obtenerNoticia(id as number),
     enabled: id != null,
+    // El formulario se llena con la lectura hecha al abrirlo (FormView, isFetchedAfterMount): sin esto, con
+    // el staleTime global de 30 s, no se relee y la pantalla queda esperando.
+    refetchOnMount: 'always',
   })
 }
 

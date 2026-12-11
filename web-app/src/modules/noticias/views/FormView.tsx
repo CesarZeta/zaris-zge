@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { ConfirmModal } from '../../agenda/components/ConfirmModal'
 import { EditorTexto } from '../components/EditorTexto'
@@ -75,18 +75,53 @@ export function FormView() {
   const [subiendo, setSubiendo] = useState(false)
   const [errorFoto, setErrorFoto] = useState<string | null>(null)
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
-  const [confirmar, setConfirmar] = useState<null | 'baja' | 'salir'>(null)
+  const [confirmar, setConfirmar] = useState<null | 'baja'>(null)
   const inputFoto = useRef<HTMLInputElement>(null)
 
-  // Hidrata una sola vez por nota: un refetch en segundo plano no pisa lo que se está escribiendo.
-  const hidratada = useRef<number | null>(null)
+  // Hidrata una sola vez por nota y con la lectura hecha al abrirla (no con la copia de la caché: si otra
+  // persona la editó, se guardaría encima lo viejo). Un refetch posterior no pisa lo que se está escribiendo.
+  // (Ajuste de estado durante el render, el patrón de React para «cuando cambia un dato, reiniciar el estado».)
+  const [hidratadaId, setHidratadaId] = useState<number | null>(null)
+  if (existente.data && existente.isFetchedAfterMount && hidratadaId !== existente.data.id_noticia) {
+    setHidratadaId(existente.data.id_noticia)
+    setForm(desdeNoticia(existente.data))
+    setSucio(false)
+  }
+
+  // Con cambios sin guardar, cualquier salida de la pantalla pide confirmación. Dos caminos:
+  // - las navegaciones del propio módulo («Volver al listado», «atrás» del router): useBlocker;
+  // - las del shell (menú lateral, «Mi perfil», shellNavigate): el router no las puede frenar porque
+  //   cambian el # del iframe desde afuera, así que el shell pregunta antes a `window.zarisConfirmarSalida`
+  //   (CLAUDE.md §14) y sigue solo si se confirma.
+  // `sucioRef` y no `sucio`: al guardar se navega en el mismo evento, antes de que llegue el estado nuevo.
+  const sucioRef = useRef(false)
+  useEffect(() => { sucioRef.current = sucio }, [sucio])
+  const bloqueo = useBlocker(({ currentLocation, nextLocation }) =>
+    sucioRef.current && currentLocation.pathname !== nextLocation.pathname)
+  const [salidaShell, setSalidaShell] = useState<(() => void) | null>(null)
   useEffect(() => {
-    if (existente.data && hidratada.current !== existente.data.id_noticia) {
-      hidratada.current = existente.data.id_noticia
-      setForm(desdeNoticia(existente.data))
+    if (!sucio) return
+    const w = window as Window & { zarisConfirmarSalida?: (seguir: () => void) => void }
+    w.zarisConfirmarSalida = (seguir) => setSalidaShell(() => seguir)
+    return () => { delete w.zarisConfirmarSalida }
+  }, [sucio])
+
+  function confirmarSalida() {
+    if (salidaShell) {
+      const seguir = salidaShell
+      setSalidaShell(null)
+      sucioRef.current = false
       setSucio(false)
+      seguir()
+    } else {
+      bloqueo.proceed?.()
     }
-  }, [existente.data])
+  }
+
+  function cancelarSalida() {
+    setSalidaShell(null)
+    if (bloqueo.state === 'blocked') bloqueo.reset?.()
+  }
 
   // Aviso del navegador si se cierra la pestaña con cambios sin guardar.
   useEffect(() => {
@@ -131,6 +166,7 @@ export function FormView() {
     }
     guardar.mutate({ id: idNoticia, datos }, {
       onSuccess: (n) => {
+        sucioRef.current = false
         setSucio(false)
         push({ kind: 'success', title: idNoticia == null ? 'Noticia creada' : 'Noticia guardada', body: n.titulo })
         navigate('/noticias')
@@ -148,7 +184,7 @@ export function FormView() {
     })
   }
 
-  if (idNoticia != null && existente.isLoading) return <div className={s.pagina}><p className={s.nota_muted}>Cargando…</p></div>
+  if (idNoticia != null && !existente.isError && hidratadaId !== idNoticia) return <div className={s.pagina}><p className={s.nota_muted}>Cargando…</p></div>
   if (idNoticia != null && existente.isError) {
     return (
       <div className={s.pagina}>
@@ -169,7 +205,7 @@ export function FormView() {
           {actual ? <PastillaEstado estado={actual.estado} /> : null}
         </div>
         <button type="button" className={s.btnContorno}
-                onClick={() => (sucio ? setConfirmar('salir') : navigate('/noticias'))}>
+                onClick={() => navigate('/noticias')}>
           Volver al listado
         </button>
       </header>
@@ -293,13 +329,13 @@ export function FormView() {
         onCancel={() => setConfirmar(null)}
       />
       <ConfirmModal
-        open={confirmar === 'salir'}
+        open={bloqueo.state === 'blocked' || salidaShell != null}
         title="Salir sin guardar"
         message="Hay cambios sin guardar. Si salís, se pierden."
         confirmLabel="Salir sin guardar"
         danger
-        onConfirm={() => { setSucio(false); navigate('/noticias') }}
-        onCancel={() => setConfirmar(null)}
+        onConfirm={confirmarSalida}
+        onCancel={cancelarSalida}
       />
     </div>
   )

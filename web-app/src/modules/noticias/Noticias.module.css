@@ -128,7 +128,8 @@
   background: var(--surface-100); border: 1px solid var(--border-primary); border-radius: var(--radius-lg);
   padding: 12px; display: flex; flex-direction: column; gap: 6px;
 }
-.notaImg { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-md); }
+/* La nota completa muestra la foto entera (un volante vertical no se recorta); solo la tarjeta tiene proporción fija. */
+.notaImg { width: 100%; height: auto; max-height: 80vh; object-fit: contain; border-radius: var(--radius-md); }
 .notaTitulo { margin: 0; font-family: var(--font-display); font-size: 18px; color: var(--fg-1); }
 .notaTexto { font-size: 14px; line-height: 1.55; color: var(--fg-1); overflow-wrap: anywhere; }
 .notaTexto p { margin: 0 0 10px; }

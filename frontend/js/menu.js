@@ -476,19 +476,41 @@
   }
 
   // ── Shell navigation (iframe) ─────────────────────────────────
-  window.shellNavigate = function (url) {
+  // Un módulo con cambios sin guardar expone `window.zarisConfirmarSalida(seguir)` en su documento (CLAUDE.md
+  // §14): el shell se lo pregunta antes de cambiar el iframe y el módulo llama a `seguir` solo si la persona
+  // confirma. Sin la función (o si el iframe no es accesible) se navega directo.
+  function _salirDelModulo(seguir) {
     const frame = document.getElementById('module-frame');
-    if (frame) frame.src = url || 'web-app/dist/index.html#/dashboard';
-    _marcarItemDe(url);  // un salto entre módulos (ej. «Abrir» desde Interacciones) marca el destino
+    try {
+      const w = frame && frame.contentWindow;
+      if (w && typeof w.zarisConfirmarSalida === 'function') {
+        w.zarisConfirmarSalida(seguir);
+        return;
+      }
+    } catch (e) { /* otro origen: se navega directo */ }
+    seguir();
+  }
+
+  window.shellNavigate = function (url) {
+    _salirDelModulo(function () {
+      const frame = document.getElementById('module-frame');
+      if (frame) frame.src = url || 'web-app/dist/index.html#/dashboard';
+      _marcarItemDe(url);  // un salto entre módulos (ej. «Abrir» desde Interacciones) marca el destino
+    });
   };
 
-  // Handler para links del sidebar plano (nav-flat__item) y legacy (nav__link).
+  // Handler para links del sidebar plano (nav-flat__item) y legacy (nav__link). La marca del ítem la pone
+  // shellNavigate cuando la navegación sigue (con cambios sin guardar, el módulo puede frenarla).
   document.querySelectorAll('.nav-flat__item[href], .nav__link[href]').forEach(link => {
     link.addEventListener('click', function (e) {
       e.preventDefault();
-      document.querySelectorAll('.nav-flat__item, .nav__link').forEach(l => l.classList.remove('active'));
-      link.classList.add('active');
-      window.shellNavigate(link.getAttribute('href'));
+      const href = link.getAttribute('href');
+      _salirDelModulo(function () {
+        document.querySelectorAll('.nav-flat__item, .nav__link').forEach(l => l.classList.remove('active'));
+        link.classList.add('active');
+        const frame = document.getElementById('module-frame');
+        if (frame) frame.src = href;
+      });
     });
   });
 

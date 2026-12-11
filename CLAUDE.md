@@ -466,7 +466,9 @@ declare global { interface Window { shellNavigate?: (url: string) => void } }
 window.parent?.shellNavigate?.('frontend/mi-otro-modulo.html')
 ```
 
-Usar este patrón en breadcrumbs, botones "← Inicio" y cualquier enlace inter-módulo. Nunca usar `window.location.href` directo — rompe el shell. Desde 2026-12-05 `shellNavigate` también marca en el menú lateral el ítem del módulo de destino (`_marcarItemDe` de `menu.js`, el mismo criterio que los links profundos): un salto como «Abrir» desde Interacciones deja marcado Reclamos, Trámites o Emergencias. Si se edita `menu.js`, bumpear su `?v=` en `index.html`.
+Usar este patrón en breadcrumbs, botones "← Inicio" y cualquier enlace inter-módulo. Nunca usar `window.location.href` directo — rompe el shell.
+
+**Cambios sin guardar (2026-12-11):** el menú lateral y `shellNavigate` cambian el `#` del iframe desde afuera, y `useBlocker` de React Router no puede frenar ese salto. Un módulo con un formulario sin guardar publica en su documento `window.zarisConfirmarSalida(seguir)` mientras haya cambios (y la borra al guardar o al desmontar): el shell (`_salirDelModulo` de `menu.js`) la llama antes de cambiar el iframe, el módulo muestra su propia confirmación y llama a `seguir` solo si la persona acepta. Las salidas internas del módulo siguen con `useBlocker`. Referencia: `web-app/src/modules/noticias/views/FormView.tsx`. Desde 2026-12-05 `shellNavigate` también marca en el menú lateral el ítem del módulo de destino (`_marcarItemDe` de `menu.js`, el mismo criterio que los links profundos): un salto como «Abrir» desde Interacciones deja marcado Reclamos, Trámites o Emergencias. Si se edita `menu.js`, bumpear su `?v=` en `index.html`.
 
 ### Guard de sesión del shell — DEBE ir en `<head>`, ANTES del iframe
 
