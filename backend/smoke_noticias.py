@@ -179,6 +179,11 @@ async def parte_backoffice(cl: httpx.AsyncClient, otro: int) -> None:
     check("enlace http en el texto: 422", r.status_code == 422, r.status_code)
     r = await cl.post(URL, json=nota("https", cuerpo="Ver [x](https://a.com) y **más**"), headers=admin)
     check("enlace https en el texto: 201", r.status_code == 201, r.text[:300])
+    r = await cl.post(URL, json=nota("vacío", cuerpo="Ver [texto del enlace](https://)"), headers=admin)
+    check("enlace del texto sin dirección (lo que deja el botón sin completar): 422", r.status_code == 422,
+          r.status_code)
+    r = await cl.post(URL, json=nota("espacio", cuerpo="Ver [x](https://a.com con espacio)"), headers=admin)
+    check("enlace del texto con espacios en la dirección: 422", r.status_code == 422, r.status_code)
     r = await cl.post(URL, json=nota("enlace", enlace="http://a.com"), headers=admin)
     check("enlace de la nota http: 422", r.status_code == 422, r.status_code)
     r = await cl.post(URL, json=nota("x" * 121), headers=admin)

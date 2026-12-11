@@ -29,13 +29,16 @@ VISIBLE_SQL = ("n.activo AND n.publicada AND n.fecha_publicacion <= now() "
 
 # Un enlace de la marca: [texto](url). La URL tiene que empezar con https:// (el portal dibuja como
 # texto cualquier otro; acá se rechaza para que quien carga lo vea antes de publicar).
-_ENLACE = re.compile(r"\[[^\]\n]+\]\(([^)\s]*)\)")
+_ENLACE = re.compile(r"\[[^\]\n]+\]\(([^)\n]*)\)")
+# La misma dirección que acepta el parser del portal (marcaNoticia.ts): https:// y algo más, sin espacios.
+_URL_VALIDA = re.compile(r"https://[^\s)]+")
 
 
 def validar_cuerpo(cuerpo: str) -> None:
     for m in _ENLACE.finditer(cuerpo or ""):
-        if not m.group(1).startswith("https://"):
-            raise HTTPException(422, "Los enlaces del texto tienen que empezar con https://")
+        if not _URL_VALIDA.fullmatch(m.group(1)):
+            raise HTTPException(422, "Cada enlace del texto necesita una dirección completa, sin espacios, "
+                                     "que empiece con https://")
 
 
 def es_imagen_noticia_de(ruta: str, id_municipio: int) -> bool:
