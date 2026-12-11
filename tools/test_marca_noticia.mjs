@@ -64,6 +64,7 @@ test('la copia del portal es idéntica', (t) => {
     t.skip('zaris-vecinos/src/lib/marcaNoticia.ts no existe todavía')
     return
   }
-  const propia = readFileSync(join(aqui, '..', 'web-app', 'src', 'lib', 'marcaNoticia.ts'), 'utf8')
-  assert.equal(readFileSync(vecinos, 'utf8'), propia)
+  // Sin los finales de línea: git en Windows (autocrlf) puede dejar CRLF en una copia y LF en la otra.
+  const leer = (ruta) => readFileSync(ruta, 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(leer(vecinos), leer(join(aqui, '..', 'web-app', 'src', 'lib', 'marcaNoticia.ts')))
 })
