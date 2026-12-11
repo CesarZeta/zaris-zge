@@ -297,7 +297,7 @@ async def seed_ciudadanos(db: AsyncSession):
         # Construir cuil si no viene
         if not cuil_raw or len(cuil_raw) < 11:
             cuil_raw = f"20{doc_nro}{'5' if sexo == 'femenino' else '7'}"
-        cuil_fmt = f"{cuil_raw[:2]}-{cuil_raw[2:10]}-{cuil_raw[10:]}" if len(cuil_raw) >= 11 else cuil_raw
+        cuil_fmt = cuil_raw  # solo dígitos, como guarda la API (mig 157: CHECK ck_ciudadanos_cuil_digitos)
         if cuil_fmt in cuil_vistos:
             skipped += 1
             continue

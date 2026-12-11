@@ -122,7 +122,15 @@ async def main() -> int:
             check(r.status_code == 200 and "Empresa verificada" in r.text, "el link la verifica", f"{r.status_code}")
             mia = next(x for x in (await c.get(P, headers=ha)).json() if x["id_empresa"] == ide)
             check(mia["email_verificado"] is True, "queda verificada")
-        await q("UPDATE empresas SET cuit = :g WHERE id_empresa = :e", g=base["cuit"], e=ide)  # como las filas viejas
+        guardado = await q("SELECT cuit FROM empresas WHERE id_empresa = :e", e=ide)
+        check(guardado and guardado[0]["cuit"] == cuit, "el CUIT pedido con guiones se guarda solo con dígitos", str(guardado))
+        # Desde la mig 157 no hay filas con guiones: la base las rechaza (antes el smoke simulaba una vieja).
+        try:
+            await q("UPDATE empresas SET cuit = :g WHERE id_empresa = :e", g=base["cuit"], e=ide)
+            check(False, "la base rechaza un CUIT con guiones (ck_empresas_cuit_digitos)")
+        except Exception as e:  # noqa: BLE001
+            check("ck_empresas_cuit_digitos" in str(e), "la base rechaza un CUIT con guiones (ck_empresas_cuit_digitos)",
+                  str(e)[:150])
         r = await alta(ha)
         check(r.status_code == 409 and "Ya tenés registrada" in r.text, "repetirla: 409 propia", r.text[:150])
         r = await alta(hb)

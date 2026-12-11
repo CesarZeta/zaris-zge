@@ -41,6 +41,10 @@ Una migración aplicada solo en uno desincroniza los entornos. Si aplicaste en p
 ## Backup antes de operaciones destructivas en prod
 Para `UPDATE`/`DELETE` masivos en prod: snapshot previo en tabla `_backup_<tabla>_YYYY_MM_DD`. Permite revert manual sin necesidad de point-in-time recovery.
 
+## CUIL y CUIT: solo dígitos
+
+Desde la mig 157 (2026-12-11) la base rechaza un CUIL o un CUIT argentino con guiones (`ck_ciudadanos_cuil_digitos`, `ck_empresas_cuit_digitos`): guardar `re.sub(r"\D", "", valor)`, nunca el formato `20-12345678-9` (eso lo arma la pantalla). Los controles de CUIL repetido comparan exacto; los dos seeds de ciudadanos que formateaban con guiones fueron el origen de 600 filas que no se detectaban como repetidas.
+
 ## Antes de codear un seed, inspeccionar el CSV
 Los CSVs en `Tablas Iniciales/` no son confiables ciegamente:
 - Pueden estar **mal/duplicados**: `agente.csv` era idéntico a `cargo.csv` hasta 2026-05-12 (cargos por área, NO personas). Si el script lo usaba para insertar agentes, hubiera creado basura.

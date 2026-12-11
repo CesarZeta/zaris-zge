@@ -86,7 +86,7 @@
 - [Shell React no carga components.css](feedback_shell_react_no_carga_components_css.md) — solo tokens, NO los componentes `*-zaris`.
 - [Calibrar alcance antes de migrar](feedback_calibrar_alcance_migracion.md) — `wc -l` + grep endpoints ANTES de prometer.
 - [cwd Bash + cd relativo no es confiable](feedback_cwd_bash_cd_relativo.md) — usar paths absolutos en Write/Edit.
-- [BUC guarda CUIL/CUIT sin guiones](reference_buc_cuil_sin_guiones.md) — `_validar_modulo11` retorna `limpio`; UI normaliza al mostrar.
+- [CUIL/CUIT solo dígitos (mig 157, con CHECK)](reference_buc_cuil_sin_guiones.md) — la base no acepta guiones; la UI formatea al mostrar.
 - [apiFetch vanilla ya antepone /buc](feedback_apifetch_ya_antepone_buc.md) — `ZUtils.apiFetch` usa API_BUC que ya termina en /api/v1/buc.
 - [Verificar CHECK antes de codear selects](feedback_verificar_check_antes_de_select.md) — antes de tipear un union, grep el CHECK en prod.
 - [Datos de prueba se CONSERVAN como demo](feedback_smoke_cleanup_prod.md) — ya NO se limpian smokes/QA en prod.

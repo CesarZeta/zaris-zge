@@ -1,32 +1,24 @@
 ---
 name: buc-cuil-sin-guiones
-description: "Backend BUC guarda CUIL/CUIT SIN guiones porque _validar_modulo11 retorna `limpio`. DB tiene filas con ambos formatos. Frontend debe aceptar ambos y formatear al mostrar."
-metadata: 
+description: "CUIL de ciudadanos y CUIT de empresas: SOLO dígitos en la base desde la mig 157 (2026-12-11), con CHECK que rechaza guiones. La API ya guardaba limpio; los guiones eran de seeds viejos. La UI formatea al mostrar."
+metadata:
   node_type: memory
   type: reference
   originSessionId: 4ed10f75-1110-405b-a93b-8ba08aa79fe3
+  modified: 2026-12-11T20:17:50.546Z
 ---
 
-`backend/app/schemas/buc.py:13-35` (`_validar_modulo11`) valida CUIL/CUIT y **retorna el valor limpio (sin guiones)**:
+`backend/app/schemas/buc.py` (`_validar_modulo11`) valida CUIL/CUIT y **guarda el valor limpio (sin guiones)**; todas las vías de la API (BUC, alta pública, completar ficha, cuenta ZARIS, empresas del portal) escriben solo dígitos.
 
-```python
-def _validar_modulo11(valor: str) -> str:
-    limpio = re.sub(r"[-\s]", "", valor)
-    # ... validación ...
-    return limpio  # guardar sin guiones
-```
+**Mig 157 (2026-12-11, local y prod):** normalizó las filas viejas (prod: 600 ciudadanos y 1 empresa de San Andrés; local: 437 y 1) y agregó `ck_ciudadanos_cuil_digitos` (`cuil ~ '^[0-9]*$'`) y `ck_empresas_cuit_digitos` (solo para `doc_pais = 'AR'`). Respaldo en `_backup_cuil_cuit_2026_12_11` (prod y local).
 
-Consecuencia: cuando el frontend envía `"20-99887700-9"`, Pydantic valida y guarda `"20998877009"`. Pero filas antiguas (importadas desde CSVs legacy) en `ciudadanos` y `empresas` están con guiones.
+**Por qué importaba:** los controles de «ya existe ese CUIL» (`buc.py` alta de ciudadano, `publico_alta.py`, `publico_auth.py` completar ficha) y el único `uqmun_ciudadanos_cuil` comparan **exacto**: una persona guardada con guiones no se detectaba como repetida.
 
-**Estado real en prod (verificado 2026-05-12):**
-- 354 MUJER + 133 HOMBRE + 15 OTROS en `ciudadanos.sexo` (uppercase OK).
-- CUIL: mezcla. Ej `id=509` test creado en sesión muestra `cuil: "20998877009"`. Ciudadanos antiguos del padrón muestran `cuil: "20-13410914-5"`.
+**Origen de los guiones:** `seed_ciudadanos_csv.py` y `seed_inicial.py` formateaban el CUIL con guiones (corregidos el mismo día). Un seed nuevo que arme guiones ahora falla con el CHECK, no en silencio.
 
 **How to apply:**
-- **Mostrar CUIL en UI**: aceptar ambos formatos (`with`/`without` guiones) y formatear con `formatCuilInput()` (web-app/src/modules/ciudadanos/lib/cuilUtils.ts) o equivalente vanilla antes de renderizar. Nunca asumir que vienen con guiones.
-- **Búsqueda numérica**: ya está bien resuelto en backend — `digits_expr(col)` normaliza removiendo no-dígitos antes de matchear (`backend/app/api/routes/buc.py:217`). Search por "1164295018" matchea "(11) 6429-5018".
-- **Si en el futuro decidimos normalizar a un solo formato**: es un ALTER + UPDATE masivo. Sugerencia: dejarlo como está y normalizar al mostrar. La DB es la fuente, el formato visual es responsabilidad del frontend.
-
-**Local `zaris_dev` adicional:** tiene ciudadano `id=506` con `sexo='femenino'` (lowercase español) que viola el CHECK uppercase actual. Drift histórico, no existe en prod. NO renderiza en `<select>` con opciones HOMBRE|MUJER|OTROS. Si molesta, `UPDATE ciudadanos SET sexo='MUJER' WHERE sexo='femenino'`.
-
-Relacionado: §22 CLAUDE.md (geolocalización + activos), §29 (patrones web-app).
+- Al escribir CUIL/CUIT (seed, migración, vía nueva): solo dígitos. Comparar exacto es correcto.
+- Mostrar en UI: formatear al renderizar (`formatCuilInput()` en `web-app/src/modules/ciudadanos/lib/cuilUtils.ts`).
+- Los 4 CUIL de 8 dígitos (CUIL = DNI) son marcadores (`publico_perfil._cuil_es_placeholder`): no tocarlos.
+- Búsqueda: `digits_expr(col)` en `buc.py` sigue normalizando el texto buscado (teléfonos con guiones, etc.).
+- Drift local: en `zaris_dev` no existen los triggers `trg_ciudadanos_modif`/`trg_empresas_modif` (en prod sí).

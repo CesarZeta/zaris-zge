@@ -230,6 +230,13 @@ Spec en [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](planes
 - **139b (datos):** marca `ofrecer_al_vecino` en los seis tipos por código (`aviso-obra`, `poda-arbol`, `inscripcion-profesional`, `exencion-tasas`, `permiso-espacio-publico`, `recurso-administrativo`), en todos los municipios que los tengan; no prende `exige_identidad_validada` en ninguno.
 - Reglas vivas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12.
 
+### Migración 157 — CUIL y CUIT solo con dígitos (`backend/migrations/157_cuil_cuit_solo_digitos.sql`)
+
+**Aplicada en local y en prod el 2026-12-11, por MCP** (sin cambios de código que dependan de ella). La API ya guardaba CUIL/CUIT sin guiones, pero `seed_ciudadanos_csv.py` y `seed_inicial.py` los habían cargado con guiones (corregidos el mismo día). Los controles de «ya existe ese CUIL» comparan exacto, así que una persona guardada con guiones no se detectaba como repetida.
+- Respaldo `_backup_cuil_cuit_2026_12_11` (tabla, id, municipio, valor original; RLS prendida). Prod: 600 ciudadanos y 1 empresa; local: 437 y 1. Antes se verificó que no hubiera choques con los únicos por municipio.
+- Triggers de las dos tablas apagados durante el UPDATE (`DISABLE TRIGGER USER`: en local no existen los de `fecha_modif`), así ninguna ficha quedó como modificada ese día; verificado después: todos prendidos.
+- `ck_ciudadanos_cuil_digitos` (`cuil ~ '^[0-9]*$'`) y `ck_empresas_cuit_digitos` (solo `doc_pais = 'AR'`). Los 4 CUIL de 8 dígitos (marcadores, CUIL = DNI) no se tocaron.
+
 ### Migraciones 156 + 156b + 156c — noticias del municipio en el portal del vecino (`backend/migrations/156_noticias.sql`, `156b_ayuda_noticias_pantallas.sql`, `156c_ayuda_noticias_contenido.sql`)
 
 Spec `planes/superpowers/specs/2026-12-11-noticias-portal-design.md`, plan `planes/superpowers/plans/2026-12-11-noticias-portal.md`. **Aplicadas en local y en prod el 2026-12-11, por MCP** (156 y 156b antes del código; 156c después).
