@@ -230,6 +230,12 @@ Spec en [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](planes
 - **139b (datos):** marca `ofrecer_al_vecino` en los seis tipos por código (`aviso-obra`, `poda-arbol`, `inscripcion-profesional`, `exencion-tasas`, `permiso-espacio-publico`, `recurso-administrativo`), en todos los municipios que los tengan; no prende `exige_identidad_validada` en ninguno.
 - Reglas vivas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12.
 
+### Migración 159 — datos para la demostración: privacidad y violencia (`backend/migrations/159_demo_privacidad_violencia.sql`)
+
+**Aplicada en local y en prod el 2026-12-11, por MCP.** Pedido de César: completar lo que faltaba con datos de demostración.
+- Texto de ayuda de la opción `VIOLENCIA_FAMILIAR_GENERO` (catálogo de emergencias del vecino) en todos los municipios vigentes, el modelo incluido, solo donde estaba vacío: 911, línea 144 (violencia de género, gratuita, confidencial, 24 h) y línea 137 (violencia familiar y sexual). Son las líneas nacionales REALES, no ficticias: una persona en peligro puede llamar. El portal las vuelve tocables.
+- Domicilio legal FICTICIO («Av. del Libertador 1000, San Andrés, Provincia de Buenos Aires») en una versión nueva del aviso de privacidad del municipio demo (prod: San Andrés, versión 3). El modelo conserva el corchete: lo completa cada municipio. Se reemplaza por el real en Configuración → Identidad.
+
 ### Migraciones 158 + 158b — redes sociales del municipio (`backend/migrations/158_ayuda_redes_municipio.sql`, `158b_redes_demo_san_andres.sql`)
 
 **Aplicadas en local y en prod el 2026-12-11, por MCP.** Solo datos: las redes viven en `configuracion_general` (`municipio_red_<red>`), se cargan en Configuración → Identidad y las valida `services/redes.py` (https y dominio de cada red); `identidad-municipio` las publica y el portal las muestra en la tarjeta «Accedé a nuestras redes» del inicio.
