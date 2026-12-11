@@ -227,6 +227,23 @@ def parte_vaciado() -> None:
     check(not archivo_del_municipio("../m3/x", 3), "vaciado_no_borra_ruta_invalida")
 
 
+async def parte_vaciado_columnas() -> None:
+    """Toda columna `*_path` de una tabla de municipio está en _ARCHIVOS: si no, el vaciado borra la fila y
+    deja el archivo en Storage (caso: noticia.imagen_path, mig 156)."""
+    from sqlalchemy import text
+
+    from app.core.sistema import SesionSistema
+    from app.services.municipios.vaciado import _ARCHIVOS
+    async with SesionSistema() as s:
+        columnas = {(r.table_name, r.column_name) for r in (await s.execute(text(
+            "SELECT c.table_name, c.column_name FROM information_schema.columns c "
+            "JOIN municipio_tabla_clase t ON t.tabla = c.table_name "
+            "WHERE c.table_schema = 'public' AND t.clase <> 'global' AND c.column_name LIKE '%\\_path'"))).all()}
+    declaradas = {(t, c) for t, _, c in _ARCHIVOS}
+    check(columnas == declaradas, "vaciado_conoce_todas_las_columnas_de_archivos",
+          f"faltan {sorted(columnas - declaradas)} sobran {sorted(declaradas - columnas)}")
+
+
 async def parte_crons() -> None:
     print("— crons")
     import httpx
@@ -294,6 +311,7 @@ async def parte_crons() -> None:
 async def main() -> None:
     parte_rutas()
     parte_vaciado()
+    await parte_vaciado_columnas()
     await parte_subidas()
     await parte_crons()
     print(f"\n{OK} OK, {FAIL} FAIL")

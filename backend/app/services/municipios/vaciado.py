@@ -44,6 +44,7 @@ _ARCHIVOS = (
     ("ot_adjuntos", "storage_bucket", "storage_path"),
     ("tramite_documento", "'tramites-documentos'", "storage_path"),
     ("ciudadanos", None, "foto_path"),
+    ("noticia", "'config-assets'", "imagen_path"),  # fotos de las noticias (mig 156)
 )
 _PREFIJO_FOTO_USUARIO = "/storage/v1/object/public/config-assets/"
 # Columna que dice de quién es una fila de cuenta (usuario_modulos.id_usuario, …).
