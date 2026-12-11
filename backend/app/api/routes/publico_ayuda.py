@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.municipio import municipio_de_origen
 from app.middleware.rate_limit import check_rate_limit
-from app.services.ayuda import (PANTALLAS_INGRESO, PANTALLAS_VECINO, TEMAS_INTERNO, TEMAS_VECINO, buscar_ayuda,
-                                modulos_ayuda_vecino)
+from app.services.ayuda import (PANTALLAS_INGRESO, PANTALLAS_INGRESO_AGENTES, PANTALLAS_VECINO, TEMAS_AGENTES,
+                                TEMAS_INTERNO, TEMAS_VECINO, buscar_ayuda, modulos_ayuda_vecino)
 from app.utils.request_helpers import get_real_ip
 
 router = APIRouter(prefix="/api/v1/publico", tags=["publico-ayuda"])
@@ -36,6 +36,29 @@ async def ayuda_ingreso(
     preguntas = await buscar_ayuda(db, id_municipio, "interno", q, pantalla, modulos=[], temas=["ingreso"])
     response.headers["Cache-Control"] = "public, max-age=60"
     return {"temas": [{"codigo": c, "nombre": n} for c, n in TEMAS_INTERNO if c == "ingreso"],
+            "preguntas": preguntas}
+
+
+@router.get("/ayuda/agentes/ingreso",
+            responses={200: {"description": "Preguntas de ayuda del ingreso a la app de agentes"},
+                       422: {"description": "Pantalla que no es del ingreso o texto demasiado largo"}})
+async def ayuda_agentes_ingreso(
+    request: Request,
+    response: Response,
+    q: Optional[str] = Query(None, max_length=100),
+    pantalla: Optional[str] = Query(None, max_length=40),
+    db: AsyncSession = Depends(get_db),
+    id_municipio: int = Depends(municipio_de_origen),
+):
+    """Ayuda de la bienvenida, el ingreso y el cambio de clave de la app de agentes (sin sesión, o con una
+    clave temporal, que no sirve para /ayuda/agentes): solo las preguntas de la app del tema «Ingresar a la
+    app». Spec: planes/superpowers/specs/2026-12-11-base-conocimiento-agentes-design.md"""
+    check_rate_limit(f"ayudaag:{get_real_ip(request)}", max_requests=60, window_seconds=60)
+    if pantalla is not None and pantalla not in PANTALLAS_INGRESO_AGENTES:
+        raise HTTPException(status_code=422, detail="Pantalla inexistente")
+    preguntas = await buscar_ayuda(db, id_municipio, "agentes", q, pantalla, modulos=[], temas=["ingreso"])
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return {"temas": [{"codigo": c, "nombre": n} for c, n in TEMAS_AGENTES if c == "ingreso"],
             "preguntas": preguntas}
 
 

@@ -165,6 +165,18 @@ async def modulos_ayuda_vecino(db: AsyncSession, id_municipio: int) -> list[str]
     return [m for m in await modulos_habilitados(db, id_municipio) if m in MODULOS_AYUDA]
 
 
+async def modulos_ayuda_agentes(db: AsyncSession, id_municipio: int, nivel: int) -> list[str]:
+    """Módulos cuyas preguntas ve una cuenta en la app de agentes: los apartados que la app le muestra.
+    Mismo criterio que zaris-agentes/src/lib/permisos.ts (si cambia uno, cambia el otro): Mis OT si el
+    municipio tiene `ot_agente`; Relevamientos (`reclamos`) y Entradas si el municipio los tiene y la cuenta
+    opera (nivel efectivo ≤ 4; el Consultor solo consulta)."""
+    habilitados = await modulos_habilitados(db, id_municipio)
+    modulos = ["ot_agente"] if "ot_agente" in habilitados else []
+    if nivel <= 4:
+        modulos += [m for m in ("reclamos", "entradas") if m in habilitados]
+    return modulos
+
+
 async def buscar_ayuda(db: AsyncSession, id_municipio: int, audiencia: str, q: str | None,
                        pantalla: str | None, modulos: list[str], temas: list[str] | None = None,
                        limite: int = 30) -> list[dict]:
