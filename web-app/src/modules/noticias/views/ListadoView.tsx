@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AvisoBuscar, useBusquedaDiferida } from '../../../ui/busqueda'
-import { ThOrden, useOrden } from '../../../ui/orden'
+import { ThOrden, useOrden, type Orden } from '../../../ui/orden'
 import { useListadoNoticias } from '../hooks/useNoticias'
 import { LIMITE_LISTADO } from '../lib/api'
 import { ESTADO_ETIQUETA, type CampoOrden, type EstadoNoticia, type FiltrosNoticias } from '../lib/types'
@@ -11,12 +11,20 @@ import s from '../Noticias.module.css'
 
 const INICIAL: FiltrosNoticias = { q: '', estado: '', desde: '', hasta: '' }
 
+// La última búsqueda, para restablecerla al volver de una nota (guardar o «Volver al listado»). En memoria:
+// dura lo que dura el módulo abierto en el iframe.
+let ultima: { filtros: FiltrosNoticias; orden: Orden<CampoOrden> | null } | null = null
+
 /** Listado de noticias del municipio: panel de búsqueda (§15), búsqueda diferida y columnas
  *  ordenables (§23). */
 export function ListadoView() {
   const navigate = useNavigate()
-  const { borrador, setBorrador, aplicado, buscar, buscado, version } = useBusquedaDiferida(INICIAL)
-  const { orden, alternar } = useOrden<CampoOrden>()
+  const { borrador, setBorrador, aplicado, buscar, buscado, version } =
+    useBusquedaDiferida(INICIAL, ultima?.filtros ?? null)
+  const { orden, alternar } = useOrden<CampoOrden>(ultima?.orden ?? null)
+  useEffect(() => {
+    if (aplicado) ultima = { filtros: aplicado, orden }
+  }, [aplicado, orden])
   const listado = useListadoNoticias(aplicado, orden, version)
   const filas = listado.data?.filas ?? []
   const total = listado.data?.total ?? 0
@@ -96,7 +104,7 @@ export function ListadoView() {
               <thead>
                 <tr>
                   <ThOrden campo="titulo" orden={orden} onOrdenar={alternar}>Título</ThOrden>
-                  <th>Estado</th>
+                  <ThOrden campo="estado" orden={orden} onOrdenar={alternar}>Estado</ThOrden>
                   <ThOrden campo="fecha_publicacion" orden={orden} onOrdenar={alternar}>Publicación</ThOrden>
                   <ThOrden campo="visible_hasta" orden={orden} onOrdenar={alternar}>Visible hasta</ThOrden>
                   <ThOrden campo="fecha_alta" orden={orden} onOrdenar={alternar}>Alta</ThOrden>

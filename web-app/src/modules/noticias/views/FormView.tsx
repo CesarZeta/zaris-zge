@@ -6,7 +6,8 @@ import { EditorTexto } from '../components/EditorTexto'
 import { VistaPrevia } from '../components/VistaPrevia'
 import { useEstadoNoticia, useGuardarNoticia, useNoticia } from '../hooks/useNoticias'
 import { achicarFoto } from '../lib/achicarFoto'
-import { subirFoto } from '../lib/api'
+import { descartarFotos, subirFoto } from '../lib/api'
+import { aLocalArgentina, desdeLocalArgentina } from '../lib/formato'
 import { LARGOS, type Noticia, type NoticiaIn, type Publicacion } from '../lib/types'
 import { PastillaEstado } from '../components/PastillaEstado'
 import s from '../Noticias.module.css'
@@ -21,8 +22,8 @@ interface Form {
   enlace: string
   enlaceTexto: string
   publicacion: Publicacion
-  programada: string   // datetime-local, hora del navegador
-  visibleHasta: string // datetime-local
+  programada: string   // datetime-local, hora de Argentina
+  visibleHasta: string // datetime-local, hora de Argentina
 }
 
 const VACIO: Form = {
@@ -30,15 +31,8 @@ const VACIO: Form = {
   enlaceTexto: '', publicacion: 'borrador', programada: '', visibleHasta: '',
 }
 
-/** ISO → valor de un <input type="datetime-local"> en la hora del navegador. */
-function aLocal(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
-const aIso = (local: string): string | null => (local ? new Date(local).toISOString() : null)
+const aLocal = aLocalArgentina
+const aIso = (local: string): string | null => desdeLocalArgentina(local)?.toISOString() ?? null
 
 function desdeNoticia(n: Noticia): Form {
   return {
@@ -64,6 +58,7 @@ function problemas(f: Form): string[] {
 export function FormView() {
   const { id } = useParams()
   const idNoticia = id && /^[0-9]+$/.test(id) ? Number(id) : null
+  const idInvalido = id != null && idNoticia == null  // #/noticias/abc: no es «Nueva noticia»
   const navigate = useNavigate()
   const push = useNotificationsStore((st) => st.push)
   const existente = useNoticia(idNoticia)
@@ -77,6 +72,21 @@ export function FormView() {
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
   const [confirmar, setConfirmar] = useState<null | 'baja'>(null)
   const inputFoto = useRef<HTMLInputElement>(null)
+
+  // Fotos que este formulario subió. Las que no quedan en la nota (cancelar, «Quitar foto», cambiarla
+  // antes de guardar) se borran de Storage al guardar o al salir; el backend no borra las que una nota usa.
+  const subidas = useRef<Set<string>>(new Set())
+  const fotoGuardada = useRef<string | null>(null)
+  useEffect(() => {
+    const descartar = () => {
+      const sobran = [...subidas.current].filter((r) => r !== fotoGuardada.current)
+      subidas.current.clear()
+      if (sobran.length) void descartarFotos(sobran).catch(() => undefined)
+    }
+    // pagehide: se cierra la pestaña o el shell carga otro documento en el iframe (no hay desmontaje).
+    window.addEventListener('pagehide', descartar)
+    return () => { window.removeEventListener('pagehide', descartar); descartar() }
+  }, [])
 
   // Hidrata una sola vez por nota y con la lectura hecha al abrirla (no con la copia de la caché: si otra
   // persona la editó, se guardaría encima lo viejo). Un refetch posterior no pisa lo que se está escribiendo.
@@ -140,6 +150,7 @@ export function FormView() {
     try {
       const foto = await achicarFoto(archivo)
       const { path, url } = await subirFoto(foto)
+      subidas.current.add(path)
       setForm((f) => ({ ...f, imagenPath: path, imagenUrl: url }))
       setSucio(true)
     } catch (e) {
@@ -166,6 +177,7 @@ export function FormView() {
     }
     guardar.mutate({ id: idNoticia, datos }, {
       onSuccess: (n) => {
+        fotoGuardada.current = n.imagen_path  // al desmontar se descartan las demás subidas
         sucioRef.current = false
         setSucio(false)
         push({ kind: 'success', title: idNoticia == null ? 'Noticia creada' : 'Noticia guardada', body: n.titulo })
@@ -185,7 +197,7 @@ export function FormView() {
   }
 
   if (idNoticia != null && !existente.isError && hidratadaId !== idNoticia) return <div className={s.pagina}><p className={s.nota_muted}>Cargando…</p></div>
-  if (idNoticia != null && existente.isError) {
+  if (idInvalido || (idNoticia != null && existente.isError)) {
     return (
       <div className={s.pagina}>
         <div className={s.error} role="alert">No se encontró la noticia.</div>
@@ -194,7 +206,7 @@ export function FormView() {
     )
   }
   const actual = existente.data
-  const fechaPrevia = form.publicacion === 'programada' && form.programada ? new Date(form.programada)
+  const fechaPrevia = form.publicacion === 'programada' && form.programada ? desdeLocalArgentina(form.programada)
     : actual?.fecha_publicacion && form.publicacion === 'ahora' ? new Date(actual.fecha_publicacion) : null
 
   return (
@@ -297,7 +309,12 @@ export function FormView() {
             </label>
           </fieldset>
 
-          {faltan.length && sucio ? <ul className={s.faltan}>{faltan.map((f) => <li key={f}>{f}</li>)}</ul> : null}
+          {/* Región siempre montada: un lector de pantalla anuncia lo que falta cuando aparece o cambia. */}
+          <div role="status" aria-live="polite">
+            {faltan.length && sucio ? (
+              <ul className={s.faltan} aria-label="Falta completar">{faltan.map((f) => <li key={f}>{f}</li>)}</ul>
+            ) : null}
+          </div>
           {errorGuardar ? <div className={s.error} role="alert">{errorGuardar}</div> : null}
 
           <div className={s.fila}>

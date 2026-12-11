@@ -14,7 +14,9 @@ export type Segmento =
 export type Linea = Segmento[]
 export type Parrafo = Linea[]
 
-const MARCA = /\*\*(.+?)\*\*|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g
+// La dirección admite paréntesis balanceados de un nivel (las de Wikipedia: …/Foo_(bar)); el backend
+// (services/noticias.py) acepta la misma.
+const MARCA = /\*\*(.+?)\*\*|\[([^\]\n]+)\]\((https:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g
 
 function analizarLinea(linea: string): Linea {
   const segmentos: Linea = []

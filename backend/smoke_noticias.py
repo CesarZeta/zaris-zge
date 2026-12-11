@@ -240,6 +240,46 @@ async def parte_backoffice(cl: httpx.AsyncClient, otro: int) -> None:
     check("foto JPG: ruta en la carpeta del municipio",
           path.startswith(f"m{MUN}/noticias/") and path.endswith(".jpg") and SUBIDAS[-1:] == [path], r.text[:200])
 
+    # Fotos subidas y no guardadas: se borran solo las propias que ninguna nota usa.
+    BORRADAS.clear()
+    libre, ajena = ruta_foto(MUN), ruta_foto(otro)
+    r = await cl.post(f"{URL}/imagenes/descartar", json={"rutas": [libre, foto2, ajena, "../x.jpg"]}, headers=admin)
+    check("descartar: borra solo la propia sin uso", r.status_code == 200 and BORRADAS == [libre],
+          f"{r.status_code} {BORRADAS}")
+    r = await cl.post(f"{URL}/imagenes/descartar", json={"rutas": [ruta_foto(MUN)] * 21}, headers=admin)
+    check("descartar más de 20: 422", r.status_code == 422, r.status_code)
+    r = await cl.post(f"{URL}/imagenes/descartar", json={"rutas": [libre]}, headers=gestion)
+    check("descartar sin permiso: 403", r.status_code == 403, r.status_code)
+
+    # Orden por estado: el ciclo de la nota (borrador, programada, publicada, vencida), no alfabético.
+    rango = {"borrador": 1, "programada": 2, "publicada": 3, "vencida": 4, "baja": 5}
+    r = await cl.get(URL, params={"q": MARCA, "orden": "estado", "dir": "asc"}, headers=admin)
+    valores = [rango[n["estado"]] for n in r.json()] if r.status_code == 200 else []
+    check("orden por estado", r.status_code == 200 and len(set(valores)) > 2 and valores == sorted(valores), valores)
+
+    # Programada abierta antes de su hora y guardada después, sin tocar la fecha.
+    fecha_prog = await fecha_publicacion(programada.get("id_noticia", 0))
+    await sql("UPDATE noticia SET fecha_publicacion = now() - interval '5 minutes' WHERE id_noticia = :i",
+              i=programada.get("id_noticia", 0))
+    llegada = await fecha_publicacion(programada.get("id_noticia", 0))
+    r = await cl.put(f"{URL}/{programada.get('id_noticia')}",
+                     json=nota("programada", publicacion="programada", fecha_publicacion=iso(llegada)), headers=admin)
+    check("programada que llegó mientras se editaba: se guarda y queda publicada",
+          r.status_code == 200 and r.json().get("estado") == "publicada", r.text[:200])
+    r = await cl.put(f"{URL}/{programada.get('id_noticia')}",
+                     json=nota("programada", publicacion="programada",
+                               fecha_publicacion=iso(llegada - timedelta(hours=1))), headers=admin)
+    check("programada cambiada a otra fecha pasada: 422", r.status_code == 422, r.status_code)
+    check("(la fecha original de la programada era futura)", fecha_prog is not None, fecha_prog)
+
+    r = await cl.post(URL, json=nota("paréntesis", cuerpo="Ver [x](https://es.wikipedia.org/wiki/Foo_(bar)) hoy"),
+                      headers=admin)
+    check("enlace con paréntesis (Wikipedia): 201", r.status_code == 201, r.text[:300])
+    r = await cl.post(URL, json=nota("paréntesis abierto", cuerpo="Ver [x](https://a.com/(b)"), headers=admin)
+    # Sin el paréntesis de cierre no hay enlace: el portal lo dibuja como texto (test_marca_noticia.mjs).
+    check("enlace con un paréntesis sin cerrar: no es enlace, se guarda como texto", r.status_code == 201,
+          r.status_code)
+
 
 async def parte_publica(cl: httpx.AsyncClient, otro: dict) -> None:
     print("\n-- Público --")

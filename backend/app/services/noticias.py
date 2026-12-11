@@ -24,14 +24,24 @@ ESTADO_SQL = """CASE
     WHEN n.visible_hasta IS NOT NULL AND n.visible_hasta <= now() THEN 'vencida'
     ELSE 'publicada' END"""
 
+# Para ordenar por estado en el orden del ciclo de una nota (no alfabético): las mismas condiciones y en
+# el mismo orden que ESTADO_SQL.
+ESTADO_ORDEN_SQL = """CASE
+    WHEN NOT n.activo THEN 5
+    WHEN NOT n.publicada THEN 1
+    WHEN n.fecha_publicacion > now() THEN 2
+    WHEN n.visible_hasta IS NOT NULL AND n.visible_hasta <= now() THEN 4
+    ELSE 3 END"""
+
 VISIBLE_SQL = ("n.activo AND n.publicada AND n.fecha_publicacion <= now() "
                "AND (n.visible_hasta IS NULL OR n.visible_hasta > now())")
 
 # Un enlace de la marca: [texto](url). La URL tiene que empezar con https:// (el portal dibuja como
-# texto cualquier otro; acá se rechaza para que quien carga lo vea antes de publicar).
-_ENLACE = re.compile(r"\[[^\]\n]+\]\(([^)\n]*)\)")
+# texto cualquier otro; acá se rechaza para que quien carga lo vea antes de publicar). La dirección
+# admite paréntesis balanceados de un nivel (las de Wikipedia: …/Foo_(bar)), igual que marcaNoticia.ts.
+_ENLACE = re.compile(r"\[[^\]\n]+\]\(((?:[^()\n]|\([^()\n]*\))*)\)")
 # La misma dirección que acepta el parser del portal (marcaNoticia.ts): https:// y algo más, sin espacios.
-_URL_VALIDA = re.compile(r"https://[^\s)]+")
+_URL_VALIDA = re.compile(r"https://(?:[^\s()]|\([^\s()]*\))+")
 
 
 def validar_cuerpo(cuerpo: str) -> None:

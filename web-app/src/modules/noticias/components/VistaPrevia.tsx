@@ -1,3 +1,4 @@
+import { fechaLarga as fechaArg } from '../lib/formato'
 import { TextoNoticia } from './TextoNoticia'
 import s from '../Noticias.module.css'
 
@@ -12,9 +13,7 @@ interface Props {
   fecha: Date | null
 }
 
-function fechaLarga(d: Date | null): string {
-  return (d ?? new Date()).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
-}
+const fechaLarga = (d: Date | null) => fechaArg(d ?? new Date())
 
 /** Cómo verá el vecino la nota en el portal: la tarjeta del listado y la nota completa. */
 export function VistaPrevia(p: Props) {

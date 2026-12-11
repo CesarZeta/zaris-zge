@@ -15,10 +15,13 @@ import { Search } from 'lucide-react'
  * mismos filtros vuelve a pedir al backend (sin eso react-query devolvería el
  * caché sin tocar la red). Los filtros client-side (texto, selects derivados de
  * lo cargado) siguen siendo en vivo: no hacen requests.
+ *
+ * `aplicadoInicial`: una búsqueda que ya se hizo y hay que restablecer al volver a la pantalla (p. ej.
+ * después de guardar una ficha). Es intención explícita del usuario, así que arranca ya buscado.
  */
-export function useBusquedaDiferida<F extends object>(inicial: F) {
-  const [borrador, setBorrador] = useState<F>(inicial)
-  const [aplicado, setAplicado] = useState<F | null>(null)
+export function useBusquedaDiferida<F extends object>(inicial: F, aplicadoInicial: F | null = null) {
+  const [borrador, setBorrador] = useState<F>(aplicadoInicial ?? inicial)
+  const [aplicado, setAplicado] = useState<F | null>(aplicadoInicial)
   const [version, setVersion] = useState(0)
   const buscar = useCallback(() => {
     setAplicado({ ...borrador })

@@ -34,6 +34,8 @@ export interface ApiOptions {
   params?: Params
   /** When true, also return response headers (e.g. X-Total-Count). */
   withHeaders?: boolean
+  /** La request sigue aunque se cierre la página (fetch keepalive): para avisos al salir. */
+  keepalive?: boolean
 }
 
 export interface ApiResponseWithHeaders<T> {
@@ -73,7 +75,7 @@ async function request<T>(
   if (token) headers['Authorization'] = `Bearer ${token}`
 
   const url = `${BASE}${path}${buildQuery(opts.params)}`
-  const res = await fetch(url, { ...init, headers })
+  const res = await fetch(url, { ...init, headers, ...(opts.keepalive ? { keepalive: true } : {}) })
 
   if (res.status === 401) {
     localStorage.removeItem('zaris_session')

@@ -38,3 +38,8 @@ export async function subirFoto(foto: Blob): Promise<{ path: string; url: string
   if (!res.ok) throw new Error('No se pudo subir la foto. Probá de nuevo.')
   return { path: firmada.path, url: firmada.public_url }
 }
+
+/** Borra de Storage las fotos subidas que no quedaron en ninguna nota (el backend ignora las ajenas y las
+ *  que una nota usa). `keepalive`: sigue aunque se esté cerrando la página. */
+export const descartarFotos = (rutas: string[]) =>
+  api.post<{ borradas: number }>(`${BASE}/imagenes/descartar`, { rutas }, { keepalive: true })

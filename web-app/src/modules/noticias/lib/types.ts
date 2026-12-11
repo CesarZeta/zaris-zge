@@ -2,7 +2,7 @@
 
 export type EstadoNoticia = 'baja' | 'borrador' | 'programada' | 'vencida' | 'publicada'
 export type Publicacion = 'borrador' | 'ahora' | 'programada'
-export type CampoOrden = 'titulo' | 'fecha_publicacion' | 'visible_hasta' | 'fecha_alta'
+export type CampoOrden = 'titulo' | 'estado' | 'fecha_publicacion' | 'visible_hasta' | 'fecha_alta'
 
 export interface NoticiaFila {
   id_noticia: number

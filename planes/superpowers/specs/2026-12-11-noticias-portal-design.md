@@ -213,15 +213,23 @@ Hecho en una sesión, en prod el mismo día. Decisiones de Claude durante la con
 - Botón «Listado» en el panel de búsqueda (estándar §15).
 - La **subida real de la foto** no se probó en local (el Storage local es el de prod): queda para el primer uso en prod.
 
-Pendientes menores (de la revisión final, sin corregir):
+Pendientes menores de la revisión final: **los 10 resueltos el 2026-12-11 (noche)**, por decisión de César
+de dejar las decisiones de arriba como están:
 
-- Fotos subidas y no guardadas (cancelar, «Quitar foto», cambiarla antes de guardar) quedan huérfanas en `config-assets`.
-- El backoffice muestra y carga fechas en la hora del navegador, no fija en la de Argentina.
-- Editar una nota programada abierta antes de su hora y guardada después da «La fecha programada ya pasó» sin haber tocado la fecha.
-- Después de guardar, el listado vuelve sin la búsqueda aplicada.
-- «Ver más noticias» del portal saltea una página si se reintenta tras un error; un alta entre páginas duplica una fila.
-- `#/noticias/abc` abre «Nueva noticia» en vez de «No se encontró la noticia».
-- La tarjeta de la vista previa (16:9) no es igual a la del portal (alto fijo).
-- La columna Estado del listado no se ordena.
-- La lista de faltantes del formulario no se anuncia a lectores de pantalla.
-- Una dirección con «)» (Wikipedia) en un enlace del texto se corta en el primer «)».
+- Fotos subidas y no guardadas: el formulario anota las que sube y, al guardar o al salir (también al
+  cerrar la pestaña, con `keepalive`), pide `POST /noticias/imagenes/descartar`, que borra solo las de la
+  carpeta del municipio que ninguna nota usa. Sigue sin cubrirse el navegador que se cierra de golpe.
+- Fechas en la hora de Argentina, no la del navegador (`lib/formato.ts`, probado con otras zonas).
+- Programada abierta antes de su hora y guardada después: si la fecha no cambió (±1 min), se guarda y
+  queda publicada; otra fecha pasada sigue dando 422.
+- El listado recuerda la última búsqueda y el orden al volver de una nota (`useBusquedaDiferida` acepta
+  una búsqueda ya aplicada).
+- «Ver más noticias» pide por offset (un reintento no saltea), descarta las repetidas y muestra el botón
+  según lo que dice la respuesta. Una nota publicada entre dos pedidos aparece recién al volver a entrar.
+- `#/noticias/abc` muestra «No se encontró la noticia».
+- La tarjeta de la vista previa tiene el alto fijo de la del portal (168 px). No se vio con una foto: la
+  subida en local va al Storage de prod.
+- La columna Estado se ordena, en el orden del ciclo (borrador, programada, publicada, vencida, baja).
+- La lista de faltantes vive en una región `aria-live`.
+- Las direcciones con paréntesis balanceados (Wikipedia) son enlaces completos, en los tres lugares
+  (backend, backoffice y portal); un paréntesis sin cerrar deja todo como texto.

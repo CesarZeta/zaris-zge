@@ -34,6 +34,20 @@ test('enlace https', () => {
     [[[texto('Ver '), { tipo: 'enlace', texto: 'la nota', url: 'https://x.gob.ar/a?b=1' }]]])
 })
 
+test('enlace con paréntesis en la dirección (Wikipedia)', () => {
+  assert.deepEqual(analizarMarca('Ver [Foo](https://es.wikipedia.org/wiki/Foo_(bar)) hoy'),
+    [[[texto('Ver '), { tipo: 'enlace', texto: 'Foo', url: 'https://es.wikipedia.org/wiki/Foo_(bar)' }, texto(' hoy')]]])
+})
+
+test('enlace entre paréntesis del texto', () => {
+  assert.deepEqual(analizarMarca('(ver [acá](https://a.com/x))'),
+    [[[texto('(ver '), { tipo: 'enlace', texto: 'acá', url: 'https://a.com/x' }, texto(')')]]])
+})
+
+test('paréntesis sin cerrar en la dirección: no es enlace', () => {
+  assert.deepEqual(analizarMarca('[x](https://a.com/(b)'), [[[texto('[x](https://a.com/(b)')]]])
+})
+
 test('enlace http queda como texto literal', () => {
   assert.deepEqual(analizarMarca('[mal](http://x.com)'), [[[texto('[mal](http://x.com)')]]])
 })

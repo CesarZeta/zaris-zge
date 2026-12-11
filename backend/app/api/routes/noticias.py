@@ -7,13 +7,14 @@ POST   /api/v1/noticias                    alta
 PUT    /api/v1/noticias/{id}               edición
 PUT    /api/v1/noticias/{id}/estado        baja lógica / reactivación
 POST   /api/v1/noticias/imagen-upload-url  URL firmada para subir la foto (bucket config-assets)
+POST   /api/v1/noticias/imagenes/descartar borra las fotos subidas que no quedaron en ninguna nota
 
 Publicar no manda ningún aviso: el vecino la ve al entrar al portal (decisión de César, 2026-12-11).
 Spec: planes/superpowers/specs/2026-12-11-noticias-portal-design.md
 """
 import logging
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
@@ -25,8 +26,8 @@ from app.core import storage
 from app.core.auth import require_modulo
 from app.core.database import get_db
 from app.core.municipio import municipio_actual
-from app.services.noticias import (BUCKET, ESTADO_SQL, ESTADOS, MAX_BYTES, MIME_EXT, es_imagen_noticia_de,
-                                   url_imagen, validar_cuerpo)
+from app.services.noticias import (BUCKET, ESTADO_ORDEN_SQL, ESTADO_SQL, ESTADOS, MAX_BYTES, MIME_EXT,
+                                   es_imagen_noticia_de, url_imagen, validar_cuerpo)
 from app.utils.orden import clausula_orden, descripcion_orden
 
 logger = logging.getLogger("zaris.noticias")
@@ -34,8 +35,11 @@ logger = logging.getLogger("zaris.noticias")
 _guard = require_modulo("noticias")
 router = APIRouter(prefix="/api/v1/noticias", tags=["noticias"], dependencies=[Depends(_guard)])
 
-_ORDEN = {"titulo": "lower(n.titulo)", "fecha_publicacion": "n.fecha_publicacion",
+_ORDEN = {"titulo": "lower(n.titulo)", "estado": ESTADO_ORDEN_SQL, "fecha_publicacion": "n.fecha_publicacion",
           "visible_hasta": "n.visible_hasta", "fecha_alta": "n.fecha_alta"}
+# Una nota programada que se abrió antes de su hora y se guarda después: si la fecha no cambió, ya está
+# publicada y no es «una fecha que ya pasó». El formulario manda la fecha al minuto.
+_MISMA_FECHA = timedelta(minutes=1)
 _ZONA = "America/Argentina/Buenos_Aires"
 _COLUMNAS = f"""n.id_noticia, n.titulo, n.resumen, n.cuerpo, n.imagen_path, n.imagen_alt, n.enlace,
     n.enlace_texto, n.publicada, n.fecha_publicacion, n.visible_hasta, n.activo, n.fecha_alta,
@@ -151,9 +155,13 @@ def _publicacion(datos: NoticiaIn, anterior: Optional[dict]) -> tuple[bool, Opti
     else:
         if datos.fecha_publicacion is None:
             raise HTTPException(422, "Falta la fecha de publicación.")
-        if datos.fecha_publicacion <= ahora:
+        previa = anterior["fecha_publicacion"] if anterior and anterior["publicada"] else None
+        if previa is not None and abs(datos.fecha_publicacion - previa) < _MISMA_FECHA:
+            publicada, fecha = True, previa  # la misma fecha de antes: puede haber llegado mientras se editaba
+        elif datos.fecha_publicacion <= ahora:
             raise HTTPException(422, "La fecha programada ya pasó.")
-        publicada, fecha = True, datos.fecha_publicacion
+        else:
+            publicada, fecha = True, datos.fecha_publicacion
     if datos.visible_hasta is not None:
         if datos.visible_hasta <= (fecha or ahora):
             raise HTTPException(422, "«Visible hasta» tiene que ser posterior a la publicación.")
@@ -232,6 +240,30 @@ async def crear_upload_url_imagen(
     firmada = await storage.crear_signed_upload_url(path, bucket=BUCKET)
     return ImagenUploadResponse(upload_url=firmada["upload_url"], public_url=storage.url_publica(path, BUCKET),
                                 path=path)
+
+
+class DescartarImagenes(BaseModel):
+    rutas: list[str] = Field(max_length=20)
+
+
+@router.post("/imagenes/descartar")
+async def descartar_imagenes(
+    payload: DescartarImagenes,
+    db: AsyncSession = Depends(get_db),
+    id_municipio: int = Depends(municipio_actual),
+):
+    """Borra de Storage las fotos que el formulario subió y no quedaron guardadas (cancelar, «Quitar foto»,
+    cambiarla antes de guardar). Solo de la carpeta de noticias del municipio y solo si ninguna nota la
+    usa: una ruta ajena, inventada o en uso se ignora sin error."""
+    rutas = {r for r in payload.rutas if es_imagen_noticia_de(r, id_municipio)}
+    if rutas:
+        en_uso = set((await db.execute(text(
+            "SELECT imagen_path FROM noticia WHERE id_municipio = :m AND imagen_path = ANY(:r)"),
+            {"m": id_municipio, "r": list(rutas)})).scalars())
+        rutas -= en_uso
+    for ruta in sorted(rutas):
+        await _borrar_foto(ruta)
+    return {"borradas": len(rutas)}
 
 
 _ID = Path(..., ge=1, le=2_147_483_647)
