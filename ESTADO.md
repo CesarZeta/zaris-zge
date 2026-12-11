@@ -19,7 +19,7 @@
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
 1. **Datos de demostración en San Andrés (2026-12-11, mig 159):** el aviso de privacidad tiene un domicilio legal FICTICIO y las redes sociales son ficticias (mig 158b): reemplazarlos por los reales en `https://zge.zaris.com.ar` → Configuración → Identidad cuando el municipio sea real. Los teléfonos de «Violencia familiar o de género» son las líneas nacionales reales (911, 144, 137).
-2. **Baja de la cuenta del vecino (Ley 25.326, 2026-12-10 noche) — decisiones de Claude para revisar** (spec `planes/superpowers/specs/2026-12-10-baja-cuenta-privacidad-design.md`, con «Pendientes menores»): la reapertura se concreta recién cuando la persona elige la clave (con solo un DNI nadie reabre la cuenta de otro); las sesiones de antes de la baja no reviven; la cuenta de baja tiene el mismo bloqueo por intentos; el aviso no lleva casilla «Acepto» (la ley exige informar, no consentir). Recomendación: dejarlas.
+2. *(Cerrada el 2026-12-11: César aprobó las cuatro decisiones de Claude en la baja de cuenta — reapertura al elegir la clave, sesiones previas no reviven, mismo bloqueo por intentos, sin casilla «Acepto».)*
 3. **Recorridos en prod con cuentas reales (Claude no puede: no lee la planilla de credenciales).** Todo publicado y verificado en local; los caminos y las decisiones de Claude están en cada spec o plan:
    - **Baja de cuenta** (portal → Configuración → «Privacidad y cuenta»; backoffice → ficha) — spec `2026-12-10-baja-cuenta-privacidad-design.md`.
    - **KPI de gestión** (Datos → «KPI de gestión», administrador y supervisor) — `planes/PLAN_KPI_GESTION_DISENO.md`.
@@ -49,7 +49,7 @@
 - La agenda en la app de agentes no se promete.
 
 **Decisiones de negocio pendientes (César)**
-- 🟠 **Prueba de cierre — hallazgos que quedan**, con detalle en [`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md`](planes/PLAN_MULTI_MUNICIPIO_F4_F5.md) → «Prueba de cierre — hallazgos»: (6) pantalla para que el super elija municipio, (7) encuestas en «Promociones» de Gmail, (10) tres verificaciones pendientes, (11) menores.
+- 🟢 **Prueba de cierre — hallazgos resueltos** (detalle en [`planes/PLAN_MULTI_MUNICIPIO_F4_F5.md`](planes/PLAN_MULTI_MUNICIPIO_F4_F5.md) → «Prueba de cierre — hallazgos»): el 6 sin pantalla previa por decisión de César (el super arranca en el municipio de la dirección, `4f9393c`, 2026-11-19); el 7 cerrado el 2026-11-19; el 10 y el 11, el 2026-12-10. Solo falta verificar con una sesión de super el mensaje de trámites (punto 3) y el alta real con el clonador nuevo (pregunta 4).
 - 🟢 **Contorno — 9 menores de la revisión final (2026-10-28), ninguno rompe:** lista en [`planes/PLAN_CONTORNO_MUNICIPIO.md`](planes/PLAN_CONTORNO_MUNICIPIO.md) → «Menores diferidos» (el más visible: la fecha del origen en UTC).
 - 🟡 **Botón de pánico de la PWA:** sin probar con el vecino de prueba (dispara una alerta REAL al COM). Las pruebas de vecino y funcionario están hechas (2026-10-12 y 2026-10-23).
 - 🟢 **Alta (2026-10-10):** la clave temporal del funcionario no vence si no la usa; la app de agentes no tiene «olvidé mi contraseña».
