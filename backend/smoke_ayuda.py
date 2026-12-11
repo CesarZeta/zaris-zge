@@ -313,6 +313,11 @@ async def main() -> int:
         numeros = [f"{f['codigo']}: {d}" for f in de_agentes for d in re.findall(r"\d(?:[\d -]*\d)?", f["respuesta"])
                    if len(re.sub(r"\D", "", d)) >= 7]
         check("las respuestas de la app de agentes no tienen números de teléfono", not numeros, numeros)
+        # Desde la mig 112 terminar la OT deja el reclamo «Resuelto» (la auditoría es posterior y manual) y los
+        # relevamientos pasan por la asignación automática: ninguna respuesta puede prometer otra cosa.
+        viejas = [f["codigo"] for f in de_agentes if "pasa a auditoría" in f["respuesta"]
+                  or "queda «Sin asignar»" in f["respuesta"]]
+        check("las respuestas de la app de agentes no describen el cierre de antes de la mig 112", not viejas, viejas)
 
         # Ningún número de las respuestas de ZARIS se vuelve un link de teléfono en el portal, salvo el 911
         # (misma regla que zaris-vecinos/src/lib/telefonos.ts). Un ejemplo de teléfono o «100 × 100 píxeles»
