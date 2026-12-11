@@ -155,11 +155,11 @@ Bienvenida e ingreso sin sesión, búsqueda sin acentos, «atrás» cierra el pa
 
 ### Menores diferidos
 
-- Con la lupa, el nombre del municipio en la barra de Inicio se corta antes («MUNICIPALI…»).
-- El panel sigue abierto si la pantalla de abajo navega sola (tras «Terminada», a los 1,2 s; al cargar un relevamiento).
+- ~~El nombre del municipio en la barra de Inicio se cortaba antes con la lupa~~ — corregido el 2026-12-11: hasta dos líneas, sin partir palabras.
+- ~~El panel seguía abierto si la pantalla de abajo navegaba sola~~ — corregido el 2026-12-11 en la app y en el portal: se cierra.
 - ~~Maestros: etiquetas de los temas compartidos, aviso del ingreso y «agentes» sin traducir~~ — corregido el 2026-12-11 (`smoke_ayuda.py` lo verifica).
-- `smoke_ayuda_agentes.py` no prueba un municipio sin `ot_agente` ni sin `reclamos` (solo sin Entradas).
-- La hoja de «Terminada» de la app dice «El vecino recibe este texto…» también en los relevamientos, que no tienen vecino.
+- ~~`smoke_ayuda_agentes.py` no probaba un municipio sin `ot_agente` ni sin `reclamos`~~ — sumado el 2026-12-11 (31 casos).
+- ~~La hoja de «Terminada» prometía el texto al vecino también en los relevamientos~~ — corregido el 2026-12-11: en un relevamiento dice que queda en el historial.
 
 ### Revisión final (2026-12-11)
 

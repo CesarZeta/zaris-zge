@@ -105,7 +105,7 @@ async def main() -> int:
     await limpiar()
     cl = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://smoke.local",
                            headers={"Origin": "https://agentes.zaris.com.ar"})
-    entradas_estaba = None
+    modulos_estaban: dict[str, bool] = {}
     clave_temporal = None
     try:
         await global_("app", "agentes", "app", P_APP)
@@ -147,17 +147,20 @@ async def main() -> int:
         lista = preguntas(await cl.get(URL, params={"q": "hornero"}, headers=token(consultor)))
         check("Consultor: ni buscándolas", P_REL not in lista and P_ENT not in lista, lista)
 
-        entradas_estaba = (await sql("SELECT habilitado FROM municipio_modulo WHERE id_municipio = :m "
-                                     "AND modulo_codigo = 'entradas'", m=MUN))[0]["habilitado"]
-        await sql("UPDATE municipio_modulo SET habilitado = FALSE WHERE id_municipio = :m "
-                  "AND modulo_codigo = 'entradas'", m=MUN)
-        invalidar_modulos(MUN)
-        check("municipio sin Entradas: Gestión no ve la de entradas",
-              P_ENT not in preguntas(await cl.get(URL, params={"q": "hornero"}, headers=token(gestion))))
-        await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m AND modulo_codigo = 'entradas'",
-                  m=MUN, h=entradas_estaba)
-        invalidar_modulos(MUN)
-        entradas_estaba = None
+        # Un municipio sin el módulo: la pregunta no sale, ni buscándola (las otras sí).
+        for modulo, pregunta, nombre in (("entradas", P_ENT, "Entradas"), ("ot_agente", P_OT, "OT"),
+                                         ("reclamos", P_REL, "Reclamos")):
+            modulos_estaban[modulo] = (await sql("SELECT habilitado FROM municipio_modulo WHERE id_municipio = :m "
+                                                 "AND modulo_codigo = :c", m=MUN, c=modulo))[0]["habilitado"]
+            await sql("UPDATE municipio_modulo SET habilitado = FALSE WHERE id_municipio = :m AND modulo_codigo = :c",
+                      m=MUN, c=modulo)
+            invalidar_modulos(MUN)
+            lista = preguntas(await cl.get(URL, params={"q": "hornero"}, headers=token(gestion)))
+            check(f"municipio sin {nombre}: Gestión no ve su pregunta y sí las demás",
+                  pregunta not in lista and P_APP in lista, lista)
+            await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m AND modulo_codigo = :c",
+                      m=MUN, c=modulo, h=modulos_estaban.pop(modulo))
+            invalidar_modulos(MUN)
 
         lista = preguntas(await cl.get(URL, headers=token(gestion)))
         check("propia del municipio: sale", P_PROPIA in lista, lista)
@@ -214,9 +217,9 @@ async def main() -> int:
         check("ayuda del backoffice: sin las de la app",
               not any(p in preguntas(r) for p in (P_APP, P_OT, P_REL)), preguntas(r))
     finally:
-        if entradas_estaba is not None:
-            await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m "
-                      "AND modulo_codigo = 'entradas'", m=MUN, h=entradas_estaba)
+        for modulo, estaba in modulos_estaban.items():
+            await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m AND modulo_codigo = :c",
+                      m=MUN, c=modulo, h=estaba)
             invalidar_modulos(MUN)
         if clave_temporal is not None:
             await sql("UPDATE usuarios SET debe_cambiar_password = FALSE WHERE id_usuario = :u", u=clave_temporal)
