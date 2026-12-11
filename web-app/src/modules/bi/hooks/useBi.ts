@@ -151,6 +151,10 @@ export function useAtPorUbicacion(f: BiFiltros) {
   return useQuery({ queryKey: key('at-por-ubicacion', f), queryFn: () => biApi.atPorUbicacion(f) })
 }
 
+export function useAtOcupacion(f: BiFiltros) {
+  return useQuery({ queryKey: key('at-ocupacion', f), queryFn: () => biApi.atOcupacion(f) })
+}
+
 export function useAtPorAgente(f: BiFiltros, limit = 15) {
   return useQuery({ queryKey: [...key('at-por-agente', f), limit], queryFn: () => biApi.atPorAgente(f, limit) })
 }

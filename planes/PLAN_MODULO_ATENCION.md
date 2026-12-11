@@ -434,8 +434,8 @@ completos) y eventos con reservas. Criterios y verificacion en la skill
 `modulo-bi`.
 
 **Pendientes de F6:** ~~QA visual de Cesar en prod~~ (OK de Cesar 2026-09-20);
-ocupacion vs disponibilidad efectiva (hoy "ocupacion" = turnos otorgados + horas atendidas por ubicacion,
-no un % sobre la agenda disponible).
+~~ocupacion vs disponibilidad efectiva~~ **HECHA 2026-12-11** (Datos -> Atencion -> Ubicaciones: «ya paso» y
+«desde hoy» por separado, decision de Cesar; spec 2026-12-11-ocupacion-agenda-atencion-design.md).
 
 ### Orden y dependencias
 

@@ -43,6 +43,7 @@ import type {
   AtMatriz,
   AtPorAgente,
   AtPorUbicacion,
+  AtOcupacion,
   AtPrestacionCatalogo,
   AtScore,
   AtTurnoDetalle,
@@ -243,6 +244,9 @@ export const biApi = {
 
   atPorUbicacion: (f: BiFiltros = {}) =>
     api.get<AtPorUbicacion[]>(`${BASE}/atencion/por-ubicacion`, { params: qp(f) }),
+
+  atOcupacion: (f: BiFiltros = {}) =>
+    api.get<AtOcupacion>(`${BASE}/atencion/ocupacion`, { params: qp(f) }),
 
   atPorAgente: (f: BiFiltros = {}, limit = 15) =>
     api.get<AtPorAgente[]>(`${BASE}/atencion/por-agente`, { params: { ...qp(f), limit } }),

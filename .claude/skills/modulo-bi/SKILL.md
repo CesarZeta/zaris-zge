@@ -439,6 +439,7 @@ score/matriz/series/composición entre sí y contra la DB).
   llamados dentro de `TOLERANCIA_MIN` (5) / llamados · CSAT = `encuesta_envio.id_turno` +
   `clasificacion_inicial >= 4` (LATERAL LIMIT 1 por turno) · `horas_atendidas` = duración de
   los cumplidos · `atenciones_registradas` = `turno_atencion` (LATERAL LIMIT 1).
+- **Ocupación de la agenda (2026-12-11, spec `planes/superpowers/specs/2026-12-11-ocupacion-agenda-atencion-design.md`):** `GET /bi/atencion/ocupacion` = horas de turnos no cancelados sobre horas de `disponibilidad_efectiva_batch` (la misma de la Mesa del día) de los agentes y espacios que dan turnos en cada ubicación, **en dos medidas separadas por decisión de César**: «ya pasó» (días < `hoy_local()`) y «desde hoy» (hoy incluido); un período que terminó no trae la segunda y uno futuro no trae la primera; sin período, 365 días atrás y 30 adelante. Un recurso en varias ubicaciones cuenta una vez, en la de más turnos del período. Se muestra al principio de «Ubicaciones y agentes» (4 tarjetas + tabla + CSV). Smoke `smoke_bi_ocupacion.py` (cuadre contra `disponibilidad_efectiva` día por día). **Ruta nueva en este router ⇒ subir el conteo de `smoke_bi_atencion.py`** (hoy 20).
 - **Espera real** = primer `turno_llamado` − hora del turno. La hora del turno es `fecha +
   hora_inicio` LOCAL naive (UTC-3 fijo) → `+ INTERVAL '3 hours' AT TIME ZONE 'UTC'` (mismo
   criterio que `services/historia_clinica.py`); el promedio usa `GREATEST(0, delta)`. **Solo

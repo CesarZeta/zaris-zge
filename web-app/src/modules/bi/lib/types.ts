@@ -458,6 +458,33 @@ export interface AtPorUbicacion extends AtIndicadores {
   ubicacion: string
   gestion: string
 }
+/** Ocupación de la agenda (spec 2026-12-11): horas reservadas sobre disponibles. */
+export interface AtMedidaOcupacion {
+  disponible_h: number
+  reservado_h: number
+  pct: number | null
+  libres_h: number
+}
+export interface AtMedidaOcupacionTotal extends AtMedidaOcupacion {
+  desde: string
+  hasta: string
+}
+export interface AtOcupacionFila {
+  id_espacio: number
+  ubicacion: string
+  gestion: string
+  /** Días anteriores a hoy (null si el período no tiene). */
+  pasado: AtMedidaOcupacion | null
+  /** Hoy y los días siguientes (null si el período no tiene). */
+  futuro: AtMedidaOcupacion | null
+}
+export interface AtOcupacion {
+  hoy: string
+  sin_periodo: boolean
+  pasado: AtMedidaOcupacionTotal | null
+  futuro: AtMedidaOcupacionTotal | null
+  por_ubicacion: AtOcupacionFila[]
+}
 export interface AtPorAgente extends AtIndicadores {
   id_agente: number
   agente: string
