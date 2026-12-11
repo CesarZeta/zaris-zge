@@ -243,6 +243,23 @@ async def parte_vaciado_columnas() -> None:
     check(columnas == declaradas, "vaciado_conoce_todas_las_columnas_de_archivos",
           f"faltan {sorted(columnas - declaradas)} sobran {sorted(declaradas - columnas)}")
 
+    import uuid
+
+    from app.services.municipios.vaciado import Plan, _archivos, _metadatos
+    ruta = f"m1/noticias/{uuid.uuid4()}.jpg"
+    async with SesionSistema() as s:
+        idn = (await s.execute(text(
+            "INSERT INTO noticia (titulo, resumen, cuerpo, imagen_path, id_municipio) "
+            "VALUES ('smoke-archivos', 'r', 'c', :p, 1) RETURNING id_noticia"), {"p": ruta})).scalar_one()
+        await s.commit()
+        try:
+            _, pks, _ = await _metadatos(s)
+            salida = await _archivos(s, Plan(borrar={"noticia": {idn}}), pks, 1)
+            check(("config-assets", ruta) in salida, "vaciado_borra_foto_de_noticia", str(salida))
+        finally:
+            await s.execute(text("DELETE FROM noticia WHERE id_noticia = :i"), {"i": idn})
+            await s.commit()
+
 
 async def parte_crons() -> None:
     print("— crons")
