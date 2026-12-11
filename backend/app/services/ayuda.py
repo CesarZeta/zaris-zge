@@ -86,6 +86,7 @@ PANTALLAS_INTERNO: tuple[str, ...] = PANTALLAS_INGRESO + (
     "bo_config_sistema", "bo_config_identidad",
     "bo_municipios", "bo_municipio_alta", "bo_super_administradores", "bo_municipio_ficha",
     "bo_noticias", "bo_noticia_form",
+    "bo_accesos_hc",
 )
 
 # App de agentes (fase 3, mig 155). Los códigos de pantalla empiezan con «ag_». La tabla de rutas
