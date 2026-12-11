@@ -293,6 +293,27 @@ async def main() -> int:
         check("contenido del personal cargado", len(internas) >= 150, len(internas))
         check("contenido del personal: códigos, temas, pantallas, enlaces e ingreso coherentes", not mal, mal)
 
+        # Contenido de ZARIS para la app de agentes (mig 155b). Enlazables: las pantallas de lista o de alta
+        # (las que tienen ruta de «Ir a…» en zaris-agentes/src/lib/ayuda.ts).
+        enlazables_ag = {"ag_inicio", "ag_ot", "ag_relevamientos", "ag_relevamiento_nuevo", "ag_entradas",
+                         "ag_escanear", "ag_avisos", "ag_cuenta", "ag_acerca"}
+        de_agentes = await sql("SELECT codigo, tema, pantalla, modulo, enlace, enlace_texto, respuesta "
+                               "FROM ayuda_pregunta_global WHERE activo AND audiencia = 'agentes' AND codigo NOT LIKE :c",
+                               c=f"{MARCA}%")
+        temas_ag = {c for c, _ in svc.TEMAS_AGENTES}
+        mal = [f["codigo"] for f in de_agentes if not f["codigo"].startswith("agentes.")
+               or f["tema"] not in temas_ag
+               or (f["pantalla"] is not None and f["pantalla"] not in svc.PANTALLAS_AGENTES)
+               or (f["enlace"] is not None and (f["enlace"] not in enlazables_ag or not f["enlace_texto"]))
+               or f["modulo"] not in (None, "ot_agente", "reclamos", "entradas")
+               or (f["tema"] == "ingreso" and (f["modulo"] is not None
+                                               or f["pantalla"] not in (None, *svc.PANTALLAS_INGRESO_AGENTES)))]
+        check("contenido de la app de agentes cargado", len(de_agentes) >= 30, len(de_agentes))
+        check("contenido de la app de agentes: códigos, temas, pantallas, módulos y enlaces coherentes", not mal, mal)
+        numeros = [f"{f['codigo']}: {d}" for f in de_agentes for d in re.findall(r"\d(?:[\d -]*\d)?", f["respuesta"])
+                   if len(re.sub(r"\D", "", d)) >= 7]
+        check("las respuestas de la app de agentes no tienen números de teléfono", not numeros, numeros)
+
         # Ningún número de las respuestas de ZARIS se vuelve un link de teléfono en el portal, salvo el 911
         # (misma regla que zaris-vecinos/src/lib/telefonos.ts). Un ejemplo de teléfono o «100 × 100 píxeles»
         # llamaba a un particular o a los bomberos.
