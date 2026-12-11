@@ -87,9 +87,30 @@ PANTALLAS_INTERNO: tuple[str, ...] = PANTALLAS_INGRESO + (
     "bo_municipios", "bo_municipio_alta", "bo_super_administradores", "bo_municipio_ficha",
 )
 
+# App de agentes (fase 3, mig 155). Los códigos de pantalla empiezan con «ag_». La tabla de rutas
+# que las marca está en zaris-agentes/src/lib/ayuda.ts; smoke_ayuda.py verifica que coincidan.
+TEMAS_AGENTES: list[tuple[str, str]] = [
+    ("ingreso", "Ingresar a la app"),
+    ("app", "Usar la app"),
+    ("ot", "Órdenes de trabajo"),
+    ("relevamientos", "Relevamientos"),
+    ("entradas", "Control de entradas"),
+    ("cuenta", "Tu cuenta"),
+]
+
+# Bienvenida, ingreso (sus tres pasos) y cambio de clave: las únicas que ve la ayuda sin sesión.
+PANTALLAS_INGRESO_AGENTES: tuple[str, ...] = (
+    "ag_bienvenida", "ag_ingreso", "ag_codigo", "ag_aviso_vincular", "ag_cambiar_clave",
+)
+
+PANTALLAS_AGENTES: tuple[str, ...] = PANTALLAS_INGRESO_AGENTES + (
+    "ag_inicio", "ag_ot", "ag_ot_detalle", "ag_relevamientos", "ag_relevamiento_nuevo",
+    "ag_relevamiento_detalle", "ag_entradas", "ag_escanear", "ag_avisos", "ag_cuenta", "ag_acerca",
+)
+
 MODULOS_AYUDA: tuple[str, ...] = ("reclamos", "tramites", "turnos", "entradas", "emergencias")
 
-AUDIENCIAS: tuple[str, ...] = ("vecino", "interno")
+AUDIENCIAS: tuple[str, ...] = ("vecino", "interno", "agentes")
 
 _MAX_PALABRAS = 8
 
@@ -134,6 +155,8 @@ def _fila(r) -> dict:
 
 def temas_de(audiencia: str) -> list[tuple[str, str]]:
     """Temas de una audiencia, en el orden en que los muestra el panel."""
+    if audiencia == "agentes":
+        return TEMAS_AGENTES
     return TEMAS_INTERNO if audiencia == "interno" else TEMAS_VECINO
 
 

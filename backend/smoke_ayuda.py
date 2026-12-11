@@ -40,6 +40,10 @@ MARCA = "smoke-ayuda"
 URL = "/api/v1/publico/ayuda"
 JS_AYUDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "js", "ayuda.js")
 HTML_MAESTROS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "admin_tablas.html")
+# Listas de pantallas de las apps, en sus repos hermanos (si no están al lado, el chequeo se saltea).
+_HERMANOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+TS_VECINOS = os.path.join(_HERMANOS, "zaris-vecinos", "src", "lib", "ayuda.ts")
+TS_AGENTES = os.path.join(_HERMANOS, "zaris-agentes", "src", "lib", "ayuda.ts")
 RES: list[bool] = []
 
 
@@ -91,6 +95,13 @@ def opciones_html(constante: str) -> list[str]:
     return re.findall(r"v: '([a-z0-9_]+)'", m.group(1)) if m else []
 
 
+def codigos_ts(ruta: str) -> list[str] | None:
+    """Códigos de pantalla (`codigo: '…'`) de src/lib/ayuda.ts de una app, o None si el repo no está."""
+    if not os.path.exists(ruta):
+        return None
+    return re.findall(r"codigo: '([a-z0-9_]+)'", open(ruta, encoding="utf-8").read())
+
+
 def pantallas_shell() -> list[tuple[str, str | None]]:
     """(código, enlace) de PANTALLAS_SHELL en frontend/js/ayuda.js, en orden."""
     js = open(JS_AYUDA, encoding="utf-8").read() if os.path.exists(JS_AYUDA) else ""
@@ -132,19 +143,31 @@ async def main() -> int:
             "'^ck_ayuda_pregunta(_global)?_(tema|pantalla|enlace)$'")}
         temas_py = [c for c, _ in svc.TEMAS_VECINO]
         esperado = {
-            "tema": {"vecino": temas_py, "interno": [c for c, _ in svc.TEMAS_INTERNO]},
-            "pantalla": {"vecino": list(svc.PANTALLAS_VECINO), "interno": list(svc.PANTALLAS_INTERNO)},
+            "tema": {"vecino": temas_py, "interno": [c for c, _ in svc.TEMAS_INTERNO],
+                     "agentes": [c for c, _ in svc.TEMAS_AGENTES]},
+            "pantalla": {"vecino": list(svc.PANTALLAS_VECINO), "interno": list(svc.PANTALLAS_INTERNO),
+                         "agentes": list(svc.PANTALLAS_AGENTES)},
         }
         esperado["enlace"] = esperado["pantalla"]
         for tabla in ("ayuda_pregunta_global", "ayuda_pregunta"):
             for col, listas in esperado.items():
                 ck = cks.get(f"ck_{tabla}_{col}")
                 check(f"listas: {col} de {tabla} en la base = servicio, por audiencia", ck == listas, ck)
-        check("listas: ninguna pantalla del vecino empieza con bo_",
-              not any(p.startswith("bo_") for p in svc.PANTALLAS_VECINO))
+        for tabla in ("ayuda_pregunta_global", "ayuda_pregunta"):
+            d = (await sql("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = :c",
+                           c=f"ck_{tabla}_audiencia"))
+            auds = re.findall(r"'([a-z]+)'::", d[0]["d"]) if d else []
+            check(f"listas: audiencias de {tabla} en la base = servicio", sorted(auds) == sorted(svc.AUDIENCIAS), auds)
+        check("listas: ninguna pantalla del vecino empieza con bo_ ni ag_",
+              not any(p.startswith(("bo_", "ag_")) for p in svc.PANTALLAS_VECINO))
         check("listas: todas las del personal empiezan con bo_",
               all(p.startswith("bo_") for p in svc.PANTALLAS_INTERNO))
-        for aud, pant in (("interno", "turnos"), ("vecino", "bo_turnos")):
+        check("listas: todas las de agentes empiezan con ag_",
+              all(p.startswith("ag_") for p in svc.PANTALLAS_AGENTES))
+        check("listas: las del ingreso de agentes están entre las de agentes",
+              set(svc.PANTALLAS_INGRESO_AGENTES) <= set(svc.PANTALLAS_AGENTES))
+        for aud, pant in (("interno", "turnos"), ("vecino", "bo_turnos"), ("agentes", "bo_inicio"),
+                          ("interno", "ag_inicio")):
             try:
                 await sql("INSERT INTO ayuda_pregunta_global (codigo, audiencia, tema, pantalla, pregunta, respuesta, "
                           "palabras_clave) VALUES (:c, :a, 'turnos', :p, 'x', 'x', :k)",
@@ -153,11 +176,25 @@ async def main() -> int:
             except Exception as e:
                 check(f"base: {aud} con pantalla {pant} rechazada", "check" in str(e).lower(), str(e)[:120])
         temas_todos = temas_py + [c for c, _ in svc.TEMAS_INTERNO if c not in temas_py]
-        check("listas: temas de Maestros = servicio (vecino y personal)",
+        temas_todos += [c for c, _ in svc.TEMAS_AGENTES if c not in temas_todos]
+        check("listas: temas de Maestros = servicio (las tres audiencias)",
               opciones_html("TEMAS_AYUDA") == temas_todos, opciones_html("TEMAS_AYUDA"))
-        check("listas: pantallas de Maestros = servicio (vecino y personal)",
-              opciones_html("PANTALLAS_AYUDA") == list(svc.PANTALLAS_VECINO) + list(svc.PANTALLAS_INTERNO),
+        check("listas: pantallas de Maestros = servicio (las tres audiencias)",
+              opciones_html("PANTALLAS_AYUDA")
+              == list(svc.PANTALLAS_VECINO) + list(svc.PANTALLAS_INTERNO) + list(svc.PANTALLAS_AGENTES),
               opciones_html("PANTALLAS_AYUDA"))
+        check("listas: audiencias de Maestros = servicio (las dos tablas)",
+              re.findall(r"field: 'audiencia'.*?options: \[(.*?)\]", open(HTML_MAESTROS, encoding="utf-8").read(), re.S)
+              and all(re.findall(r"v: '([a-z]+)'", o) == list(svc.AUDIENCIAS) for o in re.findall(
+                  r"field: 'audiencia'.*?options: \[(.*?)\]", open(HTML_MAESTROS, encoding="utf-8").read(), re.S)))
+        for nombre, ruta, lista in (("zaris-vecinos", TS_VECINOS, list(svc.PANTALLAS_VECINO)),
+                                    ("zaris-agentes", TS_AGENTES, list(svc.PANTALLAS_AGENTES))):
+            cods = codigos_ts(ruta)
+            if cods is None:
+                print(f"  SKIP listas: pantallas de {nombre} (no está el archivo: repo hermano ausente o sin la lupa)")
+                continue
+            cods = [c for c in cods if c != "sin_lupa"]
+            check(f"listas: pantallas de {nombre} (src/lib/ayuda.ts) = servicio", cods == lista, cods)
         html_m = open(HTML_MAESTROS, encoding="utf-8").read()
         check("Maestros avisa que las preguntas del ingreso se ven sin sesión",
               html_m.count("se ven sin iniciar sesión") == 2)

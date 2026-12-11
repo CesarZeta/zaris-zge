@@ -888,7 +888,8 @@ function _campoBloqueado(field, record) {
 
 // ── Esquemas de formulario ────────────────────────────────────
 // Pantallas de la ayuda (migs 153 y 154; también en backend/app/services/ayuda.py y, las del personal,
-// en frontend/js/ayuda.js). Las del personal empiezan con «bo_».
+// en frontend/js/ayuda.js). Las del personal empiezan con «bo_» y las de la app de agentes con «ag_»
+// (zaris-agentes/src/lib/ayuda.ts).
 const PANTALLAS_AYUDA = [
   { v: '', l: '— Ninguna —' },
   { v: 'ingreso', l: 'Portal · Ingreso' },
@@ -982,8 +983,24 @@ const PANTALLAS_AYUDA = [
   { v: 'bo_municipio_alta', l: 'Personal · Municipios: alta' },
   { v: 'bo_super_administradores', l: 'Personal · Municipios: super administradores' },
   { v: 'bo_municipio_ficha', l: 'Personal · Municipios: ficha' },
+  { v: 'ag_bienvenida', l: 'Agentes · Bienvenida' },
+  { v: 'ag_ingreso', l: 'Agentes · Ingreso' },
+  { v: 'ag_codigo', l: 'Agentes · Ingreso: código de la app' },
+  { v: 'ag_aviso_vincular', l: 'Agentes · Ingreso: falta vincular la app' },
+  { v: 'ag_cambiar_clave', l: 'Agentes · Cambiar la contraseña' },
+  { v: 'ag_inicio', l: 'Agentes · Inicio' },
+  { v: 'ag_ot', l: 'Agentes · Mis OT' },
+  { v: 'ag_ot_detalle', l: 'Agentes · Detalle de una OT' },
+  { v: 'ag_relevamientos', l: 'Agentes · Relevamientos' },
+  { v: 'ag_relevamiento_nuevo', l: 'Agentes · Nuevo relevamiento' },
+  { v: 'ag_relevamiento_detalle', l: 'Agentes · Detalle de un relevamiento' },
+  { v: 'ag_entradas', l: 'Agentes · Control de entradas' },
+  { v: 'ag_escanear', l: 'Agentes · Escanear entrada' },
+  { v: 'ag_avisos', l: 'Agentes · Avisos' },
+  { v: 'ag_cuenta', l: 'Agentes · Mi cuenta' },
+  { v: 'ag_acerca', l: 'Agentes · Acerca de' },
 ];
-// Temas: los que están en las dos audiencias van sin prefijo.
+// Temas: los que están en más de una audiencia van sin prefijo.
 const TEMAS_AYUDA = [
   { v: 'portal', l: 'Portal · Usar el portal' },
   { v: 'cuenta', l: 'Tu cuenta' },
@@ -1006,6 +1023,8 @@ const TEMAS_AYUDA = [
   { v: 'usuarios', l: 'Personal · Usuarios y permisos' },
   { v: 'configuracion', l: 'Personal · Configuración' },
   { v: 'municipios', l: 'Personal · Municipios' },
+  { v: 'app', l: 'Agentes · Usar la app' },
+  { v: 'relevamientos', l: 'Agentes · Relevamientos' },
 ];
 // Módulos (tabla modulos): la pregunta sale solo si el municipio lo tiene y, para el personal, si la
 // persona puede verlo.
@@ -1413,7 +1432,8 @@ const SCHEMAS = {
     pk: 'id_ayuda_pregunta',
     cols: [
       { field: 'audiencia', label: 'Para quién', type: 'select', required: true, options: [
-        { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' } ] },
+        { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' },
+        { v: 'agentes', l: 'App de agentes' } ] },
       { field: 'tema', label: 'Tema', type: 'select', required: true, options: TEMAS_AYUDA,
         hint: 'Las del tema «Personal · Ingresar a ZARIS» se ven sin iniciar sesión, en la pantalla de ingreso: no pongas datos internos.' },
       { field: 'pregunta', label: 'Pregunta', type: 'textarea', required: true,
@@ -1442,7 +1462,8 @@ const SCHEMAS = {
       { field: 'codigo', label: 'Código', type: 'text', required: true,
         hint: 'Clave fija de la pregunta, en minúsculas: tema.accion (turnos.cancelar). No se repite ni se cambia.' },
       { field: 'audiencia', label: 'Para quién', type: 'select', required: true, options: [
-        { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' } ] },
+        { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' },
+        { v: 'agentes', l: 'App de agentes' } ] },
       { field: 'tema', label: 'Tema', type: 'select', required: true, options: TEMAS_AYUDA,
         hint: 'Las del tema «Personal · Ingresar a ZARIS» se ven sin iniciar sesión, en la pantalla de ingreso: no pongas datos internos.' },
       { field: 'pregunta', label: 'Pregunta', type: 'textarea', required: true,
@@ -1509,7 +1530,7 @@ const TABLA_META = {
   emergencia_tipo:                 { icon: '<path d="M2 18h20"/><path d="M5 18V9.5a2.5 2.5 0 0 1 5 0V18"/><path d="M14 18v-7a2 2 0 0 1 4 0v7"/><circle cx="7.5" cy="5.5" r="1.5"/>',  sub: 'Tipos de incidente / emergencia por subárea' },
   emergencia_subtipo:              { icon: '<line x1="6" y1="3" x2="6" y2="15"/><path d="M21 6H8"/><path d="M21 12H8"/><path d="M21 18H8"/>',  sub: 'Subtipos dentro de cada tipo de emergencia' },
   emergencia_grupo_vecino:         { icon: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',  sub: 'Los grupos que ve el vecino al reportar una emergencia' },
-  ayuda_pregunta:                  { icon: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>', sub: 'Preguntas y respuestas propias del municipio para la ayuda del portal' },
+  ayuda_pregunta:                  { icon: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>', sub: 'Preguntas y respuestas propias del municipio para la ayuda del portal, del backoffice y de la app de agentes' },
   ayuda_pregunta_global:           { icon: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>', sub: 'Preguntas de ZARIS para todos los municipios. Solo las edita el super administrador' },
   emergencia_opcion_vecino:        { icon: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',  sub: 'Lo que elige el vecino, con el tipo de emergencia al que corresponde' },
 };
