@@ -157,7 +157,7 @@ Bienvenida e ingreso sin sesión, búsqueda sin acentos, «atrás» cierra el pa
 
 - Con la lupa, el nombre del municipio en la barra de Inicio se corta antes («MUNICIPALI…»).
 - El panel sigue abierto si la pantalla de abajo navega sola (tras «Terminada», a los 1,2 s; al cargar un relevamiento).
-- Maestros: los temas compartidos `ingreso` y `ot` siguen con la etiqueta «Personal ·»; el aviso de que las preguntas del ingreso se ven sin sesión no nombra la app; el listado muestra «agentes» sin traducir (`ENUM_LABELS.audiencia`).
+- ~~Maestros: etiquetas de los temas compartidos, aviso del ingreso y «agentes» sin traducir~~ — corregido el 2026-12-11 (`smoke_ayuda.py` lo verifica).
 - `smoke_ayuda_agentes.py` no prueba un municipio sin `ot_agente` ni sin `reclamos` (solo sin Entradas).
 - La hoja de «Terminada» de la app dice «El vecino recibe este texto…» también en los relevamientos, que no tienen vecino.
 

@@ -1000,7 +1000,7 @@ const PANTALLAS_AYUDA = [
   { v: 'ag_cuenta', l: 'Agentes · Mi cuenta' },
   { v: 'ag_acerca', l: 'Agentes · Acerca de' },
 ];
-// Temas: los que están en más de una audiencia van sin prefijo.
+// Temas: los que están en más de una audiencia van sin prefijo (smoke_ayuda.py lo verifica).
 const TEMAS_AYUDA = [
   { v: 'portal', l: 'Portal · Usar el portal' },
   { v: 'cuenta', l: 'Tu cuenta' },
@@ -1012,9 +1012,9 @@ const TEMAS_AYUDA = [
   { v: 'empresas', l: 'Portal · Empresas' },
   { v: 'avisos', l: 'Portal · Avisos' },
   { v: 'privacidad', l: 'Portal · Tus datos y privacidad' },
-  { v: 'ingreso', l: 'Personal · Ingresar a ZARIS' },
+  { v: 'ingreso', l: 'Ingresar a ZARIS o a la app' },
   { v: 'sistema', l: 'Personal · Usar ZARIS' },
-  { v: 'ot', l: 'Personal · Órdenes de trabajo' },
+  { v: 'ot', l: 'Órdenes de trabajo' },
   { v: 'agenda', l: 'Personal · Agenda' },
   { v: 'padron', l: 'Personal · Vecinos y empresas' },
   { v: 'datos', l: 'Personal · Datos' },
@@ -1435,7 +1435,7 @@ const SCHEMAS = {
         { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' },
         { v: 'agentes', l: 'App de agentes' } ] },
       { field: 'tema', label: 'Tema', type: 'select', required: true, options: TEMAS_AYUDA,
-        hint: 'Las del tema «Personal · Ingresar a ZARIS» se ven sin iniciar sesión, en la pantalla de ingreso: no pongas datos internos.' },
+        hint: 'Las del tema «Ingresar a ZARIS o a la app» se ven sin iniciar sesión, en el ingreso de ZARIS o de la app de agentes: no pongas datos internos.' },
       { field: 'pregunta', label: 'Pregunta', type: 'textarea', required: true,
         hint: 'Como la haría quien la busca: «¿Cómo cancelo un turno?».' },
       { field: 'respuesta', label: 'Respuesta', type: 'textarea', required: true,
@@ -1465,7 +1465,7 @@ const SCHEMAS = {
         { v: 'vecino', l: 'Vecino (portal)' }, { v: 'interno', l: 'Personal del municipio' },
         { v: 'agentes', l: 'App de agentes' } ] },
       { field: 'tema', label: 'Tema', type: 'select', required: true, options: TEMAS_AYUDA,
-        hint: 'Las del tema «Personal · Ingresar a ZARIS» se ven sin iniciar sesión, en la pantalla de ingreso: no pongas datos internos.' },
+        hint: 'Las del tema «Ingresar a ZARIS o a la app» se ven sin iniciar sesión, en el ingreso de ZARIS o de la app de agentes: no pongas datos internos.' },
       { field: 'pregunta', label: 'Pregunta', type: 'textarea', required: true,
         hint: 'Como la haría quien la busca: «¿Cómo cancelo un turno?».' },
       { field: 'respuesta', label: 'Respuesta', type: 'textarea', required: true,
@@ -2212,7 +2212,7 @@ const ENUM_LABELS = {
   tema: Object.fromEntries(SCHEMAS.ayuda_pregunta.cols.find(c => c.field === 'tema').options.map(o => [o.v, o.l])),
   pantalla: Object.fromEntries(PANTALLAS_AYUDA.filter(o => o.v).map(o => [o.v, o.l])),
   enlace: Object.fromEntries(PANTALLAS_AYUDA.filter(o => o.v).map(o => [o.v, o.l])),
-  audiencia: { vecino: 'Vecino (portal)', interno: 'Personal del municipio' },
+  audiencia: { vecino: 'Vecino (portal)', interno: 'Personal del municipio', agentes: 'App de agentes' },
 };
 
 // Plazos guardados en minutos (SLA de tipos de reclamo, mig 120): se cargan y se

@@ -200,6 +200,27 @@ async def main() -> int:
               html_m.count("se ven sin iniciar sesión") == 2)
         check("Maestros no promete teléfonos tocables al personal",
               "Los teléfonos se pueden tocar para llamar." not in html_m)
+        # Etiquetas de los temas: un tema de una sola audiencia lleva su prefijo («Portal · », «Personal · »,
+        # «Agentes · »); uno compartido, ninguno (si no, quien carga una pregunta de la app duda si vale).
+        m_t = re.search(r"const TEMAS_AYUDA = \[(.*?)\];", html_m, re.S)
+        etiquetas = dict(re.findall(r"v: '([a-z0-9_]+)', l: '([^']*)'", m_t.group(1))) if m_t else {}
+        prefijos = {"vecino": "Portal · ", "interno": "Personal · ", "agentes": "Agentes · "}
+        listas_t = {"vecino": {c for c, _ in svc.TEMAS_VECINO}, "interno": {c for c, _ in svc.TEMAS_INTERNO},
+                    "agentes": {c for c, _ in svc.TEMAS_AGENTES}}
+        mal_et = []
+        for cod, et in etiquetas.items():
+            auds = [a for a, cs in listas_t.items() if cod in cs]
+            con_prefijo = [a for a, pre in prefijos.items() if et.startswith(pre)]
+            if (len(auds) > 1 and con_prefijo) or (len(auds) == 1 and con_prefijo != auds):
+                mal_et.append(f"{cod}: {et}")
+        check("Maestros: prefijo de audiencia solo en los temas de una sola audiencia", etiquetas and not mal_et, mal_et)
+        check("Maestros: el aviso del ingreso nombra a la app de agentes",
+              html_m.count("se ven sin iniciar sesión") == 2
+              and all("app de agentes" in h for h in re.findall(r"hint: '([^']*se ven sin iniciar sesión[^']*)'", html_m)))
+        m_e = re.search(r"audiencia: \{([^}]*)\}", html_m[html_m.find("const ENUM_LABELS"):])
+        check("Maestros: el listado traduce las tres audiencias",
+              bool(m_e) and set(re.findall(r"([a-z]+): '", m_e.group(1))) == set(svc.AUDIENCIAS),
+              m_e.group(1) if m_e else None)
         # El reconocimiento de pantallas del panel (también con las URL de Cloudflare Pages, sin .html).
         raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
         prueba = subprocess.run(["node", os.path.join(raiz, "tools", "prueba_ayuda_pantallas.js"), JS_AYUDA],
