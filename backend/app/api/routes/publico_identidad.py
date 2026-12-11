@@ -12,6 +12,7 @@ from app.core.municipio import municipio_de_origen
 from app.services.geo_limite import encuadre_municipio
 from app.services.privacidad import privacidad_vigente
 from app.services.municipios.modulos import modulos_habilitados
+from app.services.redes import CLAVES_REDES, redes_publicas
 from app.core.urls import url_alta_publica
 from app.schemas.publico_auth import IdentidadMunicipioOut
 
@@ -38,7 +39,8 @@ async def identidad_municipio(
     Municipio (IT-01): el de la direccion de la PWA (municipio_de_origen). Sin
     nombre propio cargado, el de la tabla municipios.
     """
-    cfg = {k: (v or None) for k, v in (await leer_configs(db, CLAVES_BRANDING, id_municipio)).items()}
+    leidas = await leer_configs(db, CLAVES_BRANDING + list(CLAVES_REDES), id_municipio)
+    cfg = {k: (v or None) for k, v in leidas.items()}
     muni = (await db.execute(text(
         "SELECT nombre, codigo_corto FROM municipios WHERE id_municipio = :m"
     ), {"m": id_municipio})).fetchone()
@@ -54,6 +56,7 @@ async def identidad_municipio(
         municipio_color_accent=cfg.get("municipio_color_accent"),
         url_alta_publica=url_alta,
         modulos_habilitados=sorted(await modulos_habilitados(db, id_municipio)),
+        redes=redes_publicas(leidas),
     )
 
 

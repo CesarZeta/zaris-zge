@@ -74,6 +74,12 @@ class ResetearPasswordOut(BaseModel):
     ciudadano: CiudadanoBasicoOut
 
 
+class RedMunicipioOut(BaseModel):
+    red: str
+    etiqueta: str
+    url: str
+
+
 class IdentidadMunicipioOut(BaseModel):
     municipio_nombre: str | None
     municipio_logo_url: str | None
@@ -87,6 +93,9 @@ class IdentidadMunicipioOut(BaseModel):
     # Módulos habilitados en el municipio (IT-01 F4): la PWA oculta lo deshabilitado.
     # Lista vacía = backend viejo: la PWA muestra todo.
     modulos_habilitados: list[str] = []
+    # Redes sociales del municipio (services/redes.py), solo las cargadas y en el orden de la tarjeta.
+    # Lista vacía = no tiene ninguna (o backend viejo): la PWA no muestra la tarjeta.
+    redes: list[RedMunicipioOut] = []
 
 
 class GenericoOkOut(BaseModel):

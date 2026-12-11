@@ -50,7 +50,23 @@ export interface IdentidadValues {
   // URL pública de la App Vecinos (settings.APP_VECINOS_FRONTEND_URL). Solo
   // lectura; la muestra «Mi perfil» con QR. Opcional: backend viejo no la manda.
   app_vecinos_url?: string
+  // Redes sociales del municipio: todas las redes, '' = no la tiene (backend/app/services/redes.py).
+  // Opcional: un backend viejo no las manda.
+  redes?: Record<string, string>
 }
+
+/** Redes que se pueden cargar, en el orden de la tarjeta del portal. La lista y la validación de cada
+ *  dominio viven en el backend (services/redes.py); acá solo etiqueta y ejemplo. */
+export const REDES_MUNICIPIO = [
+  { codigo: 'instagram', etiqueta: 'Instagram', ejemplo: 'https://www.instagram.com/municipio' },
+  { codigo: 'facebook', etiqueta: 'Facebook', ejemplo: 'https://www.facebook.com/municipio' },
+  { codigo: 'x', etiqueta: 'X', ejemplo: 'https://x.com/municipio' },
+  { codigo: 'youtube', etiqueta: 'YouTube', ejemplo: 'https://www.youtube.com/@municipio' },
+  { codigo: 'tiktok', etiqueta: 'TikTok', ejemplo: 'https://www.tiktok.com/@municipio' },
+  { codigo: 'linkedin', etiqueta: 'LinkedIn', ejemplo: 'https://www.linkedin.com/company/municipio' },
+  { codigo: 'whatsapp', etiqueta: 'WhatsApp', ejemplo: 'https://wa.me/5491100000000' },
+  { codigo: 'web', etiqueta: 'Sitio web', ejemplo: 'https://www.municipio.gob.ar' },
+] as const
 
 export interface IdentidadUpdate {
   municipio_nombre?: string
@@ -58,6 +74,8 @@ export interface IdentidadUpdate {
   municipio_descripcion?: string
   municipio_color_primary?: string
   municipio_color_accent?: string
+  /** {codigo: url}; '' quita la red. Las que no vienen no se tocan. */
+  redes?: Record<string, string>
 }
 
 export interface LogoUploadResponse {

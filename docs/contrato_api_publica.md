@@ -58,7 +58,7 @@ El municipio sale del slug `?m=<codigo_corto>` o, sin él, del `Origin`.
 
 | Verbo | Ruta | Auth | Para qué |
 |---|---|---|---|
-| GET | `` | — | Nombre/logo/descripción/colores. Lo lee la PWA antes de tener token. **Desde IT-01 F4 trae `modulos_habilitados`** (lista de códigos): la PWA oculta lo que el municipio no tiene. El municipio sale del `Origin` (`<sub>.vecinos.zaris.com.ar`); uno en `baja` o el modelo dan 404. |
+| GET | `` | — | Nombre/logo/descripción/colores. Lo lee la PWA antes de tener token. **Desde IT-01 F4 trae `modulos_habilitados`** (lista de códigos): la PWA oculta lo que el municipio no tiene. El municipio sale del `Origin` (`<sub>.vecinos.zaris.com.ar`); uno en `baja` o el modelo dan 404. **Desde 2026-12-11 trae `redes: [{red, etiqueta, url}]`**: las redes sociales que el municipio cargó en Configuración → Identidad, solo las que tienen dirección y en el orden de la tarjeta (`red` ∈ instagram, facebook, x, youtube, tiktok, linkedin, whatsapp, web; siempre `https://`). Lista vacía o sin el campo (backend viejo): la PWA no muestra la tarjeta «Accedé a nuestras redes». |
 
 ### Encuadre del mapa — `/api/v1/publico/encuadre-mapa` (2026-10-30)
 

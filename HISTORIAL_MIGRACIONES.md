@@ -230,6 +230,12 @@ Spec en [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](planes
 - **139b (datos):** marca `ofrecer_al_vecino` en los seis tipos por código (`aviso-obra`, `poda-arbol`, `inscripcion-profesional`, `exencion-tasas`, `permiso-espacio-publico`, `recurso-administrativo`), en todos los municipios que los tengan; no prende `exige_identidad_validada` en ninguno.
 - Reglas vivas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12.
 
+### Migraciones 158 + 158b — redes sociales del municipio (`backend/migrations/158_ayuda_redes_municipio.sql`, `158b_redes_demo_san_andres.sql`)
+
+**Aplicadas en local y en prod el 2026-12-11, por MCP.** Solo datos: las redes viven en `configuracion_general` (`municipio_red_<red>`), se cargan en Configuración → Identidad y las valida `services/redes.py` (https y dominio de cada red); `identidad-municipio` las publica y el portal las muestra en la tarjeta «Accedé a nuestras redes» del inicio.
+- **158:** preguntas de ZARIS `vecino.portal.redes` (inicio) e `interno.configuracion.redes` (Identidad).
+- **158b:** redes de DEMOSTRACIÓN (pedido de César: los datos que falten, ficticios) en el municipio de la dirección base en estado demo: San Andrés en prod, el 1 en local. Cuentas `sanandres.demo`, WhatsApp de relleno y el sitio de ZARIS. `ON CONFLICT DO NOTHING`.
+
 ### Migración 157 — CUIL y CUIT solo con dígitos (`backend/migrations/157_cuil_cuit_solo_digitos.sql`)
 
 **Aplicada en local y en prod el 2026-12-11, por MCP** (sin cambios de código que dependan de ella). La API ya guardaba CUIL/CUIT sin guiones, pero `seed_ciudadanos_csv.py` y `seed_inicial.py` los habían cargado con guiones (corregidos el mismo día). Los controles de «ya existe ese CUIL» comparan exacto, así que una persona guardada con guiones no se detectaba como repetida.

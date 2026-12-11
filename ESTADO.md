@@ -30,7 +30,7 @@
    - **Ayuda de la app de agentes** (2026-12-11): en un teléfono real, la lupa en el ingreso, Inicio, Mis OT, el detalle de una OT, Nuevo relevamiento y Escanear entrada; que el lector de QR no valide con la ayuda abierta y la lupa del paso del código de 6 dígitos (en local no se pudieron probar: sin cámara y sin segundo factor).
    - **Ayuda del personal** (2026-12-10 noche): la lupa con sesión en Reclamos, Turnos, Trámites y Maestros como administrador, supervisor y Atención (arriba, las preguntas de esa pantalla; cada nivel solo ve sus módulos; Atención no ve Datos). Claude la probó en local como super y en prod solo en el ingreso. Una respuesta que no coincida se corrige en Maestros → «Preguntas de ZARIS».
 4. **De César:** teléfonos de «Violencia familiar o de género» (Maestros → Opciones (app del vecino)) · un alta real de municipio con el clonador nuevo (crea un municipio; pide su OK).
-5. **Próximo trabajo y decisiones de Claude para revisar:** las tres ayudas (vecino, personal, app de agentes) están en producción; sus decisiones, en la sección «Ejecución» de cada spec (fase 3: sin ayuda del super en la app, sin ayuda guardada sin conexión, 42 preguntas). Recomendación: dejarlas. Sin definir del lado del vecino: redes del municipio en el portal (sin backend) y emergencias en «Mi resumen».
+5. **Próximo trabajo y decisiones de Claude para revisar:** las tres ayudas (vecino, personal, app de agentes) están en producción; sus decisiones, en la sección «Ejecución» de cada spec (fase 3: sin ayuda del super en la app, sin ayuda guardada sin conexión, 42 preguntas). Recomendación: dejarlas. Sin definir del lado del vecino: emergencias en «Mi resumen» (las redes del municipio ya están, con datos de demostración en San Andrés).
 6. **Noticias del municipio (2026-12-11, en producción) — recorrido con un administrador de prod (Claude no puede: no lee la planilla de credenciales):** `https://zge.zaris.com.ar` → Noticias → «+ Nueva» con una **foto real de teléfono** (la subida a Storage no se probó nunca: el Storage local es el de prod), publicarla, verla en `https://vecinos.zaris.com.ar` (inicio y `/noticias`, con y sin sesión), editarla cambiando la foto (la vieja se borra) y darla de baja. Las decisiones de Claude quedan como están (César, 2026-12-11) y los 10 menores se resolvieron esa noche (detalle en `planes/superpowers/specs/2026-12-11-noticias-portal-design.md` → «Ejecución»).
 
 ---
@@ -41,7 +41,7 @@
   - **Para quien trabaje en local (Roy incluido):** sumar a `backend/.env.local` `SEGUNDO_FACTOR_OBLIGATORIO=false` y una `SEGUNDO_FACTOR_CLAVE` de desarrollo (comando en `backend/.env.example`). Sin eso, las cuentas de nivel 0/1 reciben 503 y los smokes que entran con un administrador fallan.
 - **App de agentes** publicada en `https://agentes.zaris.com.ar` (color del municipio, instalación desde «Mi perfil»); el vecino instala la suya desde su portal. Detalle en `zaris-agentes/ESTADO.md`.
 
-> **PWA `zaris-vecinos`:** consume todo lo que el backend entregó. Falta backend nuevo: redes y emergencias en `mi-resumen` ([`docs/contrato_api_publica.md`](docs/contrato_api_publica.md)).
+> **PWA `zaris-vecinos`:** consume todo lo que el backend entregó. Falta backend nuevo: emergencias en `mi-resumen` ([`docs/contrato_api_publica.md`](docs/contrato_api_publica.md)).
 
 ---
 
@@ -80,6 +80,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
+- **2026-12-11 (noche):** redes sociales del municipio en el portal (migs 158/158b): se cargan en Configuración → Identidad, `identidad-municipio` las publica y la tarjeta «Accedé a nuestras redes» vuelve al inicio del portal. San Andrés tiene redes de DEMOSTRACIÓN (ficticias, a reemplazar por las reales).
 - **2026-12-11 (noche):** mig 157 — CUIL y CUIT solo con dígitos (prod: 600 ciudadanos y 1 empresa tenían guiones y los controles de CUIL repetido no los veían), con CHECK para que no vuelvan; los dos seeds de ciudadanos que los generaban, corregidos.
 - **2026-12-11 (noche):** noticias — los 10 menores de la revisión final (fotos sin guardar que se descartan, fechas en hora de Argentina, orden por estado, búsqueda que se conserva, «Ver más» del portal, enlaces con paréntesis).
 - **2026-12-11:** noticias del municipio en el portal del vecino (migs 156/156b/156c). Backoffice: módulo «Noticias» (nivel 1; listado ordenable, formulario con foto que se achica antes de subir, texto con negrita y enlaces, vista previa, publicar ahora / programar / «visible hasta», baja y reactivación; publicar no manda avisos). API: `/api/v1/noticias` y `/api/v1/publico/noticias` (contrato §16). Portal: `/noticias` y `/noticias/:id` públicas, las últimas tres al pie del inicio, pestaña solo en escritorio, enlace en el ingreso. Nueva convención del shell para cambios sin guardar (`window.zarisConfirmarSalida`, CLAUDE.md §14). Spec `planes/superpowers/specs/2026-12-11-noticias-portal-design.md`; decisiones y menores pendientes en «Ejecución» de ese spec.

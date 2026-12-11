@@ -35,6 +35,7 @@ from app.core.database import get_db
 from app.core.municipio import municipio_actual, municipio_de_origen
 from app.core.urls import base_app
 from app.services.municipios.modulos import modulos_habilitados
+from app.services.redes import CLAVES_REDES, CODIGOS as CODIGOS_REDES, clave as clave_red, validar_red
 from app.core import storage
 from app.core.urls import url_publica as _url_publica  # fuente única con publico_alta (Portal del Ciudadano)
 
@@ -95,6 +96,8 @@ class IdentidadOut(BaseModel):
     app_agentes_url: str = ""
     # Módulos habilitados en el municipio (IT-01 F4): la app de agentes oculta lo deshabilitado.
     modulos_habilitados: list[str] = []
+    # Redes sociales del municipio (services/redes.py): todas las redes, '' = no la tiene.
+    redes: dict[str, str] = {}
 
 
 class IdentidadUpdate(BaseModel):
@@ -103,6 +106,8 @@ class IdentidadUpdate(BaseModel):
     municipio_descripcion: Optional[str] = Field(default=None, max_length=300)
     municipio_color_primary: Optional[str] = Field(default=None, max_length=7)
     municipio_color_accent: Optional[str] = Field(default=None, max_length=7)
+    # Redes sociales: {codigo: url}; '' quita la red. Las que no vienen no se tocan.
+    redes: Optional[dict[str, str]] = None  # se valida en el handler (422 con un mensaje legible)
 
     @field_validator("municipio_color_primary", "municipio_color_accent")
     @classmethod
@@ -132,7 +137,7 @@ class LogoUploadResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 async def _leer_claves(db: AsyncSession, id_municipio: int) -> dict[str, str]:
-    data = await leer_configs(db, list(CLAVES), id_municipio)
+    data = await leer_configs(db, list(CLAVES) + list(CLAVES_REDES), id_municipio)
     muni = (await db.execute(text(
         "SELECT nombre, codigo_corto FROM municipios WHERE id_municipio = :m"
     ), {"m": id_municipio})).fetchone()
@@ -150,6 +155,7 @@ async def _leer_claves(db: AsyncSession, id_municipio: int) -> dict[str, str]:
         "app_vecinos_url": await base_app(db, id_municipio, "vecinos"),
         "app_agentes_url": await base_app(db, id_municipio, "agentes"),
         "modulos_habilitados": sorted(await modulos_habilitados(db, id_municipio)),
+        "redes": {c: data.get(clave_red(c)) or "" for c in CODIGOS_REDES},
     }
 
 
@@ -186,10 +192,17 @@ async def update_identidad(
 ):
     """Actualiza una o mas claves del municipio. Solo nivel administrador."""
     actualizables = payload.model_dump(exclude_none=True)
-    if not actualizables:
+    redes = actualizables.pop("redes", None) or {}
+    try:
+        redes = {codigo: validar_red(codigo, url) for codigo, url in redes.items()}
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if not actualizables and not redes:
         raise HTTPException(422, "Body vacío: incluir al menos una clave")
     for clave, valor in actualizables.items():
         await guardar_config(db, clave, valor, id_municipio)
+    for codigo, url in redes.items():
+        await guardar_config(db, clave_red(codigo), url, id_municipio)
     await db.commit()
     return await _leer_claves(db, id_municipio)
 

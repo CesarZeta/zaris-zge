@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Upload, X, Check, Copy, ExternalLink } from 'lucide-react'
 import { useIdentidad, useUpdateIdentidad } from '../hooks/useConfig'
-import { crearLogoUploadUrl, type IdentidadValues } from '../api/configApi'
+import { crearLogoUploadUrl, REDES_MUNICIPIO, type IdentidadValues } from '../api/configApi'
 import { PrivacidadView } from './PrivacidadView'
 
 const MIME_OK = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
@@ -9,6 +9,8 @@ const MAX_BYTES = 2 * 1024 * 1024
 // '' = color sin definir (la PWA usa su default); si hay valor debe ser #RRGGBB.
 const HEX_RE = /^#[0-9a-fA-F]{6}$/
 const hexValido = (v: string) => v === '' || HEX_RE.test(v)
+// '' = sin esa red; si hay valor, https:// y sin espacios (el backend controla además el dominio de cada red).
+const redValida = (v: string) => v.trim() === '' || /^https:\/\/\S+$/.test(v.trim())
 
 interface FormState {
   municipio_nombre: string
@@ -16,6 +18,7 @@ interface FormState {
   municipio_descripcion: string
   municipio_color_primary: string
   municipio_color_accent: string
+  redes: Record<string, string>
 }
 
 function toForm(d: IdentidadValues | undefined): FormState {
@@ -25,6 +28,7 @@ function toForm(d: IdentidadValues | undefined): FormState {
     municipio_descripcion: d?.municipio_descripcion ?? '',
     municipio_color_primary: d?.municipio_color_primary ?? '',
     municipio_color_accent: d?.municipio_color_accent ?? '',
+    redes: Object.fromEntries(REDES_MUNICIPIO.map((r) => [r.codigo, d?.redes?.[r.codigo] ?? ''])),
   }
 }
 
@@ -47,8 +51,11 @@ export function IdentidadView() {
       || form.municipio_logo_url !== identidad.data.municipio_logo_url
       || form.municipio_descripcion !== identidad.data.municipio_descripcion
       || form.municipio_color_primary !== identidad.data.municipio_color_primary
-      || form.municipio_color_accent !== identidad.data.municipio_color_accent)
+      || form.municipio_color_accent !== identidad.data.municipio_color_accent
+      || REDES_MUNICIPIO.some((r) => form.redes[r.codigo].trim() !== (identidad.data?.redes?.[r.codigo] ?? '')))
   const coloresValidos = hexValido(form.municipio_color_primary) && hexValido(form.municipio_color_accent)
+  const redesValidas = REDES_MUNICIPIO.every((r) => redValida(form.redes[r.codigo]))
+  const puedeGuardar = coloresValidos && redesValidas
 
   async function handleArchivo(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -96,6 +103,7 @@ export function IdentidadView() {
         municipio_descripcion: form.municipio_descripcion.trim(),
         municipio_color_primary: form.municipio_color_primary.trim(),
         municipio_color_accent: form.municipio_color_accent.trim(),
+        redes: Object.fromEntries(REDES_MUNICIPIO.map((r) => [r.codigo, form.redes[r.codigo].trim()])),
       })
       setOkMsg('Cambios guardados.')
       setTimeout(() => setOkMsg(null), 3000)
@@ -240,6 +248,41 @@ export function IdentidadView() {
         </div>
       </div>
 
+      {/* Redes sociales del municipio: la tarjeta «Accedé a nuestras redes» del inicio del portal */}
+      <div style={enlacesWrap}>
+        <div style={labelStyle}>Redes sociales del municipio</div>
+        <span style={hintStyle}>
+          Aparecen en el inicio del portal del vecino, en la tarjeta «Accedé a nuestras redes». Solo se muestran
+          las que tienen dirección; si no cargás ninguna, la tarjeta no aparece.
+        </span>
+        <div style={redesGrid}>
+          {REDES_MUNICIPIO.map((r) => {
+            const valor = form.redes[r.codigo]
+            const ok = redValida(valor)
+            return (
+              <div key={r.codigo} style={fieldGroup}>
+                <label style={labelStyle} htmlFor={`red-${r.codigo}`}>{r.etiqueta}</label>
+                <input
+                  id={`red-${r.codigo}`}
+                  type="url"
+                  value={valor}
+                  maxLength={300}
+                  onChange={(e) => setForm((f) => ({ ...f, redes: { ...f.redes, [r.codigo]: e.target.value } }))}
+                  style={{ ...inputStyle, ...(ok ? null : { borderColor: 'var(--color-error)' }) }}
+                  placeholder={r.ejemplo}
+                  aria-invalid={!ok}
+                />
+                {ok ? null : (
+                  <span style={{ ...hintStyle, color: 'var(--color-error)' }}>
+                    Tiene que empezar con https:// y no llevar espacios.
+                  </span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
       {/* Enlaces públicos del municipio (solo lectura) */}
       <EnlacesPublicos portal={(identidad.data?.app_vecinos_url ?? '').replace(/\/+$/, '')} />
 
@@ -247,9 +290,10 @@ export function IdentidadView() {
         <button
           type="button"
           onClick={handleGuardar}
-          disabled={!dirty || !coloresValidos || update.isPending}
-          style={btnStyle('primary', !dirty || !coloresValidos || update.isPending)}
-          title={coloresValidos ? undefined : 'Hay un color con formato inválido (usar #RRGGBB)'}
+          disabled={!dirty || !puedeGuardar || update.isPending}
+          style={btnStyle('primary', !dirty || !puedeGuardar || update.isPending)}
+          title={!coloresValidos ? 'Hay un color con formato inválido (usar #RRGGBB)'
+            : !redesValidas ? 'Hay una red con una dirección inválida' : undefined}
         >
           {update.isPending ? 'Guardando…' : 'Guardar cambios'}
         </button>
@@ -393,6 +437,9 @@ function EnlacePublico({ def, url }: { def: EnlaceDef; url: string }) {
   )
 }
 
+const redesGrid: React.CSSProperties = {
+  display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12, marginTop: 8,
+}
 const enlacesWrap: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 6,
   padding: 14,
