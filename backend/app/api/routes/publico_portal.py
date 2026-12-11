@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_ciudadano
 from app.core.database import get_db
+from app.core.municipio import municipio_vecino
 
 logger = logging.getLogger("zaris.publico_portal")
 
@@ -29,6 +30,7 @@ router = APIRouter(prefix="/api/v1/publico/portal", tags=["publico-portal"])
 async def mi_resumen(
     db: AsyncSession = Depends(get_db),
     current: dict = Depends(get_current_ciudadano),
+    id_municipio: int = Depends(municipio_vecino),
 ):
     """
     Conteos del vecino logueado para la home del portal. Un solo round-trip.
@@ -39,6 +41,9 @@ async def mi_resumen(
         una auditoría observada cuentan como cualquier reclamo (F4).
       - turnos:   activo=TRUE y estado='reservado' (cumplido/cancelado no son vigentes).
       - entradas: activo=TRUE y reserva en estado 'reservada' (asistio/cancelada no).
+      - emergencias (2026-12-11): el mismo universo que su listado (GET /publico/emergencias/eventos:
+        activas, suyas y del municipio del token); vigente = estado no terminal (no RESUELTO ni
+        DESESTIMADO). Antes la app las contaba del listado, que trae como mucho 50.
     Devuelve además el total histórico de cada dominio (para "ver todos").
     """
     id_c = current["id_ciudadano"]
@@ -65,6 +70,13 @@ async def mi_resumen(
                AND es.codigo = 'reservada')                           AS entradas_vigentes,
           (SELECT COUNT(*) FROM evento_reservas
              WHERE id_ciudadano = :id_c AND activo = TRUE)             AS entradas_total,
+          -- Emergencias: las mismas que su listado (publico_emergencias.listar_mis_emergencias)
+          (SELECT COUNT(*) FROM emergencia_evento e
+             JOIN emergencia_estado est ON est.id_emergencia_estado = e.id_estado
+             WHERE e.id_ciudadano_buc = :id_c AND e.activo AND e.id_municipio = :mun
+               AND NOT est.es_terminal)                               AS emergencias_vigentes,
+          (SELECT COUNT(*) FROM emergencia_evento e
+             WHERE e.id_ciudadano_buc = :id_c AND e.activo AND e.id_municipio = :mun) AS emergencias_total,
           -- Avisos (bandeja mig 99) — badge de la campana
           (SELECT COUNT(*) FROM ciudadano_aviso
              WHERE id_ciudadano = :id_c AND activo = TRUE
@@ -82,7 +94,7 @@ async def mi_resumen(
              JOIN tramite t ON t.id_tramite = p.id_tramite
              WHERE (t.id_ciudadano_iniciador = :id_c OR (t.iniciador_tipo = 'empresa' AND t.id_empresa_iniciadora IN (SELECT ce.id_empresa FROM ciudadano_empresa ce JOIN tipo_representacion tr ON tr.id = ce.id_tipo_representacion AND tr.puede_actuar JOIN empresas em ON em.id_empresa = ce.id_empresa AND em.activo WHERE ce.id_ciudadano = :id_c AND ce.activo))) AND t.activo = TRUE
                AND p.estado = 'abierto' AND p.activo = TRUE)          AS tramites_pedidos_abiertos
-    """), {"id_c": id_c})).fetchone()
+    """), {"id_c": id_c, "mun": id_municipio})).fetchone()
 
     # Detalle por empresa (2026-12-10): el inicio dice de qué empresa es un pedido y lleva a esa empresa,
     # porque «Mis trámites» abre en los propios. Mismo criterio que arriba: empresas activas donde actúa.
@@ -112,6 +124,7 @@ async def mi_resumen(
         "reclamos": {"vigentes": row.reclamos_vigentes, "total": row.reclamos_total},
         "turnos":   {"vigentes": row.turnos_vigentes,   "total": row.turnos_total},
         "entradas": {"vigentes": row.entradas_vigentes, "total": row.entradas_total},
+        "emergencias": {"vigentes": row.emergencias_vigentes, "total": row.emergencias_total},
         "avisos":   {"no_leidos": row.avisos_no_leidos},
         "tramites": {"vigentes": row.tramites_vigentes, "total": row.tramites_total,
                      "pedidos_abiertos": row.tramites_pedidos_abiertos,

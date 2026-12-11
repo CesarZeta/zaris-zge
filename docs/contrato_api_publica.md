@@ -89,7 +89,7 @@ El municipio sale del slug `?m=<codigo_corto>` o, sin él, del `Origin`.
 
 | Verbo | Ruta | Auth | Para qué |
 |---|---|---|---|
-| GET | `/mi-resumen` | publico | Conteos `{vigentes,total}` de reclamos/turnos/entradas en 1 request. **Desde 2026-08-30** suma `avisos: {no_leidos}` (badge de la campana, ver §11). **Desde 2026-12-09** `tramites` cuenta también los de las empresas activas en las que el vecino actúa (§12 bis); **desde 2026-12-10** suma `tramites.empresas: [{id_empresa, nombre, vigentes, pedidos_abiertos}]` con el detalle de cada una (el inicio dice de qué empresa es un pedido). |
+| GET | `/mi-resumen` | publico | Conteos `{vigentes,total}` de reclamos/turnos/entradas en 1 request. **Desde 2026-08-30** suma `avisos: {no_leidos}` (badge de la campana, ver §11). **Desde 2026-12-09** `tramites` cuenta también los de las empresas activas en las que el vecino actúa (§12 bis); **desde 2026-12-10** suma `tramites.empresas: [{id_empresa, nombre, vigentes, pedidos_abiertos}]` con el detalle de cada una (el inicio dice de qué empresa es un pedido). **Desde 2026-12-11** suma `emergencias: {vigentes, total}`: las mismas que `GET /publico/emergencias/eventos` (activas, suyas, del municipio del token), vigente = estado no terminal (no `RESUELTO` ni `DESESTIMADO`). Sin el campo (backend viejo), la PWA las cuenta del listado. |
 
 ## 6. Turnos del vecino — `/api/v1/publico/turnos`
 
