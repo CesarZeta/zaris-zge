@@ -13,6 +13,7 @@ import { configModule } from './config'
 import { usuariosModule } from './usuarios'
 import { tramitesModule } from './tramites'
 import { encuestasModule } from './encuestas'
+import { noticiasModule } from './noticias'
 import { biModule } from './bi'
 import { perfilModule } from './perfil'
 import { municipiosModule } from './municipios'
@@ -45,6 +46,7 @@ export const modules: ModuleManifest[] = [
   // ── Administración (nivel 1) ──
   biModule,
   encuestasModule,
+  noticiasModule,      // noticias del municipio para el portal del vecino (mig 156)
   usuariosModule,      // maestro de cuentas + permisos + catálogo de módulos
   configModule,
   municipiosModule,    // super administrador (IT-01 F3): min_nivel_acceso 0
