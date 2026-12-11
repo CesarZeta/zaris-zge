@@ -156,3 +156,11 @@ Bienvenida e ingreso sin sesión, búsqueda sin acentos, «atrás» cierra el pa
 ### Menores diferidos
 
 - Con la lupa, el nombre del municipio en la barra de Inicio se corta antes («MUNICIPALI…»).
+- El panel sigue abierto si la pantalla de abajo navega sola (tras «Terminada», a los 1,2 s; al cargar un relevamiento).
+- Maestros: los temas compartidos `ingreso` y `ot` siguen con la etiqueta «Personal ·»; el aviso de que las preguntas del ingreso se ven sin sesión no nombra la app; el listado muestra «agentes» sin traducir (`ENUM_LABELS.audiencia`).
+- `smoke_ayuda_agentes.py` no prueba un municipio sin `ot_agente` ni sin `reclamos` (solo sin Entradas).
+- La hoja de «Terminada» de la app dice «El vecino recibe este texto…» también en los relevamientos, que no tienen vecino.
+
+### Revisión final (2026-12-11)
+
+Revisión independiente de los dos repositorios: sin críticos. Corregido en el momento: la respuesta «¿Cómo termino una orden?» decía que el reclamo podía pasar a auditoría (desde la mig 112 la orden siempre lo deja «Resuelto»; la frase venía de textos viejos de la propia app, que también se corrigieron) y la de «¿Qué pasa después de cargarlo?» ignoraba la asignación automática: migración 155c, que solo reemplaza el texto si sigue siendo el original. Cerrar el panel dos veces seguidas sacaba de la pantalla de abajo (y de un relevamiento a medio cargar): ahora el segundo cierre no hace nada. **El portal del vecino tiene el mismo error** (`zaris-vecinos/src/components/Ayuda.tsx`, `cerrar`): pendiente.

@@ -60,6 +60,8 @@
 - 🟠 **IT-01 — menores diferidos de las revisiones finales (F1+F2, F3, F3b, F4+F5):** lista en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos». Ninguno afecta a San Andrés solo.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
 
+- 🟡 **Ayuda del portal — cerrar dos veces saca de la pantalla:** en `zaris-vecinos/src/components/Ayuda.tsx`, dos toques seguidos en ✕ (o en el fondo) hacen dos «atrás» y sacan al vecino de lo que estaba cargando. En la app de agentes se corrigió el 2026-12-11 (guard `cerrando`); falta portarlo al portal.
+
 **Infra / operativo**
 - 🟡 **Barrido visual de modo oscuro** en los módulos React restantes y el mapa del inicio (el contorno de los reclamos casi no se ve): **POSPUESTO por César 2026-09-20**.
 
