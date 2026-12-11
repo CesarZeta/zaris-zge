@@ -135,3 +135,24 @@ El contrato se agrega a la tabla de endpoints del `README.md` de `zaris-agentes`
 - Estilos del panel dentro de los tokens de la app.
 - Si el lector de QR necesita pausarse con el panel abierto.
 - El plan detallado de implementación.
+
+## Ejecución de la fase 3 (2026-12-11)
+
+Plan `planes/superpowers/plans/2026-12-11-base-conocimiento-agentes.md`. Migraciones 155 y 155b en local y prod (por MCP). Lista de 42 preguntas aprobada por César el 2026-12-11 (`planes/ayuda_preguntas_agentes.md`). Decisiones tomadas al ejecutar:
+
+- 42 preguntas y no ~35: cubren los temas mínimos sin forzar.
+- La lupa usa sus propios estilos (`Ayuda.module.css`) y una clase global `.app-header__ayuda` para los encabezados sin sesión; los íconos ya existían.
+- El lector de QR sigue con la cámara prendida mientras la ayuda está abierta, pero no procesa lecturas.
+- La app se publica en Cloudflare Pages (verificado: mismo bundle en `agentes.zaris.com.ar` y `zaris-agentes.pages.dev`; Vercel responde 503). Se corrigieron su `CLAUDE.md` y su `README.md`.
+- `smoke_ayuda.py` compara además las pantallas de `zaris-vecinos/src/lib/ayuda.ts` (CLAUDE.md §36 decía que lo hacía y no lo hacía).
+- `docs/manual_app_agentes.html` pasó a aviso; «Mi perfil» remite a la lupa de la app y `urlDocs` se borró.
+
+### Verificado navegando (local, 390 px)
+
+Bienvenida e ingreso sin sesión, búsqueda sin acentos, «atrás» cierra el panel y devuelve el foco a la lupa, «Ir a…», relevamiento con texto y foto intactos al abrir y cerrar la ayuda, «Sobre esta pantalla» en Escanear entrada, sesión vencida con el panel abierto (vuelve al ingreso), clave temporal (ayuda del ingreso, sin 403), Consultor sin preguntas de relevamientos ni entradas, sin servidor («Sin conexión» y «Reintentar»), respuestas de la OT y de «Mi cuenta» contra la pantalla real.
+
+**No verificado navegando:** el paso del código de 6 dígitos (en local el segundo factor está apagado) y la pausa del lector con la ayuda abierta (el navegador integrado no tiene cámara). Los dos se revisaron en el código; quedan para la prueba en un teléfono.
+
+### Menores diferidos
+
+- Con la lupa, el nombre del municipio en la barra de Inicio se corta antes («MUNICIPALI…»).

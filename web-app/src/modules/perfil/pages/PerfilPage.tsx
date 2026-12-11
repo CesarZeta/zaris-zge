@@ -7,7 +7,6 @@ import { useAuthStore } from '../../../stores/auth'
 import { useNotificationsStore } from '../../../stores/notifications'
 import { Button, Input } from '../../../ui'
 import { useCambiarPassword, useIdentidadPerfil, useQuitarFoto, useSubirFoto } from '../hooks/usePerfil'
-import { urlDocs } from '../../../lib/urlDocs'
 import s from './PerfilPage.module.css'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -243,10 +242,7 @@ function AppAgentes() {
         contraseña de ZARIS. No está en las tiendas: se instala desde el navegador.
       </p>
       <p className={s.text}>
-        <a className={s.link} href={urlDocs('manual_app_agentes.html')} target="_blank" rel="noopener noreferrer">
-          Cómo se usa la app de agentes
-          <ExternalLink size={13} strokeWidth={1.5} />
-        </a>
+        ¿Dudas con la app? Tocá la lupa de su barra superior: tiene las preguntas de cada pantalla.
       </p>
 
       {identidad.isLoading ? (
