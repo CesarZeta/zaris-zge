@@ -369,6 +369,22 @@ async def main() -> int:
         invalidar_modulos(MUN)
         turnos_estaba = None
 
+        # Noticias (mig 156c): con el módulo, el vecino ve sus preguntas; sin el módulo, no.
+        nota = "¿Dónde veo las noticias del municipio?"
+        check("noticias: con el módulo, la pregunta del vecino aparece", nota in preguntas(await cl.get(URL)))
+        noticias_estaba = (await sql("SELECT habilitado FROM municipio_modulo WHERE id_municipio = :m "
+                                     "AND modulo_codigo = 'noticias'", m=MUN))[0]["habilitado"]
+        try:
+            await sql("UPDATE municipio_modulo SET habilitado = FALSE WHERE id_municipio = :m "
+                      "AND modulo_codigo = 'noticias'", m=MUN)
+            invalidar_modulos(MUN)
+            check("noticias: sin el módulo, la pregunta del vecino no aparece",
+                  nota not in preguntas(await cl.get(URL, params={"q": "noticias"})))
+        finally:
+            await sql("UPDATE municipio_modulo SET habilitado = :h WHERE id_municipio = :m "
+                      "AND modulo_codigo = 'noticias'", m=MUN, h=noticias_estaba)
+            invalidar_modulos(MUN)
+
         # Maestros.
         admin, sup = await token_nivel(1), await token_super()
         cuerpo = {"codigo": f"{MARCA}.maestros", "audiencia": "vecino", "tema": "portal",

@@ -70,7 +70,9 @@
     { codigo: 'bo_municipios', nombre: 'Municipios', rutas: ['/municipios'], enlace: '/municipios' },
     { codigo: 'bo_municipio_alta', nombre: 'Municipios: alta', rutas: ['/municipios/alta'], enlace: '/municipios/alta' },
     { codigo: 'bo_super_administradores', nombre: 'Municipios: super administradores', rutas: ['/municipios/super-administradores'], enlace: '/municipios/super-administradores' },
-    { codigo: 'bo_municipio_ficha', nombre: 'Municipios: ficha', rutas: ['/municipios/:id'], enlace: null }
+    { codigo: 'bo_municipio_ficha', nombre: 'Municipios: ficha', rutas: ['/municipios/:id'], enlace: null },
+    { codigo: 'bo_noticias', nombre: 'Noticias: listado', rutas: ['/noticias'], enlace: '/noticias' },
+    { codigo: 'bo_noticia_form', nombre: 'Noticias: nueva o editar', rutas: ['/noticias/nueva', '/noticias/:id'], enlace: '/noticias/nueva' }
   ];
 
   // Pantallas del ingreso (frontend/login.html): las marca el formulario visible, no una ruta.

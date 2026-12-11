@@ -35,7 +35,7 @@ PANTALLAS_VECINO: tuple[str, ...] = (
     "cuenta_dada_de_baja", "inicio", "reclamos", "reclamo_nuevo", "reclamo_detalle",
     "tramites", "tramite_nuevo", "tramite_detalle", "turnos", "turno_nuevo", "entradas",
     "eventos", "emergencias", "emergencia_nueva", "historial", "alertas", "configuracion",
-    "datos_personales", "baja_cuenta", "empresas", "empresa_nueva", "acerca",
+    "datos_personales", "baja_cuenta", "empresas", "empresa_nueva", "acerca", "noticias", "noticia_detalle",
 )
 
 # Personal del municipio (fase 2, mig 154). Los códigos de pantalla del personal empiezan con «bo_»
@@ -85,6 +85,7 @@ PANTALLAS_INTERNO: tuple[str, ...] = PANTALLAS_INGRESO + (
     "bo_usuarios", "bo_usuarios_modulos", "bo_accesos_super",
     "bo_config_sistema", "bo_config_identidad",
     "bo_municipios", "bo_municipio_alta", "bo_super_administradores", "bo_municipio_ficha",
+    "bo_noticias", "bo_noticia_form",
 )
 
 # App de agentes (fase 3, mig 155). Los códigos de pantalla empiezan con «ag_». La tabla de rutas
@@ -108,7 +109,7 @@ PANTALLAS_AGENTES: tuple[str, ...] = PANTALLAS_INGRESO_AGENTES + (
     "ag_relevamiento_detalle", "ag_entradas", "ag_escanear", "ag_avisos", "ag_cuenta", "ag_acerca",
 )
 
-MODULOS_AYUDA: tuple[str, ...] = ("reclamos", "tramites", "turnos", "entradas", "emergencias")
+MODULOS_AYUDA: tuple[str, ...] = ("reclamos", "tramites", "turnos", "entradas", "emergencias", "noticias")
 
 AUDIENCIAS: tuple[str, ...] = ("vecino", "interno", "agentes")
 
