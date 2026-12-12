@@ -575,11 +575,18 @@ def _coerce_types(data: dict, col_types: dict) -> None:
         val = data[col]
         if not isinstance(val, str):
             continue
-        if typ == "date":
-            data[col] = date.fromisoformat(val)
-        elif typ == "time":
-            h, m = val.split(":")[:2]
-            data[col] = time(int(h), int(m))
+        # Un valor que no se puede convertir es un error del dato, no del servidor: 422 con el campo
+        # (antes la excepción salía sin atrapar y daba 500; menor diferido de IT-01, 2026-12-12).
+        try:
+            if typ == "date":
+                data[col] = date.fromisoformat(val)
+            elif typ == "time":
+                h, m = val.split(":")[:2]
+                data[col] = time(int(h), int(m))
+        except ValueError:
+            formato = "AAAA-MM-DD" if typ == "date" else "HH:MM"
+            raise HTTPException(status_code=422, detail=(
+                f"«{col}»: {'fecha' if typ == 'date' else 'hora'} inválida ({val!r}); el formato es {formato}")) from None
 
 
 # ─── GET /{tabla} — listar activos ────────────────────────────────────────────

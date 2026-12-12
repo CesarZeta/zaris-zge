@@ -13,6 +13,7 @@ Ninguna función commitea: commitea el caller. Spec: planes/PLAN_MULTI_MUNICIPIO
 """
 import hmac
 import secrets
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
@@ -82,11 +83,13 @@ def descifrar(token: str) -> str:
 # ── Códigos ─────────────────────────────────────────────────────────────────
 
 def normalizar_codigo(texto: str) -> str:
-    return "".join(ch for ch in (texto or "") if ch.isdigit())
+    """Solo los dígitos, pasados a ASCII: algunos teclados de celular escriben dígitos de ancho completo
+    (１２３…), que antes pasaban y hacían fallar la comparación segura con un 500."""
+    return "".join(str(unicodedata.decimal(ch)) for ch in (texto or "") if ch.isdecimal())
 
 
 def normalizar_codigo_emergencia(texto: str) -> str:
-    return "".join(ch for ch in (texto or "").upper() if ch.isalnum())
+    return "".join(ch for ch in unicodedata.normalize("NFKC", texto or "").upper() if ch.isascii() and ch.isalnum())
 
 
 def generar_codigos_emergencia() -> list[str]:

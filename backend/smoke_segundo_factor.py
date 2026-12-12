@@ -249,6 +249,25 @@ async def test_codigo_y_repeticion() -> None:
         check("código con espacio ('123 456') → True",
               await sf.verificar_codigo(db, id_usuario=id_u, codigo=f"{c[:3]} {c[3:]}"))
         await db.commit()
+    # Teclados de celular que escriben dígitos de ancho completo (１２３…): antes daban 500 porque la
+    # comparación segura no acepta caracteres que no son ASCII (menor diferido de F3b, 2026-12-12).
+    ancho = str.maketrans("0123456789", "０１２３４５６７８９")
+    await _sql("UPDATE usuario_segundo_factor SET ultimo_paso = NULL WHERE id_usuario = :u", {"u": id_u})
+    async with AsyncSessionLocal() as db:
+        c = totp.now()
+        check("código con dígitos de ancho completo → True",
+              await sf.verificar_codigo(db, id_usuario=id_u, codigo=c.translate(ancho)))
+        await db.commit()
+    async with AsyncSessionLocal() as db:
+        malo = str((int(totp.now()) + 1) % 1_000_000).zfill(6).translate(ancho)
+        try:
+            ok = await sf.verificar_codigo(db, id_usuario=id_u, codigo=malo)
+            check("código equivocado de ancho completo → False, sin excepción", ok is False, ok)
+        except Exception as e:  # noqa: BLE001
+            check("código equivocado de ancho completo → False, sin excepción", False, repr(e))
+        await db.rollback()
+    await _sql("UPDATE usuario_segundo_factor SET ultimo_paso = NULL, intentos_fallidos = 0, bloqueado_hasta = NULL "
+               "WHERE id_usuario = :u", {"u": id_u})
 
 
 async def test_codigo_concurrente() -> None:
@@ -451,6 +470,21 @@ async def test_login_pide_codigo() -> None:
     check("queda un evento 'ingreso'",
           await _contar("SELECT count(*) FROM usuario_segundo_factor_evento WHERE id_usuario = :u "
                         "AND evento = 'ingreso'", {"u": id_u}) == ingresos + 1)
+
+
+async def test_verificar_ancho_completo() -> None:
+    print("\n4a'. /verificar con un código de ancho completo equivocado: 401, no 500")
+    import pyotp
+    _prender()
+    id_u = CTX["id_admin"]
+    await _sin_repeticion(id_u)
+    async with _cliente() as c:
+        j = (await _login(c, SF_ADMIN)).json()
+        malo = str((int(pyotp.TOTP(CTX["secreto_admin"]).now()) + 1) % 1_000_000).zfill(6)
+        r = await _paso(c, "verificar", {"desafio": j.get("desafio"),
+                                         "codigo": malo.translate(str.maketrans("0123456789", "０１２３４５６７８９"))})
+        check("→ 401", r.status_code == 401, f"{r.status_code} {r.text[:160]}")
+    await _sin_repeticion(id_u)
 
 
 async def test_nivel_2_sin_cambios() -> None:
@@ -886,7 +920,7 @@ TESTS = [test_tablas_segundo_factor,
          test_codigo_concurrente, test_emergencia, test_bloqueo,
          test_token_sin_sf, test_ascenso, test_marca, test_super_sin_sf, test_interruptor_apagado,
          test_demo_poblar_sin_sf,
-         test_login_pide_codigo, test_nivel_2_sin_cambios, test_sin_habilitar, test_vinculacion_por_login,
+         test_login_pide_codigo, test_verificar_ancho_completo, test_nivel_2_sin_cambios, test_sin_habilitar, test_vinculacion_por_login,
          test_emergencia_revincula, test_bloqueo_http, test_desafio, test_clave_temporal, test_super,
          test_emergencia_cuenta_para_bloqueo, test_bloqueo_concurrente, test_paso_anterior_rechazado,
          test_token_anterior_a_revincular, test_desafio_anterior_a_restablecimiento,

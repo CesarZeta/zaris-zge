@@ -450,7 +450,8 @@ class EstadoIn(BaseModel):
 
 
 @router.post("/municipios/{id_municipio}/estado", response_model=MunicipioSuperOut,
-             responses={422: {"description": "Transición no permitida o confirmación incorrecta"}})
+             responses={422: {"description": "Transición no permitida o confirmación incorrecta"},
+                        409: {"description": "Reactivar un modelo con otro modelo vigente, o el partido ya lo usa otro"}})
 async def cambiar_estado(
     id_municipio: int,
     body: EstadoIn,
@@ -487,6 +488,10 @@ async def cambiar_estado(
         nuevo = actual.estado_antes_baja or "puesta_en_marcha"
         if actual.id_partido is not None and (p := await problema_partido(db, actual.id_partido, id_municipio)):
             raise HTTPException(*p)
+        # Hay un solo modelo (índice uq_municipio_modelo): sin esta pregunta, el UPDATE daba 500.
+        if nuevo == "modelo" and await db.scalar(text(
+                "SELECT 1 FROM municipios WHERE estado = 'modelo' AND id_municipio <> :m"), {"m": id_municipio}):
+            raise HTTPException(409, "Ya hay otro municipio modelo vigente: dalo de baja antes de reactivar este.")
     else:
         raise HTTPException(422, f"No se puede pasar a {body.estado} desde la API")
     await db.execute(text("""
