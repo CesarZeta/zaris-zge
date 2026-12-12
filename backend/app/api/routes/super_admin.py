@@ -27,6 +27,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Qu
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.contorno import GuardarIn, PrevisualizarIn, oficial
@@ -330,13 +331,18 @@ async def editar_municipio(
             contorno_quitado = True
         elif origen.get("via") != "ign":
             aviso_contorno = CONTORNO_DE_ARCHIVO
-    await db.execute(text("""
-        UPDATE municipios
-           SET nombre = :nombre, subdominio = :subdominio, codigo_pais = :codigo_pais, pais = :pais,
-               id_provincia = :id_provincia, provincia = :provincia, id_partido = :id_partido,
-               zona_horaria = :zona_horaria, fecha_modificacion = NOW(), id_usuario_modificacion = :u
-         WHERE id_municipio = :id"""),
-        {**datos, "pais": pais, "provincia": provincia, "u": sa["id_usuario"], "id": id_municipio})
+    try:
+        await db.execute(text("""
+            UPDATE municipios
+               SET nombre = :nombre, subdominio = :subdominio, codigo_pais = :codigo_pais, pais = :pais,
+                   id_provincia = :id_provincia, provincia = :provincia, id_partido = :id_partido,
+                   zona_horaria = :zona_horaria, fecha_modificacion = NOW(), id_usuario_modificacion = :u
+             WHERE id_municipio = :id"""),
+            {**datos, "pais": pais, "provincia": provincia, "u": sa["id_usuario"], "id": id_municipio})
+    except IntegrityError:
+        # Otro municipio tomó el subdominio o el partido entre la validación y este guardado (antes, 500).
+        await db.rollback()
+        raise HTTPException(409, "El subdominio o el partido ya los usa otro municipio")
     nuevo = (await db.execute(text(_SELECT_MUNICIPIO + " WHERE m.id_municipio = :id"),
                               {"id": id_municipio})).mappings().first()
     cambios = "; ".join(f"{k}: {antes[k]} → {nuevo[k]}" for k in datos if antes[k] != nuevo[k])

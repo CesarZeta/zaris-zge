@@ -179,6 +179,9 @@ async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends
     if _clave_rl:
         # Por municipio: el mismo email puede ser de cuentas de dos municipios.
         check_rate_limit(f"loginint-mail:{id_municipio}:{_clave_rl}", max_requests=5, window_seconds=60)
+        # Tope por email en todos los municipios: la cuenta del super no tiene municipio y, cambiando la
+        # dirección de origen, sumaba 5 intentos por cada uno (menor diferido de F4+F5).
+        check_rate_limit(f"loginint-mailtodos:{_clave_rl}", max_requests=10, window_seconds=60)
     user = await _buscar_usuario_login(db, ident, id_municipio)
     if user is None and "@" in ident:
         # Segunda barrera (IT-01 F6, excepciones 1 y 2): la cuenta del super no tiene municipio;

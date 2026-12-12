@@ -60,6 +60,13 @@ def _ahora_epoch() -> int:
     return int(datetime.now(timezone.utc).timestamp())
 
 
+def marca_de_corte() -> datetime:
+    """Instante para `usuarios.sesiones_validas_desde`, con el MISMO reloj que el `iat` de los tokens
+    (segundos enteros). Con el de la base (`NOW()`), si su reloj iba adelantado, la sesión que se entrega
+    justo después del corte quedaba anterior a la marca y daba «Sesión vencida» (menor diferido de F3b)."""
+    return datetime.fromtimestamp(_ahora_epoch(), tz=timezone.utc)
+
+
 async def _validar_municipio_token(mun, id_municipio_cuenta: int, request: Request, db: AsyncSession) -> None:
     """El claim `mun` existe, es el de la cuenta y, si hay Origin, el del municipio de ese origen."""
     no_vale = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SESION_VENCIDA,
@@ -135,8 +142,8 @@ async def cortar_sesiones(db: AsyncSession, id_usuario: int) -> None:
     """Vence todas las sesiones abiertas de la cuenta (IT-01 F6.1). Va en la misma transacción que el
     cambio que la motiva (el llamador commitea). Segundos enteros, como los `iat`."""
     await db.execute(text(
-        "UPDATE usuarios SET sesiones_validas_desde = date_trunc('second', NOW()) WHERE id_usuario = :u"),
-        {"u": id_usuario})
+        "UPDATE usuarios SET sesiones_validas_desde = :marca WHERE id_usuario = :u"),
+        {"u": id_usuario, "marca": marca_de_corte()})
 
 
 def token_nuevo_para(current_user: dict, segundo_factor: bool) -> str:

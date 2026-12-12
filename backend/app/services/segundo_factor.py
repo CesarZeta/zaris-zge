@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
+import anyio
 import bcrypt
 import pyotp
 import segno
@@ -25,6 +26,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import marca_de_corte
 from app.core.config import settings
 
 PASO_SEGUNDOS = 30
@@ -176,8 +178,8 @@ async def registrar_fallo(db: AsyncSession, *, id_usuario: int) -> bool:
 async def _marcar_sesiones(db: AsyncSession, id_usuario: int) -> None:
     """Revoca los tokens emitidos antes de este segundo (get_current_user compara su iat)."""
     await db.execute(text(
-        "UPDATE usuarios SET sesiones_validas_desde = date_trunc('second', NOW()) WHERE id_usuario = :u"),
-        {"u": id_usuario})
+        "UPDATE usuarios SET sesiones_validas_desde = :marca WHERE id_usuario = :u"),
+        {"u": id_usuario, "marca": marca_de_corte()})
 
 
 # ── Habilitación y vinculación ──────────────────────────────────────────────
@@ -244,12 +246,14 @@ async def confirmar_vinculacion(db: AsyncSession, *, id_usuario: int, codigo: st
         "UPDATE usuario_codigo_emergencia SET activo = FALSE WHERE id_usuario = :u AND activo"),
         {"u": id_usuario})
     codigos = generar_codigos_emergencia()
-    for c in codigos:
+    # bcrypt de los 10 códigos tarda cerca de un segundo: en un hilo, para no frenar al resto del servidor.
+    hashes = await anyio.to_thread.run_sync(lambda: [
+        bcrypt.hashpw(normalizar_codigo_emergencia(c).encode(), bcrypt.gensalt(rounds=10)).decode() for c in codigos])
+    for h in hashes:
         await db.execute(text("""
             INSERT INTO usuario_codigo_emergencia (id_usuario, id_municipio, codigo_hash)
             VALUES (:u, :m, :h)"""),
-            {"u": id_usuario, "m": fila.id_municipio,
-             "h": bcrypt.hashpw(normalizar_codigo_emergencia(c).encode(), bcrypt.gensalt(rounds=10)).decode()})
+            {"u": id_usuario, "m": fila.id_municipio, "h": h})
     await _marcar_sesiones(db, id_usuario)
     return codigos
 
@@ -282,10 +286,12 @@ async def usar_codigo_emergencia(db: AsyncSession, *, id_usuario: int, codigo: s
     filas = (await db.execute(text("""
         SELECT id_codigo_emergencia, codigo_hash FROM usuario_codigo_emergencia
          WHERE id_usuario = :u AND activo AND usado_en IS NULL"""), {"u": id_usuario})).fetchall()
-    for f in filas:
-        if bcrypt.checkpw(norm.encode(), f.codigo_hash.encode()):
-            return bool((await db.execute(text("""
-                UPDATE usuario_codigo_emergencia SET usado_en = NOW()
-                 WHERE id_codigo_emergencia = :id AND usado_en IS NULL
-             RETURNING 1"""), {"id": f.id_codigo_emergencia})).scalar())
-    return False
+    # Revisar hasta 10 hashes con bcrypt lleva cerca de un segundo: en un hilo, para no frenar al servidor.
+    usado = await anyio.to_thread.run_sync(
+        lambda: next((f for f in filas if bcrypt.checkpw(norm.encode(), f.codigo_hash.encode())), None))
+    if usado is None:
+        return False
+    return bool((await db.execute(text("""
+        UPDATE usuario_codigo_emergencia SET usado_en = NOW()
+         WHERE id_codigo_emergencia = :id AND usado_en IS NULL
+     RETURNING 1"""), {"id": usado.id_codigo_emergencia})).scalar())

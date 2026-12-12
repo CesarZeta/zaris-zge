@@ -12,6 +12,7 @@ from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import marca_de_corte
 from app.services.municipios.invitacion import crear_invitacion
 
 EMAIL_EN_USO = "Ese email ya es de otra cuenta."
@@ -64,7 +65,7 @@ async def dar_de_baja_super(db: AsyncSession, *, id_usuario: int, id_actor: int)
     if not any(f.activo for f in filas if f.id_usuario != id_usuario):
         raise HTTPException(status_code=409, detail=ULTIMO_SUPER)
     await db.execute(text("""
-        UPDATE usuarios SET activo = FALSE, sesiones_validas_desde = NOW() WHERE id_usuario = :u"""),
-        {"u": id_usuario})
+        UPDATE usuarios SET activo = FALSE, sesiones_validas_desde = :marca WHERE id_usuario = :u"""),
+        {"u": id_usuario, "marca": marca_de_corte()})
     await db.execute(text("UPDATE usuario_invitacion SET activo = FALSE WHERE id_usuario = :u AND activo"),
                      {"u": id_usuario})

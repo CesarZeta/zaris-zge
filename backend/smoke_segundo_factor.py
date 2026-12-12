@@ -301,6 +301,27 @@ async def test_emergencia() -> None:
         check("el mismo código otra vez → False", not await sf.usar_codigo_emergencia(db, id_usuario=id_u, codigo=cod))
         check("un código inventado → False",
               not await sf.usar_codigo_emergencia(db, id_usuario=id_u, codigo="ZZZZZ-ZZZZZ"))
+    # bcrypt fuera del event loop (menor diferido de F3b): mientras se revisan los ~9 códigos vigentes,
+    # el servidor sigue atendiendo. Un reloj de 10 ms no debe frenarse más de 150 ms.
+    import time
+    huecos: list[float] = []
+    listo = asyncio.Event()
+
+    async def reloj() -> None:
+        ultimo = time.monotonic()
+        while not listo.is_set():
+            await asyncio.sleep(0.01)
+            ahora = time.monotonic()
+            huecos.append(ahora - ultimo)
+            ultimo = ahora
+
+    async def verificar() -> None:
+        async with AsyncSessionLocal() as db:
+            await sf.usar_codigo_emergencia(db, id_usuario=id_u, codigo="ZZZZZ-ZZZZY")
+        listo.set()
+    await asyncio.gather(reloj(), verificar())
+    check("verificar un código de emergencia no frena al servidor (máx. hueco < 150 ms)",
+          max(huecos, default=0) < 0.15, f"{max(huecos, default=0) * 1000:.0f} ms")
 
 
 async def test_bloqueo() -> None:

@@ -76,6 +76,7 @@ REGLAS: list[tuple[str, str, str]] = [
     (r"^/api/v1/buc/ciudadanos/", "id", "ciudadanos"),
     (r"^/api/v1/buc/empresas/", "id", "empresas"),
     (r"^/api/v1/buc/usuarios/", "id", "usuarios"),
+    (r"^/api/v1/buc/ciudadano-empresa/", "id", "ciudadano_empresa"),
 ]
 POR_NOMBRE = {
     "id_reclamo": "reclamos", "id_ot": "ordenes_trabajo", "id_turno": "turnos", "id_activo": "activos",
@@ -95,7 +96,7 @@ POR_NOMBRE = {
     "id_canal_ingreso": "emergencia_canal_ingreso", "id_prioridad": "emergencia_prioridad",
     "id_tipo_tramite_version": "tipo_tramite_version", "id_lugar": "lugares_atencion", "id_servicio": "servicios",
     "id_ciudadano_buc": "ciudadanos", "id_contacto_eventual": "emergencia_contacto_eventual",
-    "id_pedido": "tramite_pedido_iniciador", "id_doc": "tramite_documento",
+    "id_pedido": "tramite_pedido_iniciador", "id_doc": "tramite_documento", "id_noticia": "noticia",
 }
 SALTEAR: list[tuple[str, str]] = [
     (r"\{token", "token público en la URL: el municipio sale de la fila del token (R11), se prueba aparte"),
@@ -350,7 +351,9 @@ def revisar(path: str, metodo: str, r: httpx.Response, con_id_b: bool, etiqueta:
     CUENTA[etiqueta] += 1
     cuerpo = r.text or ""
     if r.status_code == 429:
-        CUENTA["429 (sin probar)"] += 1
+        # Un 429 deja la ruta sin probar: es una falla de la prueba, no un resultado neutro (menor diferido
+        # de F1+F2; antes solo se contaba). Los límites se vacían antes de cada request (_vaciar_limites).
+        falla("(límite de intentos)", f"{metodo} {path} → 429: quedó sin probar")
         return
     # Un 4xx que repite lo que mandamos (la búsqueda con la marca) no es una filtración.
     pidio_marca = MARCA in str(r.request.url) or MARCA in (r.request.content or b"").decode("utf-8", "replace")
@@ -409,7 +412,14 @@ async def main() -> int:
 
     rutas = [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith(args.rutas)]
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test", timeout=60) as c:
+
+    async def _vaciar_limites(_request: httpx.Request) -> None:
+        # El límite de intentos es en memoria y no es lo que se prueba acá.
+        from app.middleware import rate_limit as _rl
+        _rl._buckets.clear()
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", timeout=60,
+                                 event_hooks={"request": [_vaciar_limites]}) as c:
         # Los logins de B tocan sus filas (último login, registro de logins): van antes del checksum.
         h_a = await login(c, admin_1)
         h_b = await login(c, "admin.b@aislamiento.test", ORIGEN_B)

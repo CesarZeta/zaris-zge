@@ -212,7 +212,7 @@ export function SupervisorView() {
             type="text"
             value={fTexto}
             onChange={(e) => setFTexto(e.target.value)}
-            placeholder="Ej: REC-2026-000001 o bache"
+            placeholder="Ej: 000123 o bache"
             autoComplete="off"
             style={inputStyle}
           />

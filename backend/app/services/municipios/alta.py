@@ -310,11 +310,11 @@ async def _administrador(db: AsyncSession, d: AltaMunicipioIn, id_mun: int, id_s
     from app.schemas.buc import UsuarioCreate
     from app.services.cuenta_zaris import crear_usuario_interno
     a = d.administrador
-    nacionalidad = await db.scalar(text(
-        "SELECT id FROM nacionalidades WHERE lower(pais) LIKE lower(:p) || '%' ORDER BY id LIMIT 1"),
-        {"p": (await db.scalar(text("SELECT nombre FROM paises WHERE codigo_pais = :c"), {"c": d.codigo_pais}))[:8]})
-    if nacionalidad is None:
-        raise HTTPException(422, "No hay una nacionalidad para el país del municipio")
+    from app.services.municipios.defectos import id_nacionalidad_defecto
+    try:
+        nacionalidad = await id_nacionalidad_defecto(db, id_mun)
+    except HTTPException:
+        raise HTTPException(422, "No hay una nacionalidad para el país del municipio") from None
     id_ciudadano = await db.scalar(text("""
         INSERT INTO ciudadanos (doc_tipo, doc_nro, cuil, nombre, apellido, sexo, fecha_nac, telefono, email,
                                 id_nacionalidad, email_chk, emp_chk, ren_chk, activo, es_funcionario,

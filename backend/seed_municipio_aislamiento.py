@@ -380,6 +380,12 @@ async def sembrar(conn: asyncpg.Connection) -> int:
         if tabla == "conflictos_log":
             cambios.update(id_ocupacion_origen=None, id_ocupacion_conflicto=None)
         await c.clonar(tabla, origen, cambios)
+    # Noticias (mig 156): si el municipio 1 no tiene ninguna que copiar, una propia, publicada, con la marca.
+    if not await c.uno("SELECT count(*) FROM noticia WHERE id_municipio = $1", B):
+        await conn.execute(
+            "INSERT INTO noticia (titulo, resumen, cuerpo, publicada, fecha_publicacion, id_municipio) "
+            "VALUES ($1, $2, $3, TRUE, NOW(), $4)",
+            f"{MARCA} noticia", f"{MARCA} resumen", f"{MARCA} texto de la noticia", B)
     return B
 
 

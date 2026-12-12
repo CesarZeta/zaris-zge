@@ -160,6 +160,18 @@ async def _protegidos(db: AsyncSession, id_municipio: int, grupos: dict[str, str
     return p
 
 
+def verificar_sin_configuracion(plan: Plan, grupos: dict[str, str]) -> None:
+    """El vaciado nunca toca el grupo configuración (encuestas, numeradores de catálogo, privacidad…): no se
+    puede volver a crear desde la aplicación. La única excepción son los numeradores, que vaciar Operativo
+    reinicia a propósito (César, 2026-12-10). Si el arrastre por las relaciones llegara a otra tabla de
+    configuración, se frena el vaciado entero antes de borrar nada (menor diferido de F4+F5)."""
+    tocadas = set(plan.borrar) | {t for t, _ in plan.desvincular} | set(plan.por_municipio)
+    malas = sorted(t for t in tocadas if grupos.get(t) == "configuracion" and t not in _NUMERADORES_OPERATIVOS)
+    if malas:
+        raise HTTPException(409, f"El vaciado iba a tocar tablas de configuración ({', '.join(malas)}): "
+                                 "no se borró nada. Avisá a soporte.")
+
+
 async def calcular(db: AsyncSession, id_municipio: int, grupos_elegidos: set[str]) -> Plan:
     grupos, pks, fks = await _metadatos(db)
     protegidos = await _protegidos(db, id_municipio, grupos, pks, fks)
@@ -225,6 +237,7 @@ async def calcular(db: AsyncSession, id_municipio: int, grupos_elegidos: set[str
         filas = await db.scalar(text(f'SELECT count(*) FROM "{tabla}" WHERE id_municipio = :m'), {"m": id_municipio})
         if filas:
             plan.por_municipio[tabla] = filas
+    verificar_sin_configuracion(plan, grupos)
     return plan
 
 

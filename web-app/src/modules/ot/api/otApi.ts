@@ -22,7 +22,7 @@ export const getCatalogoEstadosOT = () =>
 // subárea del supervisor (Fase 3 roles); id_subarea solo tiene efecto en admin.
 export interface MesaSupervisorFiltros {
   id_subarea?: number
-  nro_desde?: number   // parte secuencial: 56 matchea REC-2026-000056
+  nro_desde?: number   // parte secuencial: 56 matchea REC-SAN-2026-000056 (y el formato viejo REC-2026-000056)
   nro_hasta?: number
   fecha_desde?: string // YYYY-MM-DD sobre fecha_alta del reclamo
   fecha_hasta?: string // inclusivo
