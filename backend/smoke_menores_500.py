@@ -25,6 +25,7 @@ from app.core.config import settings  # noqa: E402
 
 if "zaris_dev" not in settings.ASYNC_DATABASE_URI:
     sys.exit("ABORT: este smoke es SOLO LOCAL (la DB configurada no es zaris_dev).")
+settings.RESEND_API_KEY = ""  # .env.local tiene la clave real de Resend: ningún correo sale
 
 from app.core.sistema import SesionSistema  # noqa: E402
 import httpx  # noqa: E402
@@ -218,12 +219,55 @@ async def test_corte_de_sesiones_mismo_reloj() -> None:
         auth._ahora_epoch = real
 
 
+async def test_registro_super_nombres_y_orden() -> None:
+    print("\n9. Registro del super: cada acción con su nombre, y el orden por «Acción» sigue al nombre")
+    C = await _municipio_c()
+    async with SesionSistema() as db:
+        sid = (await db.execute(text("SELECT id_usuario FROM usuarios WHERE nivel_acceso = 0 AND id_municipio IS NULL "
+                                     "AND activo ORDER BY id_usuario LIMIT 1"))).scalar()
+        for accion in ("municipio_estado", "vaciado", "exportacion", "municipio_modulos", "seleccion"):
+            await db.execute(text("INSERT INTO super_admin_acceso (id_usuario, id_municipio, accion, detalle) "
+                                  "VALUES (:u, :m, :a, 'smoke menores')"), {"u": sid, "m": C["id"], "a": accion})
+        await db.commit()
+    async with _cliente() as c:
+        r = await c.get("/api/v1/auditoria/accesos-super", headers=_token(C["n1"], C["id"]),
+                        params={"orden": "accion", "dir": "asc", "limit": 200})
+        filas = r.json() if r.status_code == 200 else []
+    sin_nombre = sorted({f["accion"] for f in filas if not f.get("accion_etiqueta") or f["accion_etiqueta"] == f["accion"]})
+    check("toda fila trae el nombre de su acción", r.status_code == 200 and filas and not sin_nombre,
+          f"{r.status_code} sin nombre: {sin_nombre}")
+    nombres = [f.get("accion_etiqueta") or "" for f in filas]
+    check("orden por acción = orden alfabético del nombre", nombres == sorted(nombres, key=str.casefold),
+          nombres[:8])
+
+
+async def test_email_unico_sin_municipio() -> None:
+    print("\n10. Cuentas sin municipio (super): el email es único también en la base")
+    from sqlalchemy.exc import IntegrityError
+    async with SesionSistema() as db:
+        existe = (await db.execute(text("SELECT to_regclass('public.uq_usuarios_email_sin_municipio') IS NOT NULL"))).scalar()
+        check("existe el índice uq_usuarios_email_sin_municipio", existe)
+        email = (await db.execute(text("SELECT email FROM usuarios WHERE id_municipio IS NULL AND email IS NOT NULL "
+                                       "ORDER BY id_usuario LIMIT 1"))).scalar()
+        try:
+            await db.execute(text("""
+                INSERT INTO usuarios (nombre, nivel_acceso, username, email, password_hash, id_municipio, activo,
+                                      buc_acceso, debe_cambiar_password)
+                VALUES ('Smoke email repetido', 0, 'smoke.email.repetido', upper(:e), 'x', NULL, FALSE, FALSE, FALSE)"""),
+                {"e": email})
+            check("otra cuenta sin municipio con el mismo email (en mayúsculas) → rechazada", False, "se insertó")
+        except IntegrityError:
+            check("otra cuenta sin municipio con el mismo email (en mayúsculas) → rechazada", True)
+        await db.rollback()
+
+
 async def main() -> int:
     print(f"DB_BARRERA={settings.DB_BARRERA}")
     for t in (test_maestros_fecha_y_hora_invalidas, test_reactivar_modelo_con_otro_vigente,
               test_subdominio_y_codigo_con_salto_de_linea, test_vaciado_no_toca_configuracion,
               test_editar_subdominio_carrera, test_nacionalidad_primer_administrador,
-              test_login_tope_por_email_en_todos_los_municipios, test_corte_de_sesiones_mismo_reloj):
+              test_login_tope_por_email_en_todos_los_municipios, test_corte_de_sesiones_mismo_reloj,
+              test_registro_super_nombres_y_orden, test_email_unico_sin_municipio):
         await t()
     print(f"\n== {sum(RES)}/{len(RES)} OK ==")
     return 0 if all(RES) else 1

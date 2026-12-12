@@ -747,12 +747,13 @@
     <div class="sidebar-item" data-tabla="ayuda_pregunta_global" data-solo-super onclick="selectTabla(this)"><i data-lucide="book-open" class="si"></i>Preguntas de ZARIS</div>
 
     <div class="sidebar-group">Sistema</div>
-    <div class="sidebar-item" data-tabla="municipios"            onclick="selectTabla(this)"><i data-lucide="landmark"  class="si"></i>Municipios</div>
+    <div class="sidebar-item" data-tabla="municipios" data-solo-super onclick="selectTabla(this)"><i data-lucide="landmark"  class="si"></i>Municipios</div>
     <div class="sidebar-item" data-tabla="configuracion_general" onclick="selectTabla(this)"><i data-lucide="settings-2" class="si"></i>Configuración general</div>
 
   </nav>
   <script>
-    // Las tablas globales de ayuda solo las edita el super administrador: al resto no se le muestran.
+    // Lo que solo ve el super administrador (las preguntas de ZARIS; los municipios, que su lectura es suya):
+    // al resto no se le muestra. El backend igual responde 403.
     (function () {
       var ses = JSON.parse(localStorage.getItem('zaris_session') || 'null');
       if (!(ses && ses.user && ses.user.es_super_admin === true)) {

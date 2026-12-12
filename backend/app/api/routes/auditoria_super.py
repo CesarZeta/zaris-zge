@@ -22,12 +22,15 @@ from app.core.database import get_db
 # Segunda barrera (IT-01 F6, excepción 5): pantallas globales del super y su registro de accesos.
 from app.core.sistema import get_db_sistema
 from app.core.municipio import municipio_actual
-from app.services.accesos_super import ACCIONES
+from app.services.accesos_super import ACCIONES, ETIQUETAS_ACCION
 from app.utils.orden import clausula_orden, descripcion_orden
 
 router = APIRouter(prefix="/api/v1/auditoria", tags=["Auditoría"])
 
-_ORDEN = {"fecha": "a.fecha_hora", "accion": "a.accion", "usuario": "u.nombre"}
+# El orden por acción sigue al nombre que se ve, no al código interno.
+_ETIQUETA_SQL = "CASE a.accion " + " ".join(
+    f"WHEN '{k}' THEN '{v}'" for k, v in ETIQUETAS_ACCION.items()) + " ELSE a.accion END"
+_ORDEN = {"fecha": "a.fecha_hora", "accion": _ETIQUETA_SQL, "usuario": "u.nombre"}
 
 
 class AccesoSuperOut(BaseModel):
@@ -36,6 +39,7 @@ class AccesoSuperOut(BaseModel):
     id_municipio: int
     usuario: Optional[str] = None
     accion: str
+    accion_etiqueta: Optional[str] = None
     metodo: Optional[str] = None
     ruta: Optional[str] = None
     detalle: Optional[str] = None
@@ -77,7 +81,8 @@ async def listar_accesos_super(
     total = await db.scalar(text(f"SELECT count(*) {desde_sql} WHERE {where}"), params)
     rows = await db.execute(text(f"""
         SELECT a.id_super_admin_acceso, to_char(a.fecha_hora AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS fecha_hora,
-               a.id_municipio, u.nombre AS usuario, a.accion, a.metodo, a.ruta, a.detalle
+               a.id_municipio, u.nombre AS usuario, a.accion, {_ETIQUETA_SQL} AS accion_etiqueta,
+               a.metodo, a.ruta, a.detalle
           {desde_sql}
          WHERE {where}
          ORDER BY {orden_sql}

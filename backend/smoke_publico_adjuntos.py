@@ -51,7 +51,23 @@ def main() -> int:
     if r.status_code != 200:
         return 1
     H = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    # El administrador entra ANTES de crear nada (contra prod pide el código de la app): si su ingreso
+    # falla, no queda ninguna imagen de prueba sin limpiar (menor diferido de F3b).
+    from _login_interno_prod import login_interno
+    HA = {"Authorization": f"Bearer {login_interno(BASE, ADMIN_EMAIL, QA_PASS)}"}
+    try:
+        return _pasos(c, H, HA)
+    finally:
+        if CREADOS.get("id_adj"):
+            # Siempre, también en local: el Storage local es el mismo de producción.
+            r = c.delete(f"{BASE}/api/v1/reclamos/{CREADOS['id_rec']}/adjuntos/{CREADOS['id_adj']}", headers=HA)
+            print(f"  limpieza: DELETE adjunto -> {r.status_code}")
 
+
+CREADOS: dict = {}
+
+
+def _pasos(c: httpx.Client, H: dict, HA: dict) -> int:
     # 2. Catálogo de tipos
     r = c.get(f"{BASE}/api/v1/publico/reclamos/catalogo/tipos", params={"limit": 5}, headers=H)
     check("2. catalogo tipos", r.status_code == 200 and len(r.json()) > 0)
@@ -83,6 +99,7 @@ def main() -> int:
         return 1
     signed = r.json()
     id_adj = signed["id_adjunto"]
+    CREADOS.update(id_rec=id_rec, id_adj=id_adj)
 
     # 6. PUT binario directo a Supabase Storage
     r = c.put(signed["upload_url"], content=PNG_1PX,
@@ -106,9 +123,6 @@ def main() -> int:
     check("9. sin token 401", r.status_code == 401, f"({r.status_code})")
 
     # 10. Reclamo ajeno → 404 (mismo cuerpo que inexistente)
-    # Contra prod el administrador pide el código de la app (segundo factor, IT-01 F3b).
-    from _login_interno_prod import login_interno
-    HA = {"Authorization": f"Bearer {login_interno(BASE, ADMIN_EMAIL, QA_PASS)}"}
     todos = c.get(f"{BASE}/api/v1/reclamos", params={"limit": 50}, headers=HA).json()
     mios = {x["id_reclamo"] for x in c.get(f"{BASE}/api/v1/publico/reclamos", params={"limit": 200}, headers=H).json()}
     ajenos = [t["id_reclamo"] for t in todos if t["id_reclamo"] not in mios]
@@ -121,11 +135,6 @@ def main() -> int:
         check("10b. upload-url reclamo ajeno 404", r.status_code == 404, f"({r.status_code})")
     else:
         print("  SKIP 10. no hay reclamo ajeno")
-
-    # Cleanup en PROD: soft-delete del adjunto (borra binario) — en local se deja como dato de prueba.
-    if ES_PROD:
-        r = c.delete(f"{BASE}/api/v1/reclamos/{id_rec}/adjuntos/{id_adj}", headers=HA)
-        print(f"  cleanup prod: DELETE adjunto -> {r.status_code}")
 
     print(f"\n{'TODOS OK' if fail_count == 0 else 'HAY FALLOS'}: {ok_count} OK / {fail_count} FAIL")
     print(f"Reclamo de prueba: {nro} (id {id_rec})")

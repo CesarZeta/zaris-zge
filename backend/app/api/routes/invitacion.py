@@ -54,12 +54,12 @@ async def aceptar_invitacion(body: AceptarIn, request: Request, db: AsyncSession
         raise HTTPException(401, INVITACION_INVALIDA)
     if duenio["id_municipio"] is None:
         async with SesionSistema() as dbs:
-            return await _aceptar(dbs, body, respuesta_login)
+            return await _aceptar(dbs, body, respuesta_login, request)
     await fijar_municipio(db, duenio["id_municipio"])
-    return await _aceptar(db, body, respuesta_login)
+    return await _aceptar(db, body, respuesta_login, request)
 
 
-async def _aceptar(db: AsyncSession, body: AceptarIn, respuesta_login):
+async def _aceptar(db: AsyncSession, body: AceptarIn, respuesta_login, request: Request):
     inv = await tomar_invitacion(db, body.token)
     usuario = (await db.execute(text(
         "SELECT id_usuario, id_municipio, nivel_acceso, activo FROM usuarios WHERE id_usuario = :u"),
@@ -76,6 +76,7 @@ async def _aceptar(db: AsyncSession, body: AceptarIn, respuesta_login):
     if not requiere_segundo_factor(usuario.nivel_acceso):
         await db.commit()
         return {"requiere_segundo_factor": False, "mensaje": "Listo: ya podés ingresar con tu correo y tu clave."}
-    await sf.habilitar(db, id_usuario=inv.id_usuario, id_municipio=usuario.id_municipio, id_actor=inv.id_usuario_alta)
+    await sf.habilitar(db, id_usuario=inv.id_usuario, id_municipio=usuario.id_municipio, id_actor=inv.id_usuario_alta,
+                      ip=get_real_ip(request), user_agent=request.headers.get("user-agent"))
     await db.commit()
     return await respuesta_login(db, SimpleNamespace(id_usuario=usuario.id_usuario, id_municipio=usuario.id_municipio))

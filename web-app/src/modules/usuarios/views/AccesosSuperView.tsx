@@ -9,12 +9,19 @@ import { Button, EmptyState, Skeleton } from '../../../ui'
 
 const LIMITE = 200
 
+// Opciones del filtro: las acciones que pueden quedar registradas en un municipio. Los nombres son los
+// de services/accesos_super.py (ETIQUETAS_ACCION); cada fila trae además el suyo desde el servidor.
 const ACCIONES: Record<string, string> = {
-  request: 'Consulta u operación',
   seleccion: 'Entró al municipio',
+  request: 'Consulta u operación',
   historia_clinica: 'Historia clínica',
   municipio_editar: 'Editó el municipio',
   segundo_factor: 'Segundo factor',
+  municipio_alta: 'Alta del municipio',
+  municipio_estado: 'Cambió el estado del municipio',
+  municipio_modulos: 'Cambió los módulos',
+  exportacion: 'Exportó los datos',
+  vaciado: 'Vació datos',
 }
 
 interface AccesoSuper {
@@ -23,6 +30,7 @@ interface AccesoSuper {
   id_municipio: number
   usuario: string | null
   accion: string
+  accion_etiqueta?: string | null
   metodo: string | null
   ruta: string | null
   detalle: string | null
@@ -66,7 +74,7 @@ export function AccesosSuperView() {
         <label style={campo}>Acción
           <select value={borrador.accion} onChange={(e) => setBorrador({ ...borrador, accion: e.target.value })} style={input}>
             <option value="">Todas</option>
-            {Object.entries(ACCIONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(ACCIONES).sort((x, y) => x[1].localeCompare(y[1], 'es')).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
         <Button variant="primary" type="submit">Buscar</Button>
@@ -101,7 +109,7 @@ export function AccesosSuperView() {
                       {new Date(a.fecha_hora).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'medium' })}
                     </td>
                     <td style={td}>{a.usuario ?? '—'}</td>
-                    <td style={td}>{ACCIONES[a.accion] ?? a.accion}</td>
+                    <td style={td}>{a.accion_etiqueta ?? ACCIONES[a.accion] ?? a.accion}</td>
                     <td style={{ ...td, fontFamily: 'var(--font-mono)', fontSize: 12 }}>
                       {[a.metodo, a.ruta].filter(Boolean).join(' ')}
                     </td>

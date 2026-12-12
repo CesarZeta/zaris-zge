@@ -10,6 +10,7 @@ import secrets
 import bcrypt
 from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import marca_de_corte
@@ -41,11 +42,16 @@ async def crear_super(db: AsyncSession, *, nombre: str, apellido: str, email: st
         raise HTTPException(status_code=409, detail=EMAIL_EN_USO)
     # La clave queda inutilizable hasta que la invitación la reemplace.
     hash_inutil = bcrypt.hashpw(secrets.token_hex(32).encode(), bcrypt.gensalt()).decode()
-    id_usuario = await db.scalar(text("""
-        INSERT INTO usuarios (nombre, nivel_acceso, username, email, password_hash, id_municipio, activo,
-                              buc_acceso, debe_cambiar_password)
-        VALUES (:n, 0, :e, :e, :h, NULL, TRUE, FALSE, FALSE)
-        RETURNING id_usuario"""), {"n": f"{nombre.strip()} {apellido.strip()}", "e": email, "h": hash_inutil})
+    try:
+        id_usuario = await db.scalar(text("""
+            INSERT INTO usuarios (nombre, nivel_acceso, username, email, password_hash, id_municipio, activo,
+                                  buc_acceso, debe_cambiar_password)
+            VALUES (:n, 0, :e, :e, :h, NULL, TRUE, FALSE, FALSE)
+            RETURNING id_usuario"""), {"n": f"{nombre.strip()} {apellido.strip()}", "e": email, "h": hash_inutil})
+    except IntegrityError:
+        # Dos altas simultáneas con el mismo email: la otra ganó (índices únicos de las cuentas sin municipio).
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=EMAIL_EN_USO) from None
     await crear_invitacion(db, id_usuario=id_usuario, id_municipio=None, id_actor=id_actor,
                            background_tasks=background_tasks)
     return id_usuario

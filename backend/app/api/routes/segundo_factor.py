@@ -180,7 +180,8 @@ async def _exigir_habilitada(db: AsyncSession, user) -> None:
 
 async def _fallo(db: AsyncSession, user, request: Request) -> HTTPException:
     """Registra un código mal puesto y devuelve la excepción a lanzar (429 si bloqueó)."""
-    bloqueo = await sf.registrar_fallo(db, id_usuario=user.id_usuario)
+    bloqueo = await sf.registrar_fallo(db, id_usuario=user.id_usuario, ip=get_real_ip(request),
+                                       user_agent=request.headers.get("user-agent"))
     await sf.registrar_evento(db, id_usuario=user.id_usuario, id_municipio=user.id_municipio,
                               evento="fallido", ip=get_real_ip(request),
                               user_agent=request.headers.get("user-agent"))
@@ -352,7 +353,8 @@ async def habilitar_cuenta(
     if cuenta.nivel_acceso != 1:
         raise HTTPException(status_code=404, detail="Cuenta inexistente")
     await sf.habilitar(db, id_usuario=cuenta.id_usuario, id_municipio=cuenta.id_municipio,
-                      id_actor=current_user["id_usuario"])
+                      id_actor=current_user["id_usuario"], ip=get_real_ip(request),
+                      user_agent=request.headers.get("user-agent"))
     await registrar_acceso_super_en(
         db, id_usuario=current_user["id_usuario"], accion="segundo_factor", id_municipio=id_municipio,
         metodo=request.method, ruta=request.url.path,

@@ -18,14 +18,14 @@ function fmt(iso: string | null, conHora: boolean): string {
 }
 
 function textoEstado(e: EstadoSegundoFactor): string {
-  if (e.vinculada) {
-    const bloqueo = e.bloqueado_hasta
-      ? ` · bloqueado hasta las ${new Date(e.bloqueado_hasta).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`
-      : ''
-    return `vinculado el ${fmt(e.confirmado_en, false)}${bloqueo}`
-  }
-  if (e.habilitada) return `habilitada para vincular hasta el ${fmt(e.habilitado_hasta, true)}`
-  return 'sin vincular'
+  // El bloqueo por códigos mal puestos también corre mientras se confirma la vinculación: se muestra
+  // en los tres estados, no solo en la cuenta ya vinculada.
+  const bloqueo = e.bloqueado_hasta
+    ? ` · bloqueado hasta las ${new Date(e.bloqueado_hasta).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`
+    : ''
+  if (e.vinculada) return `vinculado el ${fmt(e.confirmado_en, false)}${bloqueo}`
+  if (e.habilitada) return `habilitada para vincular hasta el ${fmt(e.habilitado_hasta, true)}${bloqueo}`
+  return `sin vincular${bloqueo}`
 }
 
 export function SegundoFactorPanel({ usuario }: { usuario: Usuario }) {

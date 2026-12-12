@@ -98,7 +98,8 @@ def main() -> int:
     # Contra prod el administrador pide el código de la app (segundo factor, IT-01 F3b).
     from _login_interno_prod import login_interno
     HA = {"Authorization": f"Bearer {login_interno(BASE, ADMIN_EMAIL, QA_PASS)}"}
-    check("2a. login admin", True)
+    r_me = c.get(f"{BASE}/api/v1/auth/me", headers=HA)
+    check("2a. login admin (la sesión sirve)", r_me.status_code == 200, f"({r_me.status_code})")
     r = c.get(f"{BASE}/api/v1/buc/ciudadanos/{id_nuevo}", headers=HA)
     ciu = r.json()
     sin_placeholders = (

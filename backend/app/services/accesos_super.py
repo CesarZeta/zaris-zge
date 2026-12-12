@@ -28,6 +28,27 @@ ACCIONES: tuple[str, ...] = ("login", "seleccion", "request", "historia_clinica"
                              "municipio_alta", "municipio_estado", "municipio_modulos", "exportacion",
                              "vaciado", "super_alta", "super_baja")
 
+# Nombre de cada acción para las pantallas (Usuarios → Registro del super administrador). Una sola lista:
+# el servidor lo devuelve en cada fila y ordena por él, así la pantalla nunca muestra el código interno.
+ETIQUETAS_ACCION: dict[str, str] = {
+    "login": "Ingresó al sistema",
+    "seleccion": "Entró al municipio",
+    "request": "Consulta u operación",
+    "historia_clinica": "Historia clínica",
+    "config_global": "Parámetros globales",
+    "municipio_editar": "Editó el municipio",
+    "catalogo_global": "Catálogo global",
+    "segundo_factor": "Segundo factor",
+    "municipio_alta": "Alta del municipio",
+    "municipio_estado": "Cambió el estado del municipio",
+    "municipio_modulos": "Cambió los módulos",
+    "exportacion": "Exportó los datos",
+    "vaciado": "Vació datos",
+    "super_alta": "Alta de un super administrador",
+    "super_baja": "Baja de un super administrador",
+}
+assert set(ETIQUETAS_ACCION) == set(ACCIONES)
+
 
 _INSERT = text("""
     INSERT INTO super_admin_acceso

@@ -157,7 +157,8 @@ async def tomar_para_intento(db: AsyncSession, id_usuario: int) -> bool:
         {"u": id_usuario})).scalar())
 
 
-async def registrar_fallo(db: AsyncSession, *, id_usuario: int) -> bool:
+async def registrar_fallo(db: AsyncSession, *, id_usuario: int, ip: Optional[str] = None,
+                          user_agent: Optional[str] = None) -> bool:
     """Suma un fallo. Al quinto bloquea 15 min (y vuelve el contador a 0). True si bloqueó."""
     fila = (await db.execute(text("""
         UPDATE usuario_segundo_factor
@@ -171,7 +172,8 @@ async def registrar_fallo(db: AsyncSession, *, id_usuario: int) -> bool:
            SET bloqueado_hasta = NOW() + make_interval(mins => :min), intentos_fallidos = 0,
                fecha_modificacion = NOW()
          WHERE id_usuario = :u"""), {"u": id_usuario, "min": BLOQUEO_MINUTOS})
-    await registrar_evento(db, id_usuario=id_usuario, id_municipio=fila.id_municipio, evento="bloqueo")
+    await registrar_evento(db, id_usuario=id_usuario, id_municipio=fila.id_municipio, evento="bloqueo",
+                           ip=ip, user_agent=user_agent)
     return True
 
 
@@ -185,7 +187,7 @@ async def _marcar_sesiones(db: AsyncSession, id_usuario: int) -> None:
 # ── Habilitación y vinculación ──────────────────────────────────────────────
 
 async def habilitar(db: AsyncSession, *, id_usuario: int, id_municipio: Optional[int],
-                    id_actor: Optional[int]) -> None:
+                    id_actor: Optional[int], ip: Optional[str] = None, user_agent: Optional[str] = None) -> None:
     """Restablece y habilita: borra secretos y códigos, corta las sesiones y abre 24 h para vincular."""
     await db.execute(text("""
         INSERT INTO usuario_segundo_factor
@@ -202,7 +204,7 @@ async def habilitar(db: AsyncSession, *, id_usuario: int, id_municipio: Optional
         {"u": id_usuario})
     await _marcar_sesiones(db, id_usuario)
     await registrar_evento(db, id_usuario=id_usuario, id_municipio=id_municipio, evento="habilitado",
-                           id_actor=id_actor)
+                           id_actor=id_actor, ip=ip, user_agent=user_agent)
 
 
 async def iniciar_vinculacion(db: AsyncSession, *, id_usuario: int, id_municipio: Optional[int],

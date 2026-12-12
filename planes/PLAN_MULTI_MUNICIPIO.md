@@ -245,10 +245,36 @@ Ninguna pendiente. Resueltas el 2026-10-23: áreas fijas = las 6 activas de San 
 
 ## Menores diferidos de las revisiones finales
 
-Movidos de `ESTADO.md` el 2026-10-27. Ninguno afecta a San Andrés solo.
+Movidos de `ESTADO.md` el 2026-10-27. Ninguno afecta a San Andrés solo. **Repaso del 2026-12-12:** se resolvió casi
+toda la lista, cada uno con su prueba en `backend/smoke_menores_500.py` (27 casos) o en la prueba de su módulo.
 
-- Otros: «Sesión vencida» en vez de «Municipio no encontrado» con un subdominio desconocido (F5) · ~~Maestros da 500 con una fecha inválida~~ (422 con el campo desde 2026-12-12) · Maestros da 400 con el texto crudo de la base (falta FK → 422) · el barrido cuenta un 429 como «sin probar» · placeholders de OT con el formato viejo.
-- **F3:** único parcial del email de nivel 0 (el del usuario lo puso la 129) · 403 antes que el texto del módulo en Maestros → municipios · la query en la fila `request` · cache de 60 s de municipios · el inicio del super carga antes de elegir municipio · aviso al cambiar el subdominio · orden por «Acción» en el registro del super · retención de `super_admin_acceso` (F4).
-- **F4+F5 (revisión final, diferidos; detalle en el ledger de la rama):** filas escritas entre la exportación y el vaciado no quedan en el resguardo · posible deadlock del vaciado con escrituras comunes (falla y se reintenta) · ~~subdominio o código con salto de línea final~~ (ya se rechazaba desde `5a51e41`; prueba en `smoke_menores_500.py`, 2026-12-12) · editar el subdominio no valida reservados · ~~reactivar un modelo con otro vigente da 500~~ (409 desde 2026-12-12) · falta un assert que impida que el grupo configuración entre al vaciado · el límite de login por mail da al super 5 intentos por municipio · la nacionalidad del primer administrador no usa el helper de defectos. Drift local sin tocar: `uq_equipo_agente` y `uqm_cargos_id_cargo` existen solo en `zaris_dev`.
-- **Drift de FK entre local y prod (movido de `ESTADO.md` el 2026-10-30):** unas 30 FK (agenda, eventos, ocupaciones, reservas, `conflictos_log`, `municipios`) difieren solo en la acción al borrar (en prod sin `ON DELETE`). No afecta al clonador; alinear cuando se toquen esas tablas. Diff: comparar `pg_get_constraintdef` de las dos bases.
-- **F3b:** ~~dígitos de ancho completo dan 500 en vez de 401~~ (se aceptan como dígitos desde 2026-12-12) · `smoke_publico_adjuntos` puede dejar una imagen de prueba si falla el login · la marca de revocación y el `iat` usan relojes distintos · «bloqueo» y «habilitado» sin IP ni user agent · el panel no muestra «bloqueado» en una cuenta sin vincular · falta avisar que el QR nuevo reemplaza al anterior · bcrypt sincrónico al vincular · un chequeo trivial en `smoke_alta_un_paso`.
+**Resueltos el 2026-12-12:** Maestros con fecha u hora inválida (422) · reactivar un modelo con otro vigente (409) ·
+dígitos de ancho completo en el código del segundo factor (se aceptan) · subdominio o código con salto de línea final
+(ya se rechazaba desde `5a51e41`) · Maestros con el texto crudo de la base (ya resuelto en la prueba de cierre:
+`_error_db`) · el barrido de aislamiento contaba un 429 como «sin probar» (ahora es falla; además cubre noticias y
+vinculaciones persona-empresa) · ejemplos de búsqueda de OT con el formato viejo · el vaciado se frena si el plan
+toca configuración (salvo los numeradores) · editar el subdominio: ya validaba reservados; la carrera da 409 · la
+nacionalidad del primer administrador con el ayudante de defectos · tope de 10 intentos de ingreso por email en todos
+los municipios · la marca de corte de sesiones con el reloj de los tokens · bcrypt de los códigos de emergencia en
+un hilo · bloqueo y habilitación del segundo factor con IP y navegador · el panel muestra «bloqueado» en cualquier
+estado · aviso de que el QR nuevo reemplaza al anterior · `smoke_publico_adjuntos` limpia siempre (no se corrió:
+sube al Storage, que en local es el de prod) · el chequeo trivial de `smoke_alta_un_paso` · email único de las
+cuentas sin municipio (mig 162) · Maestros → Municipios no aparece a quien no es el super · nombres de todas las
+acciones en el registro del super y orden por nombre · aviso al cambiar el subdominio.
+
+**No se cambian (con su motivo):**
+- Token válido desde un subdominio desconocido → «Sesión vencida»: la persona termina en el ingreso, que le dice
+  que el municipio no existe. Con 404 la sesión no se cerraría y la aplicación quedaría a medio cargar.
+- Caché de 60 s de municipios: hay una sola instancia y se invalida en cada cambio (`invalidar_cache_municipios`).
+- Posible deadlock del vaciado con escrituras comunes: si pasa, la transacción entera se deshace (no queda nada a
+  medio borrar) y se reintenta.
+- Drift local `uq_equipo_agente` y `uqm_cargos_id_cargo` (solo en `zaris_dev`); drift de ~30 FK que difieren solo en
+  la acción al borrar: alinear cuando se toquen esas tablas (comparar `pg_get_constraintdef` de las dos bases).
+
+**Abiertos, para decidir con César:**
+- Retención de `super_admin_acceso` (hoy no se borra nunca).
+- Si la fila `request` del registro del super guarda también la consulta (los filtros de una búsqueda, que pueden
+  tener un DNI): hoy guarda solo la ruta.
+- Filas escritas entre la exportación y el vaciado no quedan en el resguardo.
+- «El inicio del super carga antes de elegir municipio»: probablemente resuelto con `4f9393c` (recarga al elegir);
+  sin verificar con una sesión de super en el shell.

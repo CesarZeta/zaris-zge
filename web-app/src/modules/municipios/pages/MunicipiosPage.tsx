@@ -225,7 +225,7 @@ export function EditarMunicipioModal({ municipio, onClose }: { municipio: Munici
             <input style={input} value={form.nombre} maxLength={150}
                    onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
           </Campo>
-          <Campo etiqueta="Código corto" ayuda="Es el prefijo de los números (REC-SAN-…); se fija en el alta.">
+          <Campo etiqueta="Código corto" ayuda={`Es el prefijo de los números (REC-${municipio.codigo_corto ?? "…"}-…); se fija en el alta.`}>
             <input style={{ ...input, background: 'var(--surface-400)' }} value={municipio.codigo_corto ?? ''} readOnly />
           </Campo>
           <Campo etiqueta="Subdominio" ayuda="Minúsculas, números y guiones: <subdominio>.zge.zaris.com.ar"
@@ -233,6 +233,17 @@ export function EditarMunicipioModal({ municipio, onClose }: { municipio: Munici
             <input style={{ ...input, fontFamily: 'var(--font-mono)' }} value={form.subdominio ?? ''} maxLength={63}
                    onChange={(e) => setForm({ ...form, subdominio: e.target.value.toLowerCase() })} />
           </Campo>
+          {municipio.subdominio && (form.subdominio ?? '') !== municipio.subdominio && (
+            // Menor diferido de F3: el cambio rompe todo lo que apunta a la dirección vieja.
+            <p role="alert" data-aviso-subdominio style={{
+              margin: 0, padding: '10px 12px', borderRadius: 'var(--radius-md)', fontSize: 13, color: 'var(--fg-1)',
+              background: 'var(--surface-300)', borderLeft: '3px solid var(--zaris-gold)' }}>
+              Las direcciones de <code>{municipio.subdominio}</code> (backoffice, portal del vecino y app de agentes)
+              dejan de funcionar: los enlaces de los correos ya enviados, los QR impresos y las apps instaladas en los
+              teléfonos. Las nuevas se crean con <code>tools/dominios_municipio.py {form.subdominio || '…'}</code> y las
+              viejas se quitan con <code>tools/dominios_municipio.py {municipio.subdominio} --quitar</code>.
+            </p>
+          )}
           <Campo etiqueta="País">
             <select style={input} value={form.codigo_pais}
                     onChange={(e) => setForm({ ...form, codigo_pais: e.target.value, id_provincia: null, id_partido: null })}>

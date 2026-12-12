@@ -617,6 +617,10 @@ async def test_bloqueo_http() -> None:
         check("4 fallos → 401 con el texto fijo",
               all(x == (401, T_CODIGO_INVALIDO) for x in codigos[:4]), str(codigos))
         check("el quinto → 429 con el texto fijo", codigos[4] == (429, T_BLOQUEO), str(codigos[4]))
+        ult = await _contar("SELECT (ip IS NOT NULL AND user_agent IS NOT NULL)::int FROM usuario_segundo_factor_evento "
+                            "WHERE id_usuario = :u AND evento = 'bloqueo' ORDER BY id_evento DESC "
+                            "LIMIT 1", {"u": id_u})
+        check("el evento 'bloqueo' queda con IP y navegador", ult == 1, str(ult))
         bueno = pyotp.TOTP(CTX["secreto_admin"]).now()
         r = await _paso(c, "verificar", {"desafio": d, "codigo": bueno})
         check("el código correcto durante el bloqueo → 429", r.status_code == 429, f"{r.status_code}")
@@ -869,6 +873,10 @@ async def test_habilitar_por_super() -> None:
     check("el token emitido antes da 401", await _me(viejo) == 401)
     check("fila 'segundo_factor' en el registro del super, municipio 1", await _contar(*filas) == antes_f + 1)
     check("evento 'habilitado' con el super como actor", await _contar(*eventos) == antes_e + 1)
+    ult = await _contar("SELECT (ip IS NOT NULL AND user_agent IS NOT NULL)::int FROM usuario_segundo_factor_evento "
+                        "WHERE id_usuario = :u AND evento = 'habilitado' ORDER BY id_evento DESC "
+                        "LIMIT 1", {"u": id_u})
+    check("el evento 'habilitado' queda con IP y navegador", ult == 1, str(ult))
 
 
 async def test_habilitar_no_admin() -> None:
