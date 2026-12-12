@@ -230,6 +230,12 @@ Spec en [`planes/superpowers/specs/2026-11-21-tramites-vecino-design.md`](planes
 - **139b (datos):** marca `ofrecer_al_vecino` en los seis tipos por código (`aviso-obra`, `poda-arbol`, `inscripcion-profesional`, `exencion-tasas`, `permiso-espacio-publico`, `recurso-administrativo`), en todos los municipios que los tengan; no prende `exige_identidad_validada` en ninguno.
 - Reglas vivas en la skill `modulo-tramites` → «Trámites del vecino» y contrato en `docs/contrato_api_publica.md` §12.
 
+### Migraciones 161 y 162 — menores de IT-01 (`backend/migrations/161_redes_en_el_modelo.sql`, `162_email_unico_sin_municipio.sql`)
+
+**Aplicadas en local y en prod el 2026-12-12, por MCP.** Detalle del repaso en `planes/PLAN_MULTI_MUNICIPIO.md` → «Menores diferidos».
+- **161:** las 8 claves `municipio_red_*` vacías en el municipio modelo. La 158b las cargó solo en el base, y `smoke_alta_municipio.py` (`test_modelo`) exige que el modelo tenga todas las claves del base. Verificado en prod: 8 claves en el modelo, 0 faltantes.
+- **162:** `uq_usuarios_email_sin_municipio` sobre `lower(email) WHERE id_municipio IS NULL`. La 129 había puesto solo el del username. Antes de crearlo: 0 emails repetidos en local y en prod.
+
 ### Migraciones 160 + 160b — ayuda de «Accesos a historias clínicas» (`backend/migrations/160_ayuda_accesos_hc_pantalla.sql`, `160b_ayuda_accesos_hc_contenido.sql`)
 
 **Aplicadas en local y en prod el 2026-12-11, por MCP, antes del código.** Spec `planes/superpowers/specs/2026-12-11-accesos-historia-clinica-design.md`.

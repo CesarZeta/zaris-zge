@@ -10,7 +10,7 @@
 > - La PWA App Vecinos tiene su **propio** `ESTADO.md` en el repo `zaris-vecinos`. Acá va solo backoffice/backend.
 > - **Tamaño objetivo: ~12 KB.** Si "Última actualización" o "Hecho reciente" crecen más de eso, se podan (lo viejo ya está en el historial y en los `planes/PLAN_*.md`).
 
-**Última actualización:** 2026-12-11, cierre de la noche (Cesar). Los 10 menores de Noticias; CUIL/CUIT solo con dígitos (mig 157); redes sociales del municipio en el portal (migs 158/158b); datos de demostración de privacidad y violencia (mig 159); emergencias en «Mi resumen». Todo en producción.
+**Última actualización:** 2026-12-12 (Cesar). Menores de IT-01 cerrados en cuatro tandas (`6705533`, `46a8669`, `4a7167f`, `a8ca670`; migs 161 y 162): errores 500, corte de sesiones con el mismo reloj, bcrypt en un hilo, vaciado que no toca configuración, registro del super con nombres, inicio del super que espera la elección del municipio, y la prueba de aislamiento cubre noticias y vinculaciones. Todo en producción.
 
 ---
 
@@ -19,7 +19,6 @@
 > Regla de César (2026-10-20): al cerrar se anota todo lo abierto; al arrancar se pregunta primero. Lo sensible (seguridad) tiene el detalle en la memoria privada de Cesar, no acá (este archivo es público).
 
 1. **Datos de demostración en San Andrés (2026-12-11, mig 159):** el aviso de privacidad tiene un domicilio legal FICTICIO y las redes sociales son ficticias (mig 158b): reemplazarlos por los reales en `https://zge.zaris.com.ar` → Configuración → Identidad cuando el municipio sea real. Los teléfonos de «Violencia familiar o de género» son las líneas nacionales reales (911, 144, 137).
-2. *(Cerrada el 2026-12-11: César aprobó las cuatro decisiones de Claude en la baja de cuenta — reapertura al elegir la clave, sesiones previas no reviven, mismo bloqueo por intentos, sin casilla «Acepto».)*
 3. **Recorridos en prod con cuentas reales (Claude no puede: no lee la planilla de credenciales).** Todo publicado y verificado en local; los caminos y las decisiones de Claude están en cada spec o plan:
    - **Baja de cuenta** (portal → Configuración → «Privacidad y cuenta»; backoffice → ficha) — spec `2026-12-10-baja-cuenta-privacidad-design.md`.
    - **KPI de gestión** (Datos → «KPI de gestión», administrador y supervisor) — `planes/PLAN_KPI_GESTION_DISENO.md`.
@@ -27,8 +26,9 @@
    - **Trámites de empresa** (Empresas → «Representantes»; portal → selector de CUIT) y **Vecino 360** (tilde «Jerárquico», pedidos de contacto).
    - **Ayudas con sesión:** la lupa del portal, la del personal (administrador, supervisor y Atención) y la de la app de agentes en un teléfono real (paso del código de 6 dígitos; el lector de QR no valida con la ayuda abierta).
    - **Redes y emergencias en el inicio** (2026-12-11 noche): Configuración → Identidad → «Redes sociales del municipio» como administrador; en el portal con sesión, la tarjeta de redes y los números de Emergencias.
+   - **De los días 11 y 12 de diciembre** (verificados en local; en prod solo el deploy): Usuarios → «Accesos a historias clínicas» y «Registro del super administrador» (nombres de las acciones) como administrador; Datos → Atención → Ubicaciones, «Ocupación de la agenda» con el mes en curso; como super, la ficha de un municipio («Editar datos», aviso al cambiar el subdominio) y un ingreso nuevo (el inicio espera la elección del municipio).
 4. **De César:** un alta real de municipio con el clonador nuevo (crea un municipio; pide su OK).
-5. **Próximo trabajo y decisiones de Claude para revisar:** las tres ayudas (vecino, personal, app de agentes) están en producción; sus decisiones, en la sección «Ejecución» de cada spec (fase 3: sin ayuda del super en la app, sin ayuda guardada sin conexión, 42 preguntas). Recomendación: dejarlas. Del lado del vecino no queda nada sin backend: redes del municipio y emergencias en «Mi resumen» hechas el 2026-12-11.
+5. **Próximo trabajo:** los menores de IT-01 y del contorno quedaron cerrados. Lo que sigue pendiente y verificado en el código: la etapa 2 de la historia clínica (motivo obligatorio para quien nunca atendió al paciente, aviso al vecino, ficha ampliada), que necesita decisiones de César, y la atención en Guardia de quien llega sin pasar por Emergencias. Recomendación: empezar por la historia clínica, con las decisiones primero.
 6. **Noticias del municipio (2026-12-11, en producción) — recorrido con un administrador de prod (Claude no puede: no lee la planilla de credenciales):** `https://zge.zaris.com.ar` → Noticias → «+ Nueva» con una **foto real de teléfono** (la subida a Storage no se probó nunca: el Storage local es el de prod), publicarla, verla en `https://vecinos.zaris.com.ar` (inicio y `/noticias`, con y sin sesión), editarla cambiando la foto (la vieja se borra) y darla de baja. Sumar: subir una foto y cancelar (tiene que borrarse de Storage) y mirar la vista previa con foto (tarjeta de 168 px). Las decisiones de Claude quedan como están (César, 2026-12-11) y los 10 menores se resolvieron esa noche (detalle en `planes/superpowers/specs/2026-12-11-noticias-portal-design.md` → «Ejecución»).
 
 ---
@@ -57,6 +57,7 @@
 - 🟠 **Trámites — residuo:** los 4 tipos sin circuito (exención de tasas, permiso de espacio público, arbolado urbano, inscripción profesional) tienen la gestión asignada por criterio de Claude, cambiable desde el builder.
 - 🟠 **Config/UX — reunión 2026-07-06** (ClickUp, lista CONFIGURACION y UX): **IT-01** (ver En curso) · **IT-08** botón SOS de la PWA · **IT-07** accesibilidad móvil (PWA) · **IT-09** módulo de Obras (backlog sin alcance).
 - 🟢 **IT-01 — menores diferidos:** cerrados el 2026-12-12 (resueltos o decididos por César; detalle en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos»). Quedan solo los drifts de esquema local/prod, a alinear al tocar esas tablas.
+- 🟢 **`smoke_publico_adjuntos.py` cambiado el 2026-12-12 y sin correr** (ahora el administrador entra antes de crear nada y la limpieza corre siempre): sube un archivo al Storage, que en local es el de prod. Correrlo cuando haga falta: deja el archivo borrado al terminar.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
 
 **Infra / operativo**
@@ -78,7 +79,7 @@
 
 ## ✅ Hecho reciente (últimas sesiones)
 
-- **2026-12-12:** menores diferidos de IT-01 (tres tandas: `6705533`, `46a8669`, `4a7167f`; migs 161 y 162) y la prueba de aislamiento cubre noticias y vinculaciones persona-empresa.
+- **2026-12-12:** menores diferidos de IT-01 cerrados (cuatro tandas: `6705533`, `46a8669`, `4a7167f`, `a8ca670`; migs 161 y 162; decisiones de César sobre los cuatro abiertos en `planes/PLAN_MULTI_MUNICIPIO.md`). La prueba de aislamiento cubre noticias y vinculaciones persona-empresa.
 - **2026-12-11 (cierre del día):** ocupación de la agenda en Datos → Atención → Ubicaciones, «ya pasó» y «desde hoy» por separado (endpoint `/bi/atencion/ocupacion`; spec `planes/superpowers/specs/2026-12-11-ocupacion-agenda-atencion-design.md`). Falta mirarla en prod.
 - **2026-12-11 (cierre del día):** Usuarios → «Accesos a historias clínicas», solo el administrador (endpoint `/auditoria/accesos-historia-clinica`, migs 160/160b de la ayuda; spec `planes/superpowers/specs/2026-12-11-accesos-historia-clinica-design.md`). Falta recorrerla en prod con un administrador real.
 - **2026-12-11 (cierre del día):** los 9 menores del contorno resueltos (detalle en `planes/PLAN_CONTORNO_MUNICIPIO.md`); `guardar_config` reactiva una fila de baja; arreglada la prueba de redes, que al terminar borraba las redes que había.
