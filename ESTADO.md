@@ -56,7 +56,7 @@
 - 🟢 **Base local con nombres sin tilde** (2026-12-11): 1165 áreas y subáreas ACTIVAS de `zaris_dev` (sobre todo municipios de prueba copiados del modelo local) dicen «Secretaria …» sin tilde; en prod solo quedan en filas de baja. Corregirlas exige tocar también `backend/seed_subareas_tipos_csv.py`, que busca «Secretaria de Seguridad» por nombre.
 - 🟠 **Trámites — residuo:** los 4 tipos sin circuito (exención de tasas, permiso de espacio público, arbolado urbano, inscripción profesional) tienen la gestión asignada por criterio de Claude, cambiable desde el builder.
 - 🟠 **Config/UX — reunión 2026-07-06** (ClickUp, lista CONFIGURACION y UX): **IT-01** (ver En curso) · **IT-08** botón SOS de la PWA · **IT-07** accesibilidad móvil (PWA) · **IT-09** módulo de Obras (backlog sin alcance).
-- 🟠 **IT-01 — menores diferidos:** repasados el 2026-12-12 (casi todos resueltos, prueba `smoke_menores_500.py`). Quedan 4 para decidir con César, en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos» → «Abiertos»: retención del registro del super, si la fila `request` guarda la consulta, filas escritas entre exportación y vaciado, y verificar el inicio del super.
+- 🟢 **IT-01 — menores diferidos:** cerrados el 2026-12-12 (resueltos o decididos por César; detalle en [`planes/PLAN_MULTI_MUNICIPIO.md`](planes/PLAN_MULTI_MUNICIPIO.md) → «Menores diferidos»). Quedan solo los drifts de esquema local/prod, a alinear al tocar esas tablas.
 - 🟢 **Docs desactualizadas** (2026-10-30): `docs/flujos_operativos_zge.md` (estados de OT, turnos y eventos) y las skills `modulo-encuestas`, `modulo-permisos`, `modulo-usuarios`; revisar al tocar cada módulo. Textos de la PWA que prometen de más: `zaris-vecinos/ESTADO.md`.
 
 **Infra / operativo**

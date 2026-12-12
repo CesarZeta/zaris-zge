@@ -271,10 +271,12 @@ acciones en el registro del super y orden por nombre · aviso al cambiar el subd
 - Drift local `uq_equipo_agente` y `uqm_cargos_id_cargo` (solo en `zaris_dev`); drift de ~30 FK que difieren solo en
   la acción al borrar: alinear cuando se toquen esas tablas (comparar `pg_get_constraintdef` de las dos bases).
 
-**Abiertos, para decidir con César:**
-- Retención de `super_admin_acceso` (hoy no se borra nunca).
-- Si la fila `request` del registro del super guarda también la consulta (los filtros de una búsqueda, que pueden
-  tener un DNI): hoy guarda solo la ruta.
-- Filas escritas entre la exportación y el vaciado no quedan en el resguardo.
-- «El inicio del super carga antes de elegir municipio»: probablemente resuelto con `4f9393c` (recarga al elegir);
-  sin verificar con una sesión de super en el shell.
+**Decididos por César el 2026-12-12 (sus recomendaciones):**
+- Retención de `super_admin_acceso`: sin borrado. Es auditoría.
+- La fila `request` del registro del super guarda solo la ruta, sin la consulta (los filtros pueden tener un DNI:
+  minimización).
+- Filas escritas entre la exportación y el vaciado: se acepta que no queden en el resguardo; la pantalla del vaciado
+  lo avisa («hacé el vaciado cuando nadie esté usando el municipio»).
+- Inicio del super: verificado en el shell local; **no estaba resuelto** (con un ingreso nuevo, el inicio cargaba antes
+  de elegir el municipio y daba tres 400). Arreglado: para el super sin municipio elegido el iframe arranca vacío y lo
+  carga la elección (`index.html` + `menu.js`); el administrador común no cambia.

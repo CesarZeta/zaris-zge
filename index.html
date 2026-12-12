@@ -424,7 +424,21 @@
     <main class="canvas" id="canvas">
       <!-- allowfullscreen: el modo "Maximizar tablero" de Emergencias pide
            fullscreen nativo del navegador desde adentro del iframe -->
-      <iframe id="module-frame" src="web-app/dist/index.html#/dashboard" title="Módulo activo" allowfullscreen allow="fullscreen"></iframe>
+      <iframe id="module-frame" title="Módulo activo" allowfullscreen allow="fullscreen"></iframe>
+      <script>
+        // El inicio se carga acá, salvo para el super administrador sin municipio elegido: sin municipio, sus
+        // pedidos fallaban (400) y el inicio se veía cargar con errores antes de que el selector eligiera. A
+        // ese lo carga la elección (menu.js, _seleccionarMunicipio), o el inicio si la elección no se puede hacer.
+        (function () {
+          var espera = false;
+          try {
+            var s = JSON.parse(localStorage.getItem('zaris_session') || 'null');
+            var u = s && (s.user || (s.state && s.state.user));
+            espera = !!(u && u.es_super_admin === true) && !localStorage.getItem('zaris_municipio_activo');
+          } catch (e) { /* sesión ilegible: el inicio de siempre */ }
+          if (!espera) document.getElementById('module-frame').src = 'web-app/dist/index.html#/dashboard';
+        })();
+      </script>
     </main>
 
     <!-- ── Barra de estado inferior ──
@@ -504,6 +518,6 @@
   <script src="frontend/js/version.js"></script>
   <script src="frontend/js/qrcode.bundle.js?v=2026-07-15a"></script>
   <script src="frontend/js/ayuda.js?v=2026-12-11b"></script>
-  <script src="frontend/js/menu.js?v=2026-12-11a"></script>
+  <script src="frontend/js/menu.js?v=2026-12-12a"></script>
 </body>
 </html>

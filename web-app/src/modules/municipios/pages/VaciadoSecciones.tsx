@@ -151,6 +151,10 @@ export function Vaciado({ municipio, onTermino }: { municipio: MunicipioSuper; o
         Deja el municipio como recién dado de alta: configurado y sin datos. Antes se genera una exportación y,
         si falla, no se borra nada. Nunca se tocan la configuración, las áreas fijas ni el administrador principal.
       </p>
+      <p style={{ margin: 0, fontSize: 13, color: 'var(--fg-2)' }} data-aviso-resguardo>
+        Lo que alguien cargue mientras se arma esa exportación no queda en el resguardo y se borra igual: hacé el
+        vaciado cuando nadie esté usando el municipio.
+      </p>
       {GRUPOS.map((g) => (
         <Casilla key={g.codigo} etiqueta={`${g.nombre}: ${g.ayuda}`} marcada={grupos.includes(g.codigo)}
                  onChange={(v) => setGrupos(v ? [...grupos, g.codigo] : grupos.filter((x) => x !== g.codigo))} />

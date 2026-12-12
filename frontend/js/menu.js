@@ -523,7 +523,11 @@
     if (esSuper) {
       const btnAlta = document.getElementById('topbar-altavecino');
       if (btnAlta) btnAlta.hidden = true;
-      _initSelectorMunicipio();
+      // Sin municipio elegido el iframe arranca vacío (index.html): si la elección no se pudo hacer, el inicio.
+      _initSelectorMunicipio().finally(function () {
+        const frame = document.getElementById('module-frame');
+        if (frame && !frame.getAttribute('src')) window.shellNavigate('web-app/dist/index.html#/dashboard');
+      });
       return;
     }
     try {
